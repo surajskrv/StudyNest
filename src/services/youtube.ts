@@ -218,8 +218,13 @@ export async function searchEducationalVideos(
 
   const res = await fetch(`/api/youtube/search?${params.toString()}`);
   if (!res.ok) {
-    const err = (await res.json()) as { error: string };
-    throw new Error(err.error || 'Search failed');
+    const text = await res.text();
+    try {
+      const err = JSON.parse(text) as { error?: string };
+      throw new Error(err.error || `Search failed (${res.status})`);
+    } catch {
+      throw new Error(text || `Search failed (${res.status})`);
+    }
   }
   return (await res.json()) as SearchResponse;
 }

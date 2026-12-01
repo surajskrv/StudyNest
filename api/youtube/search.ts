@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { fetchYouTubeWithFallback, getYouTubeApiKeys } from './_keys';
+import { fetchYouTubeWithFallback, getYouTubeApiKeys } from './_keys.js';
 
 interface SearchItem {
   id: { videoId?: string; playlistId?: string };

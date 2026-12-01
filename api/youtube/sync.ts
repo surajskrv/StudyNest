@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { fetchYouTubeWithFallback, getYouTubeApiKeys } from './_keys';
+import { fetchYouTubeWithFallback, getYouTubeApiKeys } from './_keys.js';
 
 const PLAYLIST_ID_REGEX = /^PL[a-zA-Z0-9_-]{16,}$/;
 

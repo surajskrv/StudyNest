@@ -1,0 +1,104 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+
+const YOUTUBE_API_KEY = process.env['YOUTUBE_API_KEY'];
+
+interface SearchItem {
+  id: { videoId: string };
+  snippet: {
+    title: string;
+    channelTitle: string;
+    thumbnails: {
+      medium?: { url: string };
+      high?: { url: string };
+    };
+    publishedAt: string;
+  };
+}
+
+interface SearchListResponse {
+  items: SearchItem[];
+  nextPageToken?: string;
+}
+
+export default async function handler(
+  req: VercelRequest,
+  res: VercelResponse,
+): Promise<void> {
+  if (req.method !== 'GET') {
+    res.status(405).json({ error: 'Method not allowed' });
+    return;
+  }
+
+  const q = req.query['q'];
+  const pageToken = req.query['pageToken'];
+  const duration = (req.query['duration'] as string) || 'medium'; // short | medium | long | any
+
+  if (typeof q !== 'string' || q.trim().length < 2) {
+    res.status(400).json({ error: 'Search query must be at least 2 characters' });
+    return;
+  }
+
+  if (!YOUTUBE_API_KEY) {
+    res.status(500).json({ error: 'YouTube API key not configured' });
+    return;
+  }
+
+  try {
+    const url = new URL('https://www.googleapis.com/youtube/v3/search');
+    url.searchParams.set('part', 'snippet');
+    url.searchParams.set('type', 'video');
+    url.searchParams.set('q', q.trim());
+    url.searchParams.set('maxResults', '24');
+    url.searchParams.set('order', 'relevance');
+    url.searchParams.set('safeSearch', 'moderate');
+    url.searchParams.set('videoCategoryId', '27'); // Education category
+    url.searchParams.set('key', YOUTUBE_API_KEY);
+
+    // Prefer longer educational content (avoid most Shorts)
+    if (duration === 'medium') {
+      url.searchParams.set('videoDuration', 'medium');
+    } else if (duration === 'long') {
+      url.searchParams.set('videoDuration', 'long');
+    } else if (duration === 'short') {
+      url.searchParams.set('videoDuration', 'short');
+    }
+    // "any" → no duration filter
+
+    if (typeof pageToken === 'string' && pageToken.length > 0) {
+      url.searchParams.set('pageToken', pageToken);
+    }
+
+    const response = await fetch(url.toString());
+
+    if (response.status === 403) {
+      res.status(429).json({ error: 'YouTube API quota exceeded. Try again later.' });
+      return;
+    }
+
+    if (!response.ok) {
+      res.status(response.status).json({ error: 'YouTube API error' });
+      return;
+    }
+
+    const data = (await response.json()) as SearchListResponse;
+
+    const results = (data.items || []).map((item) => ({
+      id: item.id.videoId,
+      title: item.snippet.title,
+      channelName: item.snippet.channelTitle,
+      thumbnailUrl:
+        item.snippet.thumbnails.medium?.url ||
+        item.snippet.thumbnails.high?.url ||
+        `https://i.ytimg.com/vi/${item.id.videoId}/mqdefault.jpg`,
+      publishedAt: item.snippet.publishedAt,
+    }));
+
+    res.status(200).json({
+      results,
+      nextPageToken: data.nextPageToken || null,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to search YouTube' });
+  }
+}

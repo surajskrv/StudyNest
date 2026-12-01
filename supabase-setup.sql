@@ -1,3 +1,25 @@
+CREATE TABLE IF NOT EXISTS user_study_aggregate (
+  user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  video_watch_45d_json jsonb NOT NULL DEFAULT '[]'::jsonb,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE user_study_aggregate ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE tablename = 'user_study_aggregate' AND policyname = 'Users manage own study aggregate'
+  ) THEN
+    CREATE POLICY "Users manage own study aggregate"
+      ON user_study_aggregate
+      FOR ALL
+      USING (auth.uid() = user_id)
+      WITH CHECK (auth.uid() = user_id);
+  END IF;
+END $$;
+
 CREATE OR REPLACE FUNCTION merge_video_logs(new_logs jsonb)
 RETURNS void
 LANGUAGE plpgsql

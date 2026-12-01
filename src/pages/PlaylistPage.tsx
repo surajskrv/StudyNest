@@ -14,8 +14,6 @@ import {
 import { VideoCard } from '../features/library/VideoCard';
 import { SkeletonCard } from '../features/library/SkeletonCard';
 
-const MIN_CARDS_TO_SHOW = 8;
-
 export function PlaylistPage() {
     const { playlistId } = useParams<{ playlistId: string }>();
     const navigate = useNavigate();
@@ -345,17 +343,6 @@ export function PlaylistPage() {
                             <VideoCard video={video} onUpdate={loadData} />
                         </Box>
                     ))}
-                    
-                    {/* Skeleton placeholders when few videos */}
-                    {sortedVideos.length < MIN_CARDS_TO_SHOW && (
-                        <>
-                            {Array.from({ length: MIN_CARDS_TO_SHOW - sortedVideos.length }).map((_, i) => (
-                                <Box key={`skeleton-${i}`} role="listitem" aria-hidden="true">
-                                    <SkeletonCard />
-                                </Box>
-                            ))}
-                        </>
-                    )}
                 </SimpleGrid>
             </Box>
         </Box>

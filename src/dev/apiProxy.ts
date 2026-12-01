@@ -1,17 +1,18 @@
 /**
  * Vite dev server plugin that proxies /api/youtube/* requests locally.
  * In production, Vercel Serverless Functions handle these routes.
- * During dev, this plugin reads YOUTUBE_API_KEY from .env.local
- * and makes the YouTube API calls directly.
+ * During dev, this plugin reads YOUTUBE_API_KEYS / YOUTUBE_API_KEY(_N)
+ * from .env.local (or .env) and makes the YouTube API calls directly
+ * with automatic fallback across keys.
  */
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import type { Plugin } from 'vite';
+import { fetchYouTubeWithFallback, getYouTubeApiKeys } from '../../api/youtube/_keys';
 
-function loadEnv(): Record<string, string> {
-    const env: Record<string, string> = {};
+function parseEnvFile(filePath: string, target: Record<string, string>): void {
     try {
-        const content = readFileSync(resolve(process.cwd(), '.env.local'), 'utf-8');
+        const content = readFileSync(filePath, 'utf-8');
         for (const line of content.split('\n')) {
             const trimmed = line.trim();
             if (!trimmed || trimmed.startsWith('#')) continue;
@@ -19,11 +20,19 @@ function loadEnv(): Record<string, string> {
             if (eqIndex === -1) continue;
             const key = trimmed.slice(0, eqIndex).trim();
             const value = trimmed.slice(eqIndex + 1).trim();
-            env[key] = value;
+            if (!(key in target)) {
+                target[key] = value;
+            }
         }
     } catch {
-        // .env.local may not exist
+        // File may not exist
     }
+}
+
+function loadEnv(): Record<string, string> {
+    const env: Record<string, string> = {};
+    parseEnvFile(resolve(process.cwd(), '.env.local'), env);
+    parseEnvFile(resolve(process.cwd(), '.env'), env);
     return env;
 }
 
@@ -37,13 +46,13 @@ function parseDuration(iso: string): number {
 }
 
 export function apiDevPlugin(): Plugin {
-    let apiKey = '';
+    let apiKeys: string[] = [];
 
     return {
         name: 'api-dev-proxy',
         configureServer(server) {
             const env = loadEnv();
-            apiKey = env['YOUTUBE_API_KEY'] ?? '';
+            apiKeys = getYouTubeApiKeys(env);
 
             server.middlewares.use(async (req, res, next) => {
                 const url = new URL(req.url ?? '', `http://${req.headers.host ?? 'localhost'}`);
@@ -55,19 +64,21 @@ export function apiDevPlugin(): Plugin {
 
                 res.setHeader('Content-Type', 'application/json');
 
-                if (!apiKey) {
+                if (apiKeys.length === 0) {
                     res.statusCode = 500;
-                    res.end(JSON.stringify({ error: 'YOUTUBE_API_KEY not set in .env.local' }));
+                    res.end(JSON.stringify({ error: 'YOUTUBE_API_KEY / YOUTUBE_API_KEYS not set in .env.local' }));
                     return;
                 }
 
                 try {
                     if (url.pathname === '/api/youtube/video') {
-                        await handleVideo(url, res, apiKey);
+                        await handleVideo(url, res, apiKeys);
                     } else if (url.pathname === '/api/youtube/playlist') {
-                        await handlePlaylist(url, res, apiKey);
+                        await handlePlaylist(url, res, apiKeys);
                     } else if (url.pathname === '/api/youtube/sync') {
-                        await handleSync(url, res, apiKey);
+                        await handleSync(url, res, apiKeys);
+                    } else if (url.pathname === '/api/youtube/search') {
+                        await handleSearch(url, res, apiKeys);
                     } else {
                         res.statusCode = 404;
                         res.end(JSON.stringify({ error: 'Not found' }));
@@ -84,7 +95,7 @@ export function apiDevPlugin(): Plugin {
 async function handleVideo(
     url: URL,
     res: import('http').ServerResponse,
-    apiKey: string,
+    apiKeys: string[],
 ): Promise<void> {
     const videoId = url.searchParams.get('id');
     if (!videoId || !/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
@@ -93,12 +104,13 @@ async function handleVideo(
         return;
     }
 
-    const apiUrl = new URL('https://www.googleapis.com/youtube/v3/videos');
-    apiUrl.searchParams.set('part', 'snippet,contentDetails');
-    apiUrl.searchParams.set('id', videoId);
-    apiUrl.searchParams.set('key', apiKey);
-
-    const response = await fetch(apiUrl.toString());
+    const response = await fetchYouTubeWithFallback((apiKey) => {
+        const apiUrl = new URL('https://www.googleapis.com/youtube/v3/videos');
+        apiUrl.searchParams.set('part', 'snippet,contentDetails');
+        apiUrl.searchParams.set('id', videoId);
+        apiUrl.searchParams.set('key', apiKey);
+        return apiUrl;
+    }, apiKeys);
 
     if (response.status === 403) {
         res.statusCode = 429;
@@ -140,7 +152,7 @@ async function handleVideo(
 async function handlePlaylist(
     url: URL,
     res: import('http').ServerResponse,
-    apiKey: string,
+    apiKeys: string[],
 ): Promise<void> {
     const playlistId = url.searchParams.get('id');
     if (!playlistId || !/^PL[a-zA-Z0-9_-]{16,}$/.test(playlistId)) {
@@ -150,12 +162,20 @@ async function handlePlaylist(
     }
 
     // Fetch playlist meta
-    const metaUrl = new URL('https://www.googleapis.com/youtube/v3/playlists');
-    metaUrl.searchParams.set('part', 'snippet');
-    metaUrl.searchParams.set('id', playlistId);
-    metaUrl.searchParams.set('key', apiKey);
+    const metaRes = await fetchYouTubeWithFallback((apiKey) => {
+        const metaUrl = new URL('https://www.googleapis.com/youtube/v3/playlists');
+        metaUrl.searchParams.set('part', 'snippet');
+        metaUrl.searchParams.set('id', playlistId);
+        metaUrl.searchParams.set('key', apiKey);
+        return metaUrl;
+    }, apiKeys);
 
-    const metaRes = await fetch(metaUrl.toString());
+    if (metaRes.status === 403) {
+        res.statusCode = 429;
+        res.end(JSON.stringify({ error: 'YouTube API quota exceeded' }));
+        return;
+    }
+
     if (!metaRes.ok) {
         res.statusCode = metaRes.status;
         res.end(JSON.stringify({ error: 'YouTube API error' }));
@@ -178,14 +198,16 @@ async function handlePlaylist(
     let pageToken: string | undefined;
 
     do {
-        const itemsUrl = new URL('https://www.googleapis.com/youtube/v3/playlistItems');
-        itemsUrl.searchParams.set('part', 'snippet');
-        itemsUrl.searchParams.set('playlistId', playlistId);
-        itemsUrl.searchParams.set('maxResults', '50');
-        itemsUrl.searchParams.set('key', apiKey);
-        if (pageToken) itemsUrl.searchParams.set('pageToken', pageToken);
+        const itemsRes = await fetchYouTubeWithFallback((apiKey) => {
+            const itemsUrl = new URL('https://www.googleapis.com/youtube/v3/playlistItems');
+            itemsUrl.searchParams.set('part', 'snippet');
+            itemsUrl.searchParams.set('playlistId', playlistId);
+            itemsUrl.searchParams.set('maxResults', '50');
+            itemsUrl.searchParams.set('key', apiKey);
+            if (pageToken) itemsUrl.searchParams.set('pageToken', pageToken);
+            return itemsUrl;
+        }, apiKeys);
 
-        const itemsRes = await fetch(itemsUrl.toString());
         if (!itemsRes.ok) break;
 
         const itemsData = await itemsRes.json() as {
@@ -216,7 +238,7 @@ async function handlePlaylist(
 async function handleSync(
     url: URL,
     res: import('http').ServerResponse,
-    apiKey: string,
+    apiKeys: string[],
 ): Promise<void> {
     const playlistId = url.searchParams.get('id');
     const since = url.searchParams.get('since');
@@ -227,13 +249,21 @@ async function handleSync(
         return;
     }
 
-    const apiUrl = new URL('https://www.googleapis.com/youtube/v3/playlistItems');
-    apiUrl.searchParams.set('part', 'snippet');
-    apiUrl.searchParams.set('playlistId', playlistId);
-    apiUrl.searchParams.set('maxResults', '10');
-    apiUrl.searchParams.set('key', apiKey);
+    const response = await fetchYouTubeWithFallback((apiKey) => {
+        const apiUrl = new URL('https://www.googleapis.com/youtube/v3/playlistItems');
+        apiUrl.searchParams.set('part', 'snippet');
+        apiUrl.searchParams.set('playlistId', playlistId);
+        apiUrl.searchParams.set('maxResults', '10');
+        apiUrl.searchParams.set('key', apiKey);
+        return apiUrl;
+    }, apiKeys);
 
-    const response = await fetch(apiUrl.toString());
+    if (response.status === 403) {
+        res.statusCode = 429;
+        res.end(JSON.stringify({ error: 'YouTube API quota exceeded' }));
+        return;
+    }
+
     if (!response.ok) {
         res.statusCode = response.status;
         res.end(JSON.stringify({ error: 'YouTube API error' }));
@@ -258,5 +288,85 @@ async function handleSync(
             title: item.snippet.title,
             publishedAt: item.snippet.publishedAt,
         })),
+    }));
+}
+
+async function handleSearch(
+    url: URL,
+    res: import('http').ServerResponse,
+    apiKeys: string[],
+): Promise<void> {
+    const q = url.searchParams.get('q');
+    const pageToken = url.searchParams.get('pageToken');
+    const duration = url.searchParams.get('duration') || 'medium';
+
+    if (!q || q.trim().length < 2) {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ error: 'Search query must be at least 2 characters' }));
+        return;
+    }
+
+    const response = await fetchYouTubeWithFallback((apiKey) => {
+        const apiUrl = new URL('https://www.googleapis.com/youtube/v3/search');
+        apiUrl.searchParams.set('part', 'snippet');
+        apiUrl.searchParams.set('type', 'video');
+        apiUrl.searchParams.set('q', q.trim());
+        apiUrl.searchParams.set('maxResults', '24');
+        apiUrl.searchParams.set('order', 'relevance');
+        apiUrl.searchParams.set('safeSearch', 'moderate');
+        apiUrl.searchParams.set('videoCategoryId', '27');
+        apiUrl.searchParams.set('key', apiKey);
+
+        if (duration === 'medium' || duration === 'long' || duration === 'short') {
+            apiUrl.searchParams.set('videoDuration', duration);
+        }
+
+        if (pageToken && pageToken.length > 0) {
+            apiUrl.searchParams.set('pageToken', pageToken);
+        }
+
+        return apiUrl;
+    }, apiKeys);
+
+    if (response.status === 403) {
+        res.statusCode = 429;
+        res.end(JSON.stringify({ error: 'YouTube API quota exceeded. Try again later.' }));
+        return;
+    }
+
+    if (!response.ok) {
+        res.statusCode = response.status;
+        res.end(JSON.stringify({ error: 'YouTube API error' }));
+        return;
+    }
+
+    const data = await response.json() as {
+        items?: {
+            id: { videoId: string };
+            snippet: {
+                title: string;
+                channelTitle: string;
+                thumbnails: { medium?: { url: string }; high?: { url: string } };
+                publishedAt: string;
+            };
+        }[];
+        nextPageToken?: string;
+    };
+
+    const results = (data.items || []).map((item) => ({
+        id: item.id.videoId,
+        title: item.snippet.title,
+        channelName: item.snippet.channelTitle,
+        thumbnailUrl:
+            item.snippet.thumbnails.medium?.url ||
+            item.snippet.thumbnails.high?.url ||
+            `https://i.ytimg.com/vi/${item.id.videoId}/mqdefault.jpg`,
+        publishedAt: item.snippet.publishedAt,
+    }));
+
+    res.statusCode = 200;
+    res.end(JSON.stringify({
+        results,
+        nextPageToken: data.nextPageToken || null,
     }));
 }

@@ -42,9 +42,15 @@ A distraction-free, local-first YouTube study Progressive Web App (PWA) designed
    ```
 
 2. **Configure environment variables:**
-   Create a `.env` or `.env.local` file in the project root:
+   Create a `.env.local` file in the project root (or `.env` for Vercel):
    ```env
+   # Single key
    YOUTUBE_API_KEY=your_youtube_data_api_v3_key
+
+   # Or multiple keys for automatic fallback if one fails or hits its daily quota:
+   # YOUTUBE_API_KEYS=key1,key2,key3
+   # YOUTUBE_API_KEY_1=key1
+   # YOUTUBE_API_KEY_2=key2
 
    # Optional: only needed for Google Sign-In & Supabase cloud sync
    VITE_SUPABASE_URL=your_supabase_url
@@ -72,7 +78,7 @@ A distraction-free, local-first YouTube study Progressive Web App (PWA) designed
 
 1. Push this project to a GitHub repository.
 2. Go to [vercel.com](https://vercel.com) → Import the repository.
-3. Add the `YOUTUBE_API_KEY` environment variable (and optional `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`).
+3. Add the `YOUTUBE_API_KEY` or `YOUTUBE_API_KEYS` environment variable (and optional `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`).
 4. Deploy.
 
 ## Privacy

@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { fetchYouTubeWithFallback, getYouTubeApiKeys } from './_keys';
 
-const YOUTUBE_API_KEY = process.env['YOUTUBE_API_KEY'];
 const PLAYLIST_ID_REGEX = /^PL[a-zA-Z0-9_-]{16,}$/;
 
 interface PlaylistItemSnippet {
@@ -53,19 +53,26 @@ export default async function handler(
         return;
     }
 
-    if (!YOUTUBE_API_KEY) {
+    const apiKeys = getYouTubeApiKeys();
+    if (apiKeys.length === 0) {
         res.status(500).json({ error: 'YouTube API key not configured' });
         return;
     }
 
     try {
         // Fetch playlist metadata
-        const metaUrl = new URL('https://www.googleapis.com/youtube/v3/playlists');
-        metaUrl.searchParams.set('part', 'snippet');
-        metaUrl.searchParams.set('id', playlistId);
-        metaUrl.searchParams.set('key', YOUTUBE_API_KEY);
+        const metaRes = await fetchYouTubeWithFallback((apiKey) => {
+            const metaUrl = new URL('https://www.googleapis.com/youtube/v3/playlists');
+            metaUrl.searchParams.set('part', 'snippet');
+            metaUrl.searchParams.set('id', playlistId);
+            metaUrl.searchParams.set('key', apiKey);
+            return metaUrl;
+        }, apiKeys);
 
-        const metaRes = await fetch(metaUrl.toString());
+        if (metaRes.status === 403) {
+            res.status(429).json({ error: 'YouTube API quota exceeded' });
+            return;
+        }
         if (!metaRes.ok) {
             res.status(metaRes.status).json({ error: 'YouTube API error' });
             return;
@@ -90,14 +97,15 @@ export default async function handler(
         let pageToken: string | undefined;
 
         do {
-            const url = new URL('https://www.googleapis.com/youtube/v3/playlistItems');
-            url.searchParams.set('part', 'snippet');
-            url.searchParams.set('playlistId', playlistId);
-            url.searchParams.set('maxResults', '50');
-            url.searchParams.set('key', YOUTUBE_API_KEY);
-            if (pageToken) url.searchParams.set('pageToken', pageToken);
-
-            const response = await fetch(url.toString());
+            const response = await fetchYouTubeWithFallback((apiKey) => {
+                const url = new URL('https://www.googleapis.com/youtube/v3/playlistItems');
+                url.searchParams.set('part', 'snippet');
+                url.searchParams.set('playlistId', playlistId);
+                url.searchParams.set('maxResults', '50');
+                url.searchParams.set('key', apiKey);
+                if (pageToken) url.searchParams.set('pageToken', pageToken);
+                return url;
+            }, apiKeys);
 
             if (response.status === 403) {
                 res.status(429).json({ error: 'YouTube API quota exceeded' });

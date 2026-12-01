@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { fetchYouTubeWithFallback, getYouTubeApiKeys } from './_keys';
 
-const YOUTUBE_API_KEY = process.env['YOUTUBE_API_KEY'];
 const PLAYLIST_ID_REGEX = /^PL[a-zA-Z0-9_-]{16,}$/;
 
 interface PlaylistItemSnippet {
@@ -32,19 +32,21 @@ export default async function handler(
         return;
     }
 
-    if (!YOUTUBE_API_KEY) {
+    const apiKeys = getYouTubeApiKeys();
+    if (apiKeys.length === 0) {
         res.status(500).json({ error: 'YouTube API key not configured' });
         return;
     }
 
     try {
-        const url = new URL('https://www.googleapis.com/youtube/v3/playlistItems');
-        url.searchParams.set('part', 'snippet');
-        url.searchParams.set('playlistId', playlistId);
-        url.searchParams.set('maxResults', '10');
-        url.searchParams.set('key', YOUTUBE_API_KEY);
-
-        const response = await fetch(url.toString());
+        const response = await fetchYouTubeWithFallback((apiKey) => {
+            const url = new URL('https://www.googleapis.com/youtube/v3/playlistItems');
+            url.searchParams.set('part', 'snippet');
+            url.searchParams.set('playlistId', playlistId);
+            url.searchParams.set('maxResults', '10');
+            url.searchParams.set('key', apiKey);
+            return url;
+        }, apiKeys);
 
         if (response.status === 403) {
             res.status(429).json({ error: 'YouTube API quota exceeded' });

@@ -1,6 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-
-const YOUTUBE_API_KEY = process.env['YOUTUBE_API_KEY'];
+import { fetchYouTubeWithFallback, getYouTubeApiKeys } from './_keys';
 
 interface SearchItem {
   id: { videoId: string };
@@ -38,37 +37,40 @@ export default async function handler(
     return;
   }
 
-  if (!YOUTUBE_API_KEY) {
+  const apiKeys = getYouTubeApiKeys();
+  if (apiKeys.length === 0) {
     res.status(500).json({ error: 'YouTube API key not configured' });
     return;
   }
 
   try {
-    const url = new URL('https://www.googleapis.com/youtube/v3/search');
-    url.searchParams.set('part', 'snippet');
-    url.searchParams.set('type', 'video');
-    url.searchParams.set('q', q.trim());
-    url.searchParams.set('maxResults', '24');
-    url.searchParams.set('order', 'relevance');
-    url.searchParams.set('safeSearch', 'moderate');
-    url.searchParams.set('videoCategoryId', '27'); // Education category
-    url.searchParams.set('key', YOUTUBE_API_KEY);
+    const response = await fetchYouTubeWithFallback((apiKey) => {
+      const url = new URL('https://www.googleapis.com/youtube/v3/search');
+      url.searchParams.set('part', 'snippet');
+      url.searchParams.set('type', 'video');
+      url.searchParams.set('q', q.trim());
+      url.searchParams.set('maxResults', '24');
+      url.searchParams.set('order', 'relevance');
+      url.searchParams.set('safeSearch', 'moderate');
+      url.searchParams.set('videoCategoryId', '27'); // Education category
+      url.searchParams.set('key', apiKey);
 
-    // Prefer longer educational content (avoid most Shorts)
-    if (duration === 'medium') {
-      url.searchParams.set('videoDuration', 'medium');
-    } else if (duration === 'long') {
-      url.searchParams.set('videoDuration', 'long');
-    } else if (duration === 'short') {
-      url.searchParams.set('videoDuration', 'short');
-    }
-    // "any" → no duration filter
+      // Prefer longer educational content (avoid most Shorts)
+      if (duration === 'medium') {
+        url.searchParams.set('videoDuration', 'medium');
+      } else if (duration === 'long') {
+        url.searchParams.set('videoDuration', 'long');
+      } else if (duration === 'short') {
+        url.searchParams.set('videoDuration', 'short');
+      }
+      // "any" → no duration filter
 
-    if (typeof pageToken === 'string' && pageToken.length > 0) {
-      url.searchParams.set('pageToken', pageToken);
-    }
+      if (typeof pageToken === 'string' && pageToken.length > 0) {
+        url.searchParams.set('pageToken', pageToken);
+      }
 
-    const response = await fetch(url.toString());
+      return url;
+    }, apiKeys);
 
     if (response.status === 403) {
       res.status(429).json({ error: 'YouTube API quota exceeded. Try again later.' });

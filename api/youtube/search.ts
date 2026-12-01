@@ -2,7 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { fetchYouTubeWithFallback, getYouTubeApiKeys } from './_keys';
 
 interface SearchItem {
-  id: { videoId: string };
+  id: { videoId?: string; playlistId?: string };
   snippet: {
     title: string;
     channelTitle: string;
@@ -31,6 +31,7 @@ export default async function handler(
   const q = req.query['q'];
   const pageToken = req.query['pageToken'];
   const duration = (req.query['duration'] as string) || 'medium'; // short | medium | long | any
+  const searchType = req.query['type'] === 'playlist' ? 'playlist' : 'video';
 
   if (typeof q !== 'string' || q.trim().length < 2) {
     res.status(400).json({ error: 'Search query must be at least 2 characters' });
@@ -47,23 +48,24 @@ export default async function handler(
     const response = await fetchYouTubeWithFallback((apiKey) => {
       const url = new URL('https://www.googleapis.com/youtube/v3/search');
       url.searchParams.set('part', 'snippet');
-      url.searchParams.set('type', 'video');
+      url.searchParams.set('type', searchType);
       url.searchParams.set('q', q.trim());
       url.searchParams.set('maxResults', '24');
       url.searchParams.set('order', 'relevance');
       url.searchParams.set('safeSearch', 'moderate');
-      url.searchParams.set('videoCategoryId', '27'); // Education category
       url.searchParams.set('key', apiKey);
 
-      // Prefer longer educational content (avoid most Shorts)
-      if (duration === 'medium') {
-        url.searchParams.set('videoDuration', 'medium');
-      } else if (duration === 'long') {
-        url.searchParams.set('videoDuration', 'long');
-      } else if (duration === 'short') {
-        url.searchParams.set('videoDuration', 'short');
+      if (searchType === 'video') {
+        url.searchParams.set('videoCategoryId', '27'); // Education category
+        // Prefer longer educational content (avoid most Shorts)
+        if (duration === 'medium') {
+          url.searchParams.set('videoDuration', 'medium');
+        } else if (duration === 'long') {
+          url.searchParams.set('videoDuration', 'long');
+        } else if (duration === 'short') {
+          url.searchParams.set('videoDuration', 'short');
+        }
       }
-      // "any" → no duration filter
 
       if (typeof pageToken === 'string' && pageToken.length > 0) {
         url.searchParams.set('pageToken', pageToken);
@@ -84,16 +86,23 @@ export default async function handler(
 
     const data = (await response.json()) as SearchListResponse;
 
-    const results = (data.items || []).map((item) => ({
-      id: item.id.videoId,
-      title: item.snippet.title,
-      channelName: item.snippet.channelTitle,
-      thumbnailUrl:
-        item.snippet.thumbnails.medium?.url ||
-        item.snippet.thumbnails.high?.url ||
-        `https://i.ytimg.com/vi/${item.id.videoId}/mqdefault.jpg`,
-      publishedAt: item.snippet.publishedAt,
-    }));
+    const results = (data.items || [])
+      .map((item) => {
+        const id = searchType === 'playlist' ? item.id.playlistId : item.id.videoId;
+        if (!id) return null;
+        return {
+          id,
+          type: searchType,
+          title: item.snippet.title,
+          channelName: item.snippet.channelTitle,
+          thumbnailUrl:
+            item.snippet.thumbnails.medium?.url ||
+            item.snippet.thumbnails.high?.url ||
+            (searchType === 'video' ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : ''),
+          publishedAt: item.snippet.publishedAt,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
 
     res.status(200).json({
       results,

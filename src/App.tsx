@@ -80,7 +80,7 @@ function NavBar() {
       backdropFilter="blur(12px)"
     >
       <Flex
-        maxW="1200px"
+        maxW="1280px"
         mx="auto"
         px={{ base: 3, md: 6 }}
         h="56px"

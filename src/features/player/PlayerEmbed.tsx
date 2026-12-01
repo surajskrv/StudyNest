@@ -302,9 +302,12 @@ export function PlayerEmbed({
         <Box
             ref={containerRef}
             w="100%"
-            maxW="960px"
-            mx="auto"
             position="relative"
+            borderRadius="xl"
+            overflow="hidden"
+            borderWidth="1px"
+            borderColor="var(--border-color)"
+            bg="black"
             css={{
                 aspectRatio: '16 / 9',
                 '& iframe': {
@@ -324,9 +327,24 @@ export function PlayerEmbed({
                     align="center"
                     justify="center"
                     bg="var(--bg-secondary)"
-                    borderRadius="lg"
+                    direction="column"
+                    gap={2}
                 >
-                    <Text color="var(--text-muted)" fontSize="sm">Loading player...</Text>
+                    <Box
+                        w="40px"
+                        h="40px"
+                        borderRadius="full"
+                        borderWidth="2px"
+                        borderColor="var(--border-hover)"
+                        borderTopColor="var(--accent)"
+                        css={{
+                            animation: 'spin 0.8s linear infinite',
+                            '@keyframes spin': {
+                                to: { transform: 'rotate(360deg)' },
+                            },
+                        }}
+                    />
+                    <Text color="var(--text-muted)" fontSize="xs">Loading player...</Text>
                 </Flex>
             )}
         </Box>

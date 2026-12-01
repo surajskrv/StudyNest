@@ -194,6 +194,7 @@ export async function importPlaylist(url: string): Promise<Playlist> {
 
 export interface SearchResult {
   id: string;
+  type?: 'video' | 'playlist';
   title: string;
   channelName: string;
   thumbnailUrl: string;
@@ -207,10 +208,11 @@ export interface SearchResponse {
 
 export async function searchEducationalVideos(
   query: string,
-  options: { duration?: 'short' | 'medium' | 'long' | 'any'; pageToken?: string } = {},
+  options: { duration?: 'short' | 'medium' | 'long' | 'any'; type?: 'video' | 'playlist'; pageToken?: string } = {},
 ): Promise<SearchResponse> {
   const params = new URLSearchParams();
   params.set('q', query);
+  if (options.type) params.set('type', options.type);
   if (options.duration) params.set('duration', options.duration);
   if (options.pageToken) params.set('pageToken', options.pageToken);
 
@@ -245,4 +247,8 @@ export async function addVideoFromSearch(result: SearchResult): Promise<Video> {
 
   await db.videos.put(video);
   return video;
+}
+
+export async function addPlaylistFromSearch(result: SearchResult): Promise<Playlist> {
+  return importPlaylist(`https://www.youtube.com/playlist?list=${result.id}`);
 }

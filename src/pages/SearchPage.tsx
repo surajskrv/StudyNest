@@ -14,10 +14,11 @@ import {
   VStack,
   Heading,
 } from '@chakra-ui/react';
-import { Search, Plus, Check, BookOpen, Play } from 'lucide-react';
+import { Search, Plus, Check, BookOpen, Play, ListVideo } from 'lucide-react';
 import {
   searchEducationalVideos,
   addVideoFromSearch,
+  addPlaylistFromSearch,
   type SearchResult,
 } from '../services/youtube';
 import { db } from '../db/db';
@@ -38,10 +39,13 @@ const SUBJECTS = [
   'UPSC',
 ];
 
-const DURATION_OPTIONS: { value: 'medium' | 'long' | 'any'; label: string }[] = [
+type SearchFilter = 'medium' | 'long' | 'any' | 'playlist';
+
+const FILTER_OPTIONS: { value: SearchFilter; label: string }[] = [
   { value: 'medium', label: '4–20 min' },
   { value: 'long', label: '> 20 min' },
   { value: 'any', label: 'Any length' },
+  { value: 'playlist', label: 'Playlists' },
 ];
 
 export function SearchPage() {
@@ -50,18 +54,23 @@ export function SearchPage() {
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [duration, setDuration] = useState<'medium' | 'long' | 'any'>('medium');
+  const [filter, setFilter] = useState<SearchFilter>('medium');
   const [addedIds, setAddedIds] = useState<Set<string>>(new Set());
   const [addingId, setAddingId] = useState<string | null>(null);
   const [nextPageToken, setNextPageToken] = useState<string | null>(null);
 
   const doSearch = useCallback(
-    async (searchQuery: string, pageToken?: string) => {
+    async (searchQuery: string, pageToken?: string, overrideFilter?: SearchFilter) => {
       if (!searchQuery.trim()) return;
+      const activeFilter = overrideFilter ?? filter;
+      const searchType = activeFilter === 'playlist' ? 'playlist' : 'video';
+      const duration = activeFilter === 'playlist' ? undefined : activeFilter;
+
       setLoading(true);
       setError(null);
       try {
         const data = await searchEducationalVideos(searchQuery, {
+          type: searchType,
           duration,
           pageToken,
         });
@@ -72,9 +81,15 @@ export function SearchPage() {
         }
         setNextPageToken(data.nextPageToken);
 
-        // Mark already-in-library videos
-        const existing = await db.videos.toArray();
-        const ids = new Set(existing.map((v) => v.id));
+        // Mark already-in-library videos and playlists
+        const [existingVideos, existingPlaylists] = await Promise.all([
+          db.videos.toArray(),
+          db.playlists.toArray(),
+        ]);
+        const ids = new Set([
+          ...existingVideos.map((v) => v.id),
+          ...existingPlaylists.map((p) => p.id),
+        ]);
         setAddedIds(ids);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Search failed');
@@ -83,7 +98,7 @@ export function SearchPage() {
         setLoading(false);
       }
     },
-    [duration],
+    [filter],
   );
 
   const handleSearch = (e?: React.FormEvent) => {
@@ -91,8 +106,15 @@ export function SearchPage() {
     void doSearch(query);
   };
 
+  const handleFilterChange = (nextFilter: SearchFilter) => {
+    setFilter(nextFilter);
+    if (query.trim().length >= 2) {
+      void doSearch(query, undefined, nextFilter);
+    }
+  };
+
   const handleSubjectClick = (subject: string) => {
-    const q = `${subject} lecture OR tutorial OR class`;
+    const q = filter === 'playlist' ? `${subject} full course` : `${subject} lecture OR tutorial OR class`;
     setQuery(q);
     void doSearch(q);
   };
@@ -101,17 +123,21 @@ export function SearchPage() {
     if (addedIds.has(result.id) || addingId) return;
     setAddingId(result.id);
     try {
-      await addVideoFromSearch(result);
+      if (result.type === 'playlist') {
+        await addPlaylistFromSearch(result);
+      } else {
+        await addVideoFromSearch(result);
+      }
       setAddedIds((prev) => new Set(prev).add(result.id));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to add video');
+      setError(err instanceof Error ? err.message : 'Failed to add to library');
     } finally {
       setAddingId(null);
     }
   };
 
   return (
-    <Box py={{ base: 5, md: 8 }} px={{ base: 3, md: 6 }} maxW="1200px" mx="auto">
+    <Box py={{ base: 5, md: 7 }} px={{ base: 3, md: 6 }} maxW="1280px" mx="auto">
       <VStack gap={6} align="stretch">
         {/* Header */}
         <Box>
@@ -162,13 +188,13 @@ export function SearchPage() {
             </Button>
           </Flex>
 
-          {/* Duration pill toggles */}
+          {/* Duration & Type pill toggles */}
           <HStack gap={2} mt={3} wrap="wrap">
             <Text fontSize="xs" color="var(--text-muted)" mr={1}>
-              Duration:
+              Filter:
             </Text>
-            {DURATION_OPTIONS.map((opt) => {
-              const active = duration === opt.value;
+            {FILTER_OPTIONS.map((opt) => {
+              const active = filter === opt.value;
               return (
                 <Button
                   key={opt.value}
@@ -184,8 +210,10 @@ export function SearchPage() {
                     bg: active ? 'var(--accent-hover)' : 'var(--bg-hover)',
                     color: active ? 'var(--bg-primary)' : 'var(--text-primary)',
                   }}
-                  onClick={() => setDuration(opt.value)}
+                  onClick={() => handleFilterChange(opt.value)}
+                  gap={1}
                 >
+                  {opt.value === 'playlist' && <ListVideo size={12} />}
                   {opt.label}
                 </Button>
               );
@@ -254,13 +282,35 @@ export function SearchPage() {
                     _hover={{ transform: 'translateY(-2px)', borderColor: 'var(--border-hover)', boxShadow: 'lg' }}
                     transition="all 0.2s"
                   >
-                    <Image
-                      src={r.thumbnailUrl}
-                      alt={r.title}
-                      w="100%"
-                      aspectRatio={16 / 9}
-                      objectFit="cover"
-                    />
+                    <Box position="relative">
+                      <Image
+                        src={r.thumbnailUrl}
+                        alt={r.title}
+                        w="100%"
+                        aspectRatio={16 / 9}
+                        objectFit="cover"
+                        bg="var(--bg-tertiary)"
+                      />
+                      {r.type === 'playlist' && (
+                        <Flex
+                          position="absolute"
+                          bottom={2}
+                          right={2}
+                          bg="blackAlpha.800"
+                          color="white"
+                          fontSize="xs"
+                          fontWeight="600"
+                          px={2}
+                          py={0.5}
+                          borderRadius="sm"
+                          align="center"
+                          gap={1}
+                        >
+                          <ListVideo size={12} />
+                          Playlist
+                        </Flex>
+                      )}
+                    </Box>
                     <Box p={3}>
                       <Text
                         fontWeight="600"
@@ -294,11 +344,13 @@ export function SearchPage() {
                             bg="var(--accent)"
                             color="var(--bg-primary)"
                             _hover={{ bg: 'var(--accent-hover)' }}
-                            onClick={() => navigate(`/watch/${r.id}`)}
+                            onClick={() =>
+                              navigate(r.type === 'playlist' ? `/playlist/${r.id}` : `/watch/${r.id}`)
+                            }
                             px={3}
                             gap={1}
                           >
-                            <Play size={14} /> Watch
+                            <Play size={14} /> {r.type === 'playlist' ? 'Open' : 'Watch'}
                           </Button>
                         </Flex>
                       ) : (
@@ -312,9 +364,10 @@ export function SearchPage() {
                           onClick={() => void handleAdd(r)}
                           disabled={isAdding}
                           loading={isAdding}
+                          loadingText={r.type === 'playlist' ? 'Importing...' : 'Adding...'}
                           gap={1.5}
                         >
-                          <Plus size={15} /> Add to Library
+                          <Plus size={15} /> {r.type === 'playlist' ? 'Import Playlist' : 'Add to Library'}
                         </Button>
                       )}
                     </Box>

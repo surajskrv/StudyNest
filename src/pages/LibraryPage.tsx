@@ -106,9 +106,8 @@ export function LibraryPage() {
         [playlists, videos, query],
     );
 
-    // Merge standalone videos and playlists into a single ordered list
-    // Favorites pinned to top, then newest first (descending sortOrder)
-    const orderedItems = useMemo(() => {
+    // Base sorted items before filter pills
+    const allSortedItems = useMemo(() => {
         const items: LibraryGridItem[] = [];
         for (const v of filteredStandalone) {
             items.push({ type: 'video', data: v });
@@ -133,87 +132,101 @@ export function LibraryPage() {
             // Within same tier, newest first (higher sortOrder = newer)
             return b.data.sortOrder - a.data.sortOrder;
         });
+        return items;
+    }, [filteredStandalone, filteredPlaylists, videos]);
 
+    const filterCounts = useMemo(() => ({
+        all: allSortedItems.length,
+        unwatched: allSortedItems.filter((item) => !item.data.watched).length,
+        favorites: allSortedItems.filter((item) => item.data.favorite).length,
+        playlists: allSortedItems.filter((item) => item.type === 'playlist').length,
+    }), [allSortedItems]);
+
+    const orderedItems = useMemo(() => {
         if (activeFilter === 'unwatched') {
-            return items.filter((item) => !item.data.watched);
+            return allSortedItems.filter((item) => !item.data.watched);
         }
         if (activeFilter === 'favorites') {
-            return items.filter((item) => item.data.favorite);
+            return allSortedItems.filter((item) => item.data.favorite);
         }
         if (activeFilter === 'playlists') {
-            return items.filter((item) => item.type === 'playlist');
+            return allSortedItems.filter((item) => item.type === 'playlist');
         }
-        return items;
-    }, [filteredStandalone, filteredPlaylists, videos, activeFilter]);
+        return allSortedItems;
+    }, [allSortedItems, activeFilter]);
 
     return (
-        <Box w="100%" py={{ base: 5, md: 8 }} px={{ base: 3, md: 6 }}>
-            {/* Header section - centered */}
-            <Flex direction="column" align="center" mb={6}>
-                <Flex align="center" gap={2} mb={3}>
-                    <Library size={24} color="var(--text-primary)" />
-                    <Heading size="lg" color="var(--text-primary)">Library</Heading>
+        <Box w="100%" py={{ base: 5, md: 7 }} px={{ base: 3, md: 6 }}>
+            <Box maxW="1280px" mx="auto">
+                {/* Header section */}
+                <Flex direction="column" align="center" mb={6}>
+                    <Flex align="center" gap={2} mb={2}>
+                        <Library size={24} color="var(--text-primary)" />
+                        <Heading size="lg" color="var(--text-primary)">Library</Heading>
+                    </Flex>
+
+                    <Text color="var(--text-secondary)" fontSize="sm" mb={5} textAlign="center">
+                        Add YouTube videos or playlists to study without distractions.
+                    </Text>
+
+                    {/* Add URL & Search toolbar */}
+                    <Flex direction="column" gap={3} w="100%" maxW="640px">
+                        <AddVideoForm onAdded={() => void loadData()} />
+
+                        <Box position="relative" w="100%">
+                            <Box position="absolute" left={3} top="50%" transform="translateY(-50%)" zIndex={1}>
+                                <Search size={16} color="var(--text-muted)" />
+                            </Box>
+                            <Input
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                placeholder="Filter your library by title or channel..."
+                                pl={10}
+                                size="md"
+                                bg="var(--bg-secondary)"
+                                borderColor="var(--border-color)"
+                                color="var(--text-primary)"
+                                _placeholder={{ color: 'var(--text-muted)' }}
+                                _focus={{ borderColor: 'var(--text-secondary)', boxShadow: '0 0 0 1px var(--text-secondary)' }}
+                                _hover={{ borderColor: 'var(--border-hover)' }}
+                                borderRadius="md"
+                            />
+                        </Box>
+                    </Flex>
+
+                    {/* Filter pills */}
+                    <Flex gap={2} mt={4} wrap="wrap" justify="center">
+                        {FILTER_OPTIONS.map((opt) => {
+                            const isActive = activeFilter === opt.value;
+                            const count = filterCounts[opt.value];
+                            return (
+                                <Button
+                                    key={opt.value}
+                                    size="xs"
+                                    borderRadius="full"
+                                    px={3.5}
+                                    bg={isActive ? 'var(--accent)' : 'var(--bg-secondary)'}
+                                    color={isActive ? 'var(--bg-primary)' : 'var(--text-secondary)'}
+                                    borderWidth="1px"
+                                    borderColor={isActive ? 'var(--accent)' : 'var(--border-color)'}
+                                    _hover={{
+                                        bg: isActive ? 'var(--accent-hover)' : 'var(--bg-hover)',
+                                        color: isActive ? 'var(--bg-primary)' : 'var(--text-primary)',
+                                    }}
+                                    onClick={() => setActiveFilter(opt.value)}
+                                    gap={1.5}
+                                >
+                                    <Text>{opt.label}</Text>
+                                    <Text fontSize="2xs" opacity={0.75} fontFamily="mono">
+                                        {count}
+                                    </Text>
+                                </Button>
+                            );
+                        })}
+                    </Flex>
                 </Flex>
 
-                <Text color="var(--text-secondary)" fontSize="sm" mb={4} textAlign="center">
-                    Add YouTube videos or playlists to study without distractions.
-                </Text>
-
-                {/* Add URL form */}
-                <Box mb={4} w="100%" maxW="600px">
-                    <AddVideoForm onAdded={() => void loadData()} />
-                </Box>
-
-                {/* Search bar */}
-                <Box position="relative" w="100%" maxW="600px">
-                    <Box position="absolute" left={3} top="50%" transform="translateY(-50%)" zIndex={1}>
-                        <Search size={16} color="var(--text-muted)" />
-                    </Box>
-                    <Input
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search videos by title or channel..."
-                        pl={10}
-                        size="md"
-                        bg="var(--bg-secondary)"
-                        borderColor="var(--border-color)"
-                        color="var(--text-primary)"
-                        _placeholder={{ color: 'var(--text-muted)' }}
-                        _focus={{ borderColor: 'var(--text-secondary)', boxShadow: '0 0 0 1px var(--text-secondary)' }}
-                        _hover={{ borderColor: 'var(--border-hover)' }}
-                        borderRadius="md"
-                    />
-                </Box>
-
-                {/* Filter pills */}
-                <Flex gap={2} mt={4} wrap="wrap" justify="center">
-                    {FILTER_OPTIONS.map((opt) => {
-                        const isActive = activeFilter === opt.value;
-                        return (
-                            <Button
-                                key={opt.value}
-                                size="xs"
-                                borderRadius="full"
-                                px={3.5}
-                                bg={isActive ? 'var(--accent)' : 'var(--bg-secondary)'}
-                                color={isActive ? 'var(--bg-primary)' : 'var(--text-secondary)'}
-                                borderWidth="1px"
-                                borderColor={isActive ? 'var(--accent)' : 'var(--border-color)'}
-                                _hover={{
-                                    bg: isActive ? 'var(--accent-hover)' : 'var(--bg-hover)',
-                                    color: isActive ? 'var(--bg-primary)' : 'var(--text-primary)',
-                                }}
-                                onClick={() => setActiveFilter(opt.value)}
-                            >
-                                {opt.label}
-                            </Button>
-                        );
-                    })}
-                </Flex>
-            </Flex>
-
-            {/* Grid layout - centered container */}
-            <Box maxW="1200px" mx="auto">
+                {/* Grid layout */}
                 <LibraryGrid
                     items={orderedItems}
                     searchQuery={query}

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, Link as RouterLink } from 'react-router-dom';
-import { Box, Heading, Flex, Text, IconButton, Image, SimpleGrid } from '@chakra-ui/react';
-import { ArrowLeft, Star, CheckCircle, Trash2, ListVideo } from 'lucide-react';
+import { Box, Heading, Flex, Text, IconButton, Image, SimpleGrid, Button } from '@chakra-ui/react';
+import { ArrowLeft, Star, CheckCircle, Trash2, ListVideo, Play } from 'lucide-react';
 import {
     getPlaylistById,
     getVideosByPlaylist,
@@ -35,8 +35,21 @@ export function PlaylistPage() {
     }, [playlistId]);
 
     useEffect(() => {
-        void loadData();
-    }, [loadData]);
+        if (!playlistId) return;
+        let cancelled = false;
+        void Promise.all([
+            getPlaylistById(playlistId),
+            getVideosByPlaylist(playlistId),
+        ]).then(([pl, vids]) => {
+            if (cancelled) return;
+            setPlaylist(pl ?? null);
+            setVideos(vids);
+            setIsLoading(false);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [playlistId]);
 
     const sortedVideos = useMemo(() => {
         return [...videos].sort((a, b) => {
@@ -197,8 +210,8 @@ export function PlaylistPage() {
     }
 
     return (
-        <Box w="100%" py={{ base: 3, md: 4 }} px={{ base: 3, md: 6 }}>
-            <Box maxW="1200px" mx="auto">
+        <Box w="100%" py={{ base: 4, md: 6 }} px={{ base: 3, md: 6 }}>
+            <Box maxW="1280px" mx="auto">
                 {/* Back button */}
                 <Box mb={3}>
                     <RouterLink to="/">
@@ -260,7 +273,9 @@ export function PlaylistPage() {
                         justify="space-between"
                         flex={1}
                         minW={0}
-                        h={{ base: 'auto', md: '135px' }}
+                        w="100%"
+                        minH={{ base: 'auto', md: '135px' }}
+                        gap={3}
                     >
                         {/* Text content */}
                         <Box>
@@ -280,20 +295,50 @@ export function PlaylistPage() {
                             >
                                 {playlist.channelName}
                             </Text>
-                            <Flex
-                                align="center"
-                                gap={1.5}
-                                color="var(--text-muted)"
-                            >
-                                <ListVideo size={14} />
-                                <Text fontSize="xs" fontWeight="500">
-                                    {videos.length} videos
-                                </Text>
+                            <Flex align="center" gap={3} wrap="wrap">
+                                <Flex align="center" gap={1.5} color="var(--text-muted)">
+                                    <ListVideo size={14} />
+                                    <Text fontSize="xs" fontWeight="500">
+                                        {videos.length} videos
+                                    </Text>
+                                </Flex>
+                                {videos.length > 0 && (
+                                    <Text fontSize="xs" color="var(--text-secondary)" fontFamily="mono">
+                                        {videos.filter((v) => v.watched).length}/{videos.length} watched
+                                    </Text>
+                                )}
                             </Flex>
+                            {videos.length > 0 && (
+                                <Box w="100%" maxW="360px" h="5px" bg="var(--bg-tertiary)" borderRadius="full" overflow="hidden" mt={2}>
+                                    <Box
+                                        h="100%"
+                                        bg={videos.every((v) => v.watched) ? 'var(--green)' : 'var(--accent)'}
+                                        w={`${Math.round((videos.filter((v) => v.watched).length / videos.length) * 100)}%`}
+                                        transition="width 0.3s ease"
+                                    />
+                                </Box>
+                            )}
                         </Box>
 
                         {/* Actions row */}
-                        <Flex gap={2} mt={{ base: 3, md: 0 }}>
+                        <Flex gap={2} wrap="wrap" align="center">
+                            {sortedVideos[0] && (
+                                <Button
+                                    size="sm"
+                                    bg="var(--accent)"
+                                    color="var(--bg-primary)"
+                                    _hover={{ bg: 'var(--accent-hover)' }}
+                                    onClick={() => {
+                                        const first = sortedVideos[0];
+                                        if (first) navigate(`/watch/${first.id}`);
+                                    }}
+                                    px={4}
+                                    gap={1.5}
+                                >
+                                    <Play size={14} fill="currentColor" />
+                                    {videos.some((v) => v.watched) ? 'Continue Watching' : 'Start Playlist'}
+                                </Button>
+                            )}
                             <IconButton
                                 aria-label={playlist.favorite ? 'Unpin from favorites' : 'Pin to favorites'}
                                 size="sm"

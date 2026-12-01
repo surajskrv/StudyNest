@@ -12,7 +12,13 @@ import {
     ChevronRight,
     ShieldCheck,
     RotateCcw,
+    RotateCw,
     CheckCircle2,
+    Play,
+    Pause,
+    Maximize2,
+    Minimize2,
+    ListVideo,
 } from 'lucide-react';
 import {
     getVideoById,
@@ -20,6 +26,7 @@ import {
     updateVideoLastPosition,
     updateVideoTag,
     setVideoWatched,
+    toggleVideoWatched,
     getVideosByPlaylist,
     getVideos,
     type Video,
@@ -52,7 +59,9 @@ const PLAYER_STATE_PLAYING = 1;
 const RESUME_SAVE_INTERVAL_MS = 5000;
 const VIDEO_END_RESET_THRESHOLD_SECONDS = 2;
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const QUICK_SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 const STRICT_FOCUS_STORAGE_KEY = 'studynest_strict_focus';
+const THEATER_MODE_STORAGE_KEY = 'studynest_theater_mode';
 
 export function PlayerPage() {
     const { videoId } = useParams<{ videoId: string }>();
@@ -64,9 +73,13 @@ export function PlayerPage() {
     const [activeTag, setActiveTag] = useState<VideoTag>(null);
     const [siblingVideos, setSiblingVideos] = useState<Video[]>([]);
     const [isEnded, setIsEnded] = useState(false);
+    const [isPlaying, setIsPlaying] = useState(false);
     const [playbackRate, setPlaybackRate] = useState(1);
     const [strictFocus, setStrictFocus] = useState<boolean>(() => {
         return localStorage.getItem(STRICT_FOCUS_STORAGE_KEY) === '1';
+    });
+    const [theaterMode, setTheaterMode] = useState<boolean>(() => {
+        return localStorage.getItem(THEATER_MODE_STORAGE_KEY) === '1';
     });
     const playerRef = useRef<YouTubePlayer | null>(null);
     const lastSavedPositionRef = useRef(0);
@@ -182,6 +195,7 @@ export function PlayerPage() {
 
     const handleStateChange = useCallback((state: number) => {
         if (!videoId) return;
+        setIsPlaying(state === PLAYER_STATE_PLAYING);
         if (state === PLAYER_STATE_PLAYING) {
             setIsEnded(false);
         }
@@ -194,6 +208,53 @@ export function PlayerPage() {
         }
         void saveCurrentPosition();
     }, [saveCurrentPosition, markWatchedIfNeeded, videoId]);
+
+    const handleTogglePlayPause = useCallback(() => {
+        const player = playerRef.current;
+        if (!player) return;
+        if (player.getPlayerState?.() === PLAYER_STATE_PLAYING) {
+            player.pauseVideo?.();
+        } else {
+            setIsEnded(false);
+            player.playVideo?.();
+        }
+    }, []);
+
+    const handleSeekRelative = useCallback((deltaSeconds: number) => {
+        const player = playerRef.current;
+        if (!player) return;
+        const current = player.getCurrentTime?.() ?? 0;
+        const duration = player.getDuration?.() ?? current + Math.max(0, deltaSeconds);
+        const target = Math.min(duration, Math.max(0, current + deltaSeconds));
+        setIsEnded(false);
+        player.seekTo(target, true);
+    }, []);
+
+    const handleSetSpeed = useCallback((rate: number) => {
+        const player = playerRef.current;
+        if (!player) return;
+        player.setPlaybackRate?.(rate);
+        setPlaybackRate(rate);
+        onPlaybackRateChange(rate);
+    }, [onPlaybackRateChange]);
+
+    const handleToggleWatched = useCallback(async () => {
+        if (!videoId) return;
+        const nextVal = await toggleVideoWatched(videoId);
+        autoWatchedRef.current = nextVal;
+        setVideo((prev) => (prev ? { ...prev, watched: nextVal } : prev));
+        setSiblingVideos((prev) =>
+            prev.map((item) => (item.id === videoId ? { ...item, watched: nextVal } : item)),
+        );
+    }, [videoId]);
+
+    const toggleTheaterMode = useCallback(() => {
+        setTheaterMode((prev) => {
+            const next = !prev;
+            localStorage.setItem(THEATER_MODE_STORAGE_KEY, next ? '1' : '0');
+            return next;
+        });
+    }, []);
 
     const handlePlaybackRateChange = useCallback(
         (rate: number) => {
@@ -369,27 +430,29 @@ export function PlayerPage() {
         );
     }
 
+    const showPlaylistSidebar = Boolean(video?.playlistId && siblingVideos.length > 1);
+
     return (
-        <Box maxW="960px" mx="auto" py={{ base: 3, md: 4 }} px={{ base: 3, md: 4 }}>
+        <Box maxW={theaterMode || showPlaylistSidebar ? '1280px' : '980px'} mx="auto" py={{ base: 3, md: 5 }} px={{ base: 3, md: 6 }}>
             {/* Top navigation bar */}
-            <Flex align="center" justify="space-between" mb={3}>
+            <Flex align="center" justify="space-between" mb={3} gap={2} wrap="wrap">
                 <RouterLink to={video?.playlistId ? `/playlist/${video.playlistId}` : '/'}>
                     <Flex
                         align="center"
-                        gap={1}
+                        gap={1.5}
                         color="var(--text-secondary)"
                         _hover={{ color: 'var(--text-primary)' }}
                     >
                         <ArrowLeft size={16} />
-                        <Text fontSize="sm">{video?.playlistId ? 'Playlist' : 'Library'}</Text>
+                        <Text fontSize="sm" fontWeight="500">{video?.playlistId ? 'Back to Playlist' : 'Back to Library'}</Text>
                     </Flex>
                 </RouterLink>
 
-                <Flex align="center" gap={2}>
+                <Flex align="center" gap={2} wrap="wrap">
                     <Button
                         size="xs"
                         variant={strictFocus ? 'solid' : 'outline'}
-                        bg={strictFocus ? 'var(--accent)' : 'transparent'}
+                        bg={strictFocus ? 'var(--accent)' : 'var(--bg-secondary)'}
                         color={strictFocus ? 'var(--bg-primary)' : 'var(--text-secondary)'}
                         borderColor="var(--border-color)"
                         _hover={{
@@ -405,208 +468,401 @@ export function PlayerPage() {
                         <Text fontSize="xs">Strict Focus</Text>
                     </Button>
 
+                    <Button
+                        size="xs"
+                        variant={theaterMode ? 'solid' : 'outline'}
+                        bg={theaterMode ? 'var(--accent)' : 'var(--bg-secondary)'}
+                        color={theaterMode ? 'var(--bg-primary)' : 'var(--text-secondary)'}
+                        borderColor="var(--border-color)"
+                        _hover={{
+                            bg: theaterMode ? 'var(--accent-hover)' : 'var(--bg-hover)',
+                            color: theaterMode ? 'var(--bg-primary)' : 'var(--text-primary)',
+                        }}
+                        onClick={toggleTheaterMode}
+                        display={{ base: 'none', md: 'inline-flex' }}
+                        px={2.5}
+                        gap={1.5}
+                    >
+                        {theaterMode ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+                        <Text fontSize="xs">{theaterMode ? 'Default View' : 'Theater'}</Text>
+                    </Button>
+
                     {/* Prev/Next controls */}
                     {siblingVideos.length > 1 && (
-                        <Flex align="center" gap={1}>
+                        <Flex align="center" gap={1} bg="var(--bg-secondary)" borderWidth="1px" borderColor="var(--border-color)" borderRadius="md" px={1}>
                             <IconButton
                                 aria-label="Previous video"
-                                size="sm"
+                                size="xs"
                                 variant="ghost"
                                 color={prevVideo ? 'var(--text-secondary)' : 'var(--text-muted)'}
                                 _hover={prevVideo ? { bg: 'var(--bg-hover)', color: 'var(--text-primary)' } : {}}
                                 disabled={!prevVideo}
                                 onClick={goToPrev}
                             >
-                                <ChevronLeft size={20} />
+                                <ChevronLeft size={16} />
                             </IconButton>
-                            <Text fontSize="xs" color="var(--text-muted)" minW="50px" textAlign="center">
-                                {currentIndex + 1} / {siblingVideos.length}
+                            <Text fontSize="xs" color="var(--text-secondary)" minW="46px" textAlign="center" fontFamily="mono">
+                                {currentIndex + 1}/{siblingVideos.length}
                             </Text>
                             <IconButton
                                 aria-label="Next video"
-                                size="sm"
+                                size="xs"
                                 variant="ghost"
                                 color={nextVideo ? 'var(--text-secondary)' : 'var(--text-muted)'}
                                 _hover={nextVideo ? { bg: 'var(--bg-hover)', color: 'var(--text-primary)' } : {}}
                                 disabled={!nextVideo}
                                 onClick={goToNext}
                             >
-                                <ChevronRight size={20} />
+                                <ChevronRight size={16} />
                             </IconButton>
                         </Flex>
                     )}
                 </Flex>
             </Flex>
 
-            <Box position="relative">
-                <PlayerEmbed
-                    videoId={videoId}
-                    onPlayerReady={handlePlayerReady}
-                    onStateChange={handleStateChange}
-                    onPlaybackRateChange={handlePlaybackRateChange}
-                />
+            <Flex
+                direction={{ base: 'column', lg: showPlaylistSidebar && !theaterMode ? 'row' : 'column' }}
+                gap={5}
+                align="flex-start"
+            >
+                {/* Main player & notes column */}
+                <Box flex={1} w="100%" minW={0}>
+                    <Box position="relative">
+                        <PlayerEmbed
+                            videoId={videoId}
+                            onPlayerReady={handlePlayerReady}
+                            onStateChange={handleStateChange}
+                            onPlaybackRateChange={handlePlaybackRateChange}
+                        />
 
-                {/* End-screen distraction shield */}
-                {isEnded && (
+                        {/* End-screen distraction shield */}
+                        {isEnded && (
+                            <Flex
+                                position="absolute"
+                                inset={0}
+                                bg="rgba(10, 10, 14, 0.92)"
+                                backdropFilter="blur(6px)"
+                                direction="column"
+                                align="center"
+                                justify="center"
+                                gap={4}
+                                p={6}
+                                zIndex={5}
+                                borderRadius="xl"
+                            >
+                                <Flex align="center" gap={2} color="var(--green)">
+                                    <CheckCircle2 size={24} />
+                                    <Text fontSize="lg" fontWeight="700" color="var(--text-primary)">
+                                        Lecture Complete
+                                    </Text>
+                                </Flex>
+                                <Text fontSize="sm" color="var(--text-secondary)" textAlign="center" maxW="420px">
+                                    {video?.title ?? 'Video finished'} — marked as watched.
+                                </Text>
+                                <Flex gap={3} wrap="wrap" justify="center">
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        borderColor="var(--border-color)"
+                                        color="var(--text-primary)"
+                                        _hover={{ bg: 'var(--bg-hover)' }}
+                                        onClick={handleReplay}
+                                        px={4}
+                                        gap={1.5}
+                                    >
+                                        <RotateCcw size={14} />
+                                        Replay
+                                    </Button>
+                                    {nextVideo && (
+                                        <Button
+                                            size="sm"
+                                            bg="var(--accent)"
+                                            color="var(--bg-primary)"
+                                            _hover={{ bg: 'var(--accent-hover)' }}
+                                            onClick={goToNext}
+                                            px={4}
+                                            gap={1.5}
+                                        >
+                                            Next Lecture
+                                            <ChevronRight size={14} />
+                                        </Button>
+                                    )}
+                                </Flex>
+                            </Flex>
+                        )}
+                    </Box>
+
+                    {/* Study Control Bar */}
                     <Flex
-                        position="absolute"
-                        inset={0}
-                        bg="rgba(10, 10, 14, 0.92)"
-                        backdropFilter="blur(6px)"
-                        direction="column"
+                        mt={3}
+                        p={2.5}
+                        bg="var(--bg-secondary)"
+                        borderWidth="1px"
+                        borderColor="var(--border-color)"
+                        borderRadius="lg"
                         align="center"
-                        justify="center"
-                        gap={4}
-                        p={6}
-                        zIndex={5}
-                        borderRadius="md"
+                        justify="space-between"
+                        gap={2}
+                        wrap="wrap"
                     >
-                        <Flex align="center" gap={2} color="var(--green)">
-                            <CheckCircle2 size={24} />
-                            <Text fontSize="lg" fontWeight="700" color="var(--text-primary)">
-                                Lecture Complete
-                            </Text>
-                        </Flex>
-                        <Text fontSize="sm" color="var(--text-secondary)" textAlign="center" maxW="420px">
-                            {video?.title ?? 'Video finished'} — marked as watched.
-                        </Text>
-                        <Flex gap={3} wrap="wrap" justify="center">
+                        <Flex align="center" gap={1.5}>
                             <Button
-                                size="sm"
+                                size="xs"
+                                bg="var(--accent)"
+                                color="var(--bg-primary)"
+                                _hover={{ bg: 'var(--accent-hover)' }}
+                                onClick={handleTogglePlayPause}
+                                px={3}
+                                gap={1}
+                            >
+                                {isPlaying ? <Pause size={13} /> : <Play size={13} />}
+                                {isPlaying ? 'Pause' : 'Play'}
+                            </Button>
+                            <Button
+                                size="xs"
                                 variant="outline"
                                 borderColor="var(--border-color)"
-                                color="var(--text-primary)"
-                                _hover={{ bg: 'var(--bg-hover)' }}
-                                onClick={handleReplay}
-                                px={4}
-                                gap={1.5}
+                                color="var(--text-secondary)"
+                                _hover={{ bg: 'var(--bg-hover)', color: 'var(--text-primary)' }}
+                                onClick={() => handleSeekRelative(-10)}
+                                px={2.5}
+                                gap={1}
                             >
-                                <RotateCcw size={14} />
-                                Replay
+                                <RotateCcw size={12} />
+                                10s
                             </Button>
-                            {nextVideo && (
+                            <Button
+                                size="xs"
+                                variant="outline"
+                                borderColor="var(--border-color)"
+                                color="var(--text-secondary)"
+                                _hover={{ bg: 'var(--bg-hover)', color: 'var(--text-primary)' }}
+                                onClick={() => handleSeekRelative(10)}
+                                px={2.5}
+                                gap={1}
+                            >
+                                10s
+                                <RotateCw size={12} />
+                            </Button>
+                        </Flex>
+
+                        <Flex align="center" gap={1.5} wrap="wrap">
+                            <Flex align="center" gap={1} bg="var(--bg-tertiary)" p={0.5} borderRadius="md" borderWidth="1px" borderColor="var(--border-color)">
+                                {QUICK_SPEEDS.map((rate) => {
+                                    const active = playbackRate === rate;
+                                    return (
+                                        <Button
+                                            key={rate}
+                                            size="xs"
+                                            h="24px"
+                                            minW="38px"
+                                            px={1.5}
+                                            fontSize="xs"
+                                            fontFamily="mono"
+                                            bg={active ? 'var(--accent)' : 'transparent'}
+                                            color={active ? 'var(--bg-primary)' : 'var(--text-secondary)'}
+                                            _hover={{ bg: active ? 'var(--accent-hover)' : 'var(--bg-hover)', color: active ? 'var(--bg-primary)' : 'var(--text-primary)' }}
+                                            onClick={() => handleSetSpeed(rate)}
+                                        >
+                                            {rate}x
+                                        </Button>
+                                    );
+                                })}
+                            </Flex>
+
+                            {video && (
                                 <Button
-                                    size="sm"
-                                    bg="var(--accent)"
-                                    color="var(--bg-primary)"
-                                    _hover={{ bg: 'var(--accent-hover)' }}
-                                    onClick={goToNext}
-                                    px={4}
+                                    size="xs"
+                                    variant="outline"
+                                    borderColor={video.watched ? 'rgba(34, 197, 94, 0.4)' : 'var(--border-color)'}
+                                    bg={video.watched ? 'rgba(34, 197, 94, 0.15)' : 'transparent'}
+                                    color={video.watched ? 'var(--green)' : 'var(--text-secondary)'}
+                                    _hover={{ bg: video.watched ? 'rgba(34, 197, 94, 0.25)' : 'var(--bg-hover)' }}
+                                    onClick={() => void handleToggleWatched()}
+                                    px={2.5}
                                     gap={1.5}
                                 >
-                                    Next Lecture
-                                    <ChevronRight size={14} />
+                                    <CheckCircle2 size={13} />
+                                    {video.watched ? 'Watched' : 'Mark Watched'}
                                 </Button>
                             )}
                         </Flex>
                     </Flex>
-                )}
-            </Box>
 
-            <Flex
-                justify="space-between"
-                align={{ base: 'flex-start', md: 'center' }}
-                mt={4}
-                direction={{ base: 'column', md: 'row' }}
-                gap={{ base: 3, md: 0 }}
-            >
-                <Box>
-                    {loading ? (
-                        <Text color="var(--text-muted)">Loading...</Text>
-                    ) : video ? (
-                        <>
-                            <Heading size="md" color="var(--text-primary)">{video.title}</Heading>
-                            <Text fontSize="sm" color="var(--text-secondary)" mt={1}>
-                                {video.channelName}
-                            </Text>
-                        </>
-                    ) : (
-                        <Text color="var(--text-muted)">Video not in library</Text>
+                    <Flex
+                        justify="space-between"
+                        align={{ base: 'flex-start', md: 'center' }}
+                        mt={4}
+                        direction={{ base: 'column', md: 'row' }}
+                        gap={{ base: 3, md: 0 }}
+                    >
+                        <Box minW={0}>
+                            {loading ? (
+                                <Text color="var(--text-muted)">Loading...</Text>
+                            ) : video ? (
+                                <>
+                                    <Heading size="md" color="var(--text-primary)">{video.title}</Heading>
+                                    <Text fontSize="sm" color="var(--text-secondary)" mt={1}>
+                                        {video.channelName}
+                                    </Text>
+                                </>
+                            ) : (
+                                <Text color="var(--text-muted)">Video not in library</Text>
+                            )}
+                        </Box>
+
+                        <Flex align="center" gap={2} wrap="wrap" flexShrink={0}>
+                            <Badge
+                                bg={isActive() ? 'rgba(34,197,94,0.15)' : 'var(--bg-tertiary)'}
+                                color={isActive() ? 'var(--green)' : 'var(--text-muted)'}
+                                variant="subtle"
+                                fontSize="xs"
+                                px={2.5}
+                                py={0.5}
+                                borderRadius="md"
+                            >
+                                {isActive() ? 'Tracking' : 'Paused'}
+                            </Badge>
+                            <Flex align="center" gap={1.5} color="var(--text-secondary)" bg="var(--bg-secondary)" borderWidth="1px" borderColor="var(--border-color)" px={2.5} py={0.5} borderRadius="md">
+                                <Clock size={13} />
+                                <Text fontSize="xs" fontFamily="mono">
+                                    {formatDuration(displaySeconds)}
+                                </Text>
+                            </Flex>
+                        </Flex>
+                    </Flex>
+
+                    {/* Tag Picker */}
+                    {video && (
+                        <Flex gap={2} mt={3} flexWrap="wrap">
+                            {TAG_OPTIONS.map(({ value, label, icon: Icon }) => {
+                                const isSelected = activeTag === value;
+                                const tagColor = TAG_COLORS[value];
+                                return (
+                                    <Flex
+                                        key={value}
+                                        as="button"
+                                        align="center"
+                                        gap={1.5}
+                                        px={3}
+                                        py={1}
+                                        borderRadius="full"
+                                        borderWidth="1px"
+                                        borderColor={isSelected ? tagColor : 'var(--border-color)'}
+                                        bg={isSelected ? tagColor : 'transparent'}
+                                        color={isSelected ? 'white' : 'var(--text-secondary)'}
+                                        cursor="pointer"
+                                        transition="all 0.15s"
+                                        _hover={{
+                                            borderColor: tagColor,
+                                            color: isSelected ? 'white' : tagColor,
+                                        }}
+                                        onClick={() => void handleTagClick(value)}
+                                        fontSize="xs"
+                                        fontWeight="500"
+                                    >
+                                        <Icon size={13} />
+                                        {label}
+                                    </Flex>
+                                );
+                            })}
+                        </Flex>
                     )}
+
+                    {/* Keyboard shortcuts hint */}
+                    <Text fontSize="xs" color="var(--text-muted)" mt={3}>
+                        Shortcuts: Space/K play-pause • J/L or ←/→ seek ±10s • [/] speed
+                    </Text>
+
+                    {/* Timestamped Notes */}
+                    <VideoNotesPanel
+                        videoId={videoId}
+                        getCurrentTime={() => playerRef.current?.getCurrentTime?.() ?? 0}
+                        onSeek={handleSeekTo}
+                    />
                 </Box>
 
-                <Flex align="center" gap={2} wrap="wrap">
-                    <Badge
-                        bg="var(--bg-tertiary)"
-                        color="var(--text-secondary)"
-                        variant="subtle"
-                        fontSize="xs"
-                        px={2}
-                        py={0.5}
-                        borderRadius="md"
-                        fontFamily="mono"
-                        title="Playback speed (use [ and ] keys)"
+                {/* Course Lectures / Playlist Sidebar */}
+                {showPlaylistSidebar && (
+                    <Box
+                        w={{ base: '100%', lg: theaterMode ? '100%' : '340px' }}
+                        flexShrink={0}
+                        bg="var(--bg-secondary)"
+                        borderWidth="1px"
+                        borderColor="var(--border-color)"
+                        borderRadius="xl"
+                        overflow="hidden"
                     >
-                        {playbackRate}x
-                    </Badge>
-                    <Badge
-                        bg={isActive() ? 'rgba(34,197,94,0.15)' : 'var(--bg-tertiary)'}
-                        color={isActive() ? 'var(--green)' : 'var(--text-muted)'}
-                        variant="subtle"
-                        fontSize="xs"
-                        px={2}
-                        py={0.5}
-                        borderRadius="md"
-                    >
-                        {isActive() ? 'Tracking' : 'Paused'}
-                    </Badge>
-                    <Flex align="center" gap={1} color="var(--text-secondary)">
-                        <Clock size={14} />
-                        <Text fontSize="sm" fontFamily="mono">
-                            {formatDuration(displaySeconds)}
-                        </Text>
-                    </Flex>
-                </Flex>
-            </Flex>
-
-            {/* Tag Picker */}
-            {video && (
-                <Flex gap={2} mt={3} flexWrap="wrap">
-                    {TAG_OPTIONS.map(({ value, label, icon: Icon }) => {
-                        const isSelected = activeTag === value;
-                        const tagColor = TAG_COLORS[value];
-                        return (
-                            <Flex
-                                key={value}
-                                as="button"
-                                align="center"
-                                gap={1.5}
-                                px={3}
-                                py={1}
-                                borderRadius="full"
-                                borderWidth="1px"
-                                borderColor={isSelected ? tagColor : 'var(--border-color)'}
-                                bg={isSelected ? tagColor : 'transparent'}
-                                color={isSelected ? 'white' : 'var(--text-secondary)'}
-                                cursor="pointer"
-                                transition="all 0.15s"
-                                _hover={{
-                                    borderColor: tagColor,
-                                    color: isSelected ? 'white' : tagColor,
-                                }}
-                                onClick={() => void handleTagClick(value)}
-                                fontSize="xs"
-                                fontWeight="500"
-                            >
-                                <Icon size={13} />
-                                {label}
+                        <Flex
+                            align="center"
+                            justify="space-between"
+                            px={4}
+                            py={3}
+                            borderBottomWidth="1px"
+                            borderColor="var(--border-color)"
+                            bg="var(--bg-tertiary)"
+                        >
+                            <Flex align="center" gap={2}>
+                                <ListVideo size={16} color="var(--text-primary)" />
+                                <Text fontSize="sm" fontWeight="600" color="var(--text-primary)">
+                                    Course Lectures
+                                </Text>
                             </Flex>
-                        );
-                    })}
-                </Flex>
-            )}
+                            <Text fontSize="xs" color="var(--text-muted)" fontFamily="mono">
+                                {siblingVideos.filter((v) => v.watched).length}/{siblingVideos.length} done
+                            </Text>
+                        </Flex>
 
-            {/* Keyboard shortcuts hint */}
-            <Text fontSize="xs" color="var(--text-muted)" mt={3}>
-                Shortcuts: Space/K play-pause • J/L or ←/→ seek ±10s • [/] speed
-            </Text>
-
-            {/* Timestamped Notes */}
-            <VideoNotesPanel
-                videoId={videoId}
-                getCurrentTime={() => playerRef.current?.getCurrentTime?.() ?? 0}
-                onSeek={handleSeekTo}
-            />
+                        <Box maxH={{ base: '320px', lg: '560px' }} overflowY="auto" p={2}>
+                            <Flex direction="column" gap={1.5}>
+                                {siblingVideos.map((item, idx) => {
+                                    const isCurrent = item.id === videoId;
+                                    return (
+                                        <Flex
+                                            key={item.id}
+                                            as="button"
+                                            w="100%"
+                                            textAlign="left"
+                                            align="center"
+                                            gap={2.5}
+                                            p={2}
+                                            borderRadius="lg"
+                                            bg={isCurrent ? 'var(--bg-active)' : 'transparent'}
+                                            borderWidth="1px"
+                                            borderColor={isCurrent ? 'var(--border-hover)' : 'transparent'}
+                                            _hover={{ bg: 'var(--bg-hover)' }}
+                                            onClick={() => {
+                                                if (!isCurrent) {
+                                                    void saveCurrentPosition();
+                                                    navigate(`/watch/${item.id}`);
+                                                }
+                                            }}
+                                            transition="all 0.15s"
+                                        >
+                                            <Text fontSize="xs" color="var(--text-muted)" fontFamily="mono" w="20px" flexShrink={0}>
+                                                {idx + 1}
+                                            </Text>
+                                            <Box flex={1} minW={0}>
+                                                <Text
+                                                    fontSize="xs"
+                                                    fontWeight={isCurrent ? '600' : '500'}
+                                                    color={isCurrent ? 'var(--text-primary)' : item.watched ? 'var(--text-muted)' : 'var(--text-secondary)'}
+                                                    lineClamp={2}
+                                                >
+                                                    {item.title}
+                                                </Text>
+                                            </Box>
+                                            {item.watched && (
+                                                <CheckCircle2 size={14} color="var(--green)" style={{ flexShrink: 0 }} />
+                                            )}
+                                        </Flex>
+                                    );
+                                })}
+                            </Flex>
+                        </Box>
+                    </Box>
+                )}
+            </Flex>
         </Box>
     );
 }

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { Box, Heading, Flex, Text, Button, Separator } from '@chakra-ui/react';
+import { Link as RouterLink } from 'react-router-dom';
+import { Box, Heading, Flex, Text, Button, SimpleGrid } from '@chakra-ui/react';
 import {
     DialogRoot,
     DialogContent,
@@ -8,7 +9,7 @@ import {
     DialogFooter,
     DialogTitle,
 } from '../components/ui/dialog';
-import { BarChart3, Download, Clock, RefreshCcw, AlertCircle } from 'lucide-react';
+import { BarChart3, Download, Clock, RefreshCcw, AlertCircle, Calendar, PlayCircle, Flame } from 'lucide-react';
 import { getDailyStudyMinutes, getStudySessions, getVideos, type StudySession, type Video } from '../db/db';
 import { StudyHeatmap } from '../features/analytics/StudyHeatmap';
 import { exportSessionsToCSV } from '../utils/exportCsv';
@@ -98,7 +99,7 @@ export function AnalyticsPage() {
     }, []);
 
     return (
-        <Box maxW="900px" mx="auto" py={{ base: 5, md: 8 }} px={{ base: 3, md: 4 }}>
+        <Box maxW="1280px" mx="auto" py={{ base: 5, md: 7 }} px={{ base: 3, md: 6 }}>
             <Flex
                 align={{ base: 'flex-start', md: 'center' }}
                 justify="space-between"
@@ -188,41 +189,60 @@ export function AnalyticsPage() {
             </DialogRoot>
 
             {/* Stats */}
-            <Flex gap={{ base: 3, md: 8 }} mb={8} wrap="wrap">
-                <Box minW={{ base: 'calc(50% - 0.375rem)', md: 'auto' }}>
-                    <Text fontSize="2xl" fontWeight="700" color="var(--text-primary)">
+            <SimpleGrid columns={{ base: 2, md: 4 }} gap={3} mb={6}>
+                <Box p={4} bg="var(--bg-secondary)" borderWidth="1px" borderColor="var(--border-color)" borderRadius="xl">
+                    <Flex align="center" gap={2} color="var(--text-muted)" mb={1.5}>
+                        <Clock size={14} />
+                        <Text fontSize="xs">Total Study Time</Text>
+                    </Flex>
+                    <Text fontSize={{ base: 'xl', md: '2xl' }} fontWeight="700" color="var(--text-primary)">
                         {formatDurationHuman(stats.totalSeconds)}
                     </Text>
-                    <Text fontSize="xs" color="var(--text-muted)">Total Study Time</Text>
                 </Box>
-                <Box minW={{ base: 'calc(50% - 0.375rem)', md: 'auto' }}>
-                    <Text fontSize="2xl" fontWeight="700" color="var(--text-primary)">
+                <Box p={4} bg="var(--bg-secondary)" borderWidth="1px" borderColor="var(--border-color)" borderRadius="xl">
+                    <Flex align="center" gap={2} color="var(--text-muted)" mb={1.5}>
+                        <Calendar size={14} />
+                        <Text fontSize="xs">Active Days</Text>
+                    </Flex>
+                    <Text fontSize={{ base: 'xl', md: '2xl' }} fontWeight="700" color="var(--text-primary)">
                         {stats.totalDays}
                     </Text>
-                    <Text fontSize="xs" color="var(--text-muted)">Active Days</Text>
                 </Box>
-                <Box minW={{ base: 'calc(50% - 0.375rem)', md: 'auto' }}>
-                    <Text fontSize="2xl" fontWeight="700" color="var(--text-primary)">
+                <Box p={4} bg="var(--bg-secondary)" borderWidth="1px" borderColor="var(--border-color)" borderRadius="xl">
+                    <Flex align="center" gap={2} color="var(--text-muted)" mb={1.5}>
+                        <PlayCircle size={14} />
+                        <Text fontSize="xs">Sessions</Text>
+                    </Flex>
+                    <Text fontSize={{ base: 'xl', md: '2xl' }} fontWeight="700" color="var(--text-primary)">
                         {stats.totalSessions}
                     </Text>
-                    <Text fontSize="xs" color="var(--text-muted)">Sessions</Text>
                 </Box>
-                <Box minW={{ base: 'calc(50% - 0.375rem)', md: 'auto' }}>
-                    <Text fontSize="2xl" fontWeight="700" color="var(--accent)">
+                <Box p={4} bg="var(--bg-secondary)" borderWidth="1px" borderColor="var(--border-color)" borderRadius="xl">
+                    <Flex align="center" gap={2} color="var(--text-muted)" mb={1.5}>
+                        <Flame size={14} color="#f59e0b" />
+                        <Text fontSize="xs">Current Streak</Text>
+                    </Flex>
+                    <Text fontSize={{ base: 'xl', md: '2xl' }} fontWeight="700" color="var(--accent)">
                         {stats.currentStreak} {stats.currentStreak === 1 ? 'day' : 'days'}
                     </Text>
-                    <Text fontSize="xs" color="var(--text-muted)">Current Streak</Text>
                 </Box>
-            </Flex>
+            </SimpleGrid>
 
             {/* Subject Breakdown */}
             {subjectBreakdown.length > 0 && (
-                <Box mb={8}>
-                    <Heading size="sm" mb={3} color="var(--text-primary)">Subject Breakdown</Heading>
-                    <Flex direction="column" gap={2.5}>
+                <Box
+                    mb={6}
+                    p={{ base: 4, md: 5 }}
+                    bg="var(--bg-secondary)"
+                    borderWidth="1px"
+                    borderColor="var(--border-color)"
+                    borderRadius="xl"
+                >
+                    <Heading size="sm" mb={4} color="var(--text-primary)">Subject Breakdown</Heading>
+                    <Flex direction="column" gap={3}>
                         {subjectBreakdown.map((item) => (
                             <Box key={item.key}>
-                                <Flex justify="space-between" mb={1} fontSize="xs">
+                                <Flex justify="space-between" mb={1.5} fontSize="xs">
                                     <Text color="var(--text-primary)" fontWeight="500">{item.label}</Text>
                                     <Text color="var(--text-secondary)" fontFamily="mono">
                                         {formatDurationHuman(item.seconds)} ({item.percent}%)
@@ -244,22 +264,36 @@ export function AnalyticsPage() {
             )}
 
             {/* Heatmap */}
-            <Box mb={8}>
+            <Box
+                mb={6}
+                p={{ base: 4, md: 5 }}
+                bg="var(--bg-secondary)"
+                borderWidth="1px"
+                borderColor="var(--border-color)"
+                borderRadius="xl"
+            >
                 <Heading size="sm" mb={4} color="var(--text-primary)">Study Activity</Heading>
                 <Box overflowX="auto" pb={2}>
                     <StudyHeatmap data={dailyData} />
                 </Box>
             </Box>
 
-            <Separator borderColor="var(--border-color)" mb={6} />
-
             {/* Recent Sessions */}
             <Box>
-                <Heading size="sm" mb={4} color="var(--text-primary)">Recent Sessions</Heading>
+                <Heading size="sm" mb={3} color="var(--text-primary)">Recent Sessions</Heading>
                 {sessions.length === 0 ? (
-                    <Text color="var(--text-muted)" textAlign="center" py={4}>
-                        No study sessions yet. Watch a video to start tracking.
-                    </Text>
+                    <Box
+                        p={8}
+                        bg="var(--bg-secondary)"
+                        borderWidth="1px"
+                        borderColor="var(--border-color)"
+                        borderRadius="xl"
+                        textAlign="center"
+                    >
+                        <Text color="var(--text-muted)" fontSize="sm">
+                            No study sessions yet. Watch a video to start tracking.
+                        </Text>
+                    </Box>
                 ) : (
                     <Box display="flex" flexDirection="column" gap={2}>
                         {sessions
@@ -267,36 +301,37 @@ export function AnalyticsPage() {
                             .reverse()
                             .slice(0, 20)
                             .map((session) => (
-                                <Flex
-                                    key={session.id}
-                                    align={{ base: 'flex-start', sm: 'center' }}
-                                    justify="space-between"
-                                    direction={{ base: 'column', sm: 'row' }}
-                                    gap={{ base: 2, sm: 3 }}
-                                    borderWidth="1px"
-                                    borderColor="var(--border-color)"
-                                    bg="var(--bg-secondary)"
-                                    p={3}
-                                    borderRadius="md"
-                                    _hover={{ bg: 'var(--bg-tertiary)' }}
-                                    transition="background 0.15s"
-                                >
-                                    <Box>
-                                        <Text fontSize="sm" fontWeight="500" color="var(--text-primary)">
-                                            {videoMap.get(session.videoId)?.title ?? session.videoId}
-                                        </Text>
-                                        <Text fontSize="xs" color="var(--text-muted)">
-                                            {new Date(session.startTime).toLocaleDateString()} at{' '}
-                                            {new Date(session.startTime).toLocaleTimeString()}
-                                        </Text>
-                                    </Box>
-                                    <Flex align="center" gap={1} color="var(--text-secondary)">
-                                        <Clock size={12} />
-                                        <Text fontSize="sm" fontFamily="mono">
-                                            {formatDurationHuman(session.focusedDurationSeconds)}
-                                        </Text>
+                                <RouterLink key={session.id} to={`/watch/${session.videoId}`}>
+                                    <Flex
+                                        align={{ base: 'flex-start', sm: 'center' }}
+                                        justify="space-between"
+                                        direction={{ base: 'column', sm: 'row' }}
+                                        gap={{ base: 2, sm: 3 }}
+                                        borderWidth="1px"
+                                        borderColor="var(--border-color)"
+                                        bg="var(--bg-secondary)"
+                                        p={3.5}
+                                        borderRadius="lg"
+                                        _hover={{ bg: 'var(--bg-tertiary)', borderColor: 'var(--border-hover)' }}
+                                        transition="all 0.15s"
+                                    >
+                                        <Box minW={0}>
+                                            <Text fontSize="sm" fontWeight="500" color="var(--text-primary)" lineClamp={1}>
+                                                {videoMap.get(session.videoId)?.title ?? session.videoId}
+                                            </Text>
+                                            <Text fontSize="xs" color="var(--text-muted)">
+                                                {new Date(session.startTime).toLocaleDateString()} at{' '}
+                                                {new Date(session.startTime).toLocaleTimeString()}
+                                            </Text>
+                                        </Box>
+                                        <Flex align="center" gap={1.5} color="var(--text-secondary)" flexShrink={0}>
+                                            <Clock size={12} />
+                                            <Text fontSize="sm" fontFamily="mono">
+                                                {formatDurationHuman(session.focusedDurationSeconds)}
+                                            </Text>
+                                        </Flex>
                                     </Flex>
-                                </Flex>
+                                </RouterLink>
                             ))}
                     </Box>
                 )}

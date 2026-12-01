@@ -299,6 +299,7 @@ async function handleSearch(
     const q = url.searchParams.get('q');
     const pageToken = url.searchParams.get('pageToken');
     const duration = url.searchParams.get('duration') || 'medium';
+    const searchType = url.searchParams.get('type') === 'playlist' ? 'playlist' : 'video';
 
     if (!q || q.trim().length < 2) {
         res.statusCode = 400;
@@ -309,16 +310,18 @@ async function handleSearch(
     const response = await fetchYouTubeWithFallback((apiKey) => {
         const apiUrl = new URL('https://www.googleapis.com/youtube/v3/search');
         apiUrl.searchParams.set('part', 'snippet');
-        apiUrl.searchParams.set('type', 'video');
+        apiUrl.searchParams.set('type', searchType);
         apiUrl.searchParams.set('q', q.trim());
         apiUrl.searchParams.set('maxResults', '24');
         apiUrl.searchParams.set('order', 'relevance');
         apiUrl.searchParams.set('safeSearch', 'moderate');
-        apiUrl.searchParams.set('videoCategoryId', '27');
         apiUrl.searchParams.set('key', apiKey);
 
-        if (duration === 'medium' || duration === 'long' || duration === 'short') {
-            apiUrl.searchParams.set('videoDuration', duration);
+        if (searchType === 'video') {
+            apiUrl.searchParams.set('videoCategoryId', '27');
+            if (duration === 'medium' || duration === 'long' || duration === 'short') {
+                apiUrl.searchParams.set('videoDuration', duration);
+            }
         }
 
         if (pageToken && pageToken.length > 0) {
@@ -342,7 +345,7 @@ async function handleSearch(
 
     const data = await response.json() as {
         items?: {
-            id: { videoId: string };
+            id: { videoId?: string; playlistId?: string };
             snippet: {
                 title: string;
                 channelTitle: string;
@@ -353,16 +356,23 @@ async function handleSearch(
         nextPageToken?: string;
     };
 
-    const results = (data.items || []).map((item) => ({
-        id: item.id.videoId,
-        title: item.snippet.title,
-        channelName: item.snippet.channelTitle,
-        thumbnailUrl:
-            item.snippet.thumbnails.medium?.url ||
-            item.snippet.thumbnails.high?.url ||
-            `https://i.ytimg.com/vi/${item.id.videoId}/mqdefault.jpg`,
-        publishedAt: item.snippet.publishedAt,
-    }));
+    const results = (data.items || [])
+        .map((item) => {
+            const id = searchType === 'playlist' ? item.id.playlistId : item.id.videoId;
+            if (!id) return null;
+            return {
+                id,
+                type: searchType,
+                title: item.snippet.title,
+                channelName: item.snippet.channelTitle,
+                thumbnailUrl:
+                    item.snippet.thumbnails.medium?.url ||
+                    item.snippet.thumbnails.high?.url ||
+                    (searchType === 'video' ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : ''),
+                publishedAt: item.snippet.publishedAt,
+            };
+        })
+        .filter((item): item is NonNullable<typeof item> => item !== null);
 
     res.statusCode = 200;
     res.end(JSON.stringify({

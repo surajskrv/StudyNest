@@ -2,7 +2,7 @@
 
 ## Purpose
 - External integration and API-facing logic.
-- Generated on: 2026-12-02T08:17:23.708Z
+- Generated on: 2026-12-02T11:14:27.698Z
 
 ## File Summaries
 - **auth.ts** (Logic module): onAuthStateChange.
@@ -11,16 +11,16 @@
 - **supabaseClient.ts** (Logic module): hasSupabaseConfig, getSupabaseClient.
   - Dependencies: @supabase.
   - No hook usage detected.
-- **videoLogMerge.ts** (Logic module): mergeVideoLogs, makeVideoLogKey.
+- **videoLogMerge.ts** (Logic module): makeVideoLogKey.
   - Dependencies: local modules only.
   - No hook usage detected.
-- **videoLogSync.ts** (Logic module): FlushResult, initializeVideoLogSync, queueVideoWatchEntry, getVideoLogSyncStatus, subscribeVideoLogSyncStatus.
+- **videoLogSync.ts** (Logic module): initializeVideoLogSync, queueVideoWatchEntry, getVideoLogSyncStatus, subscribeVideoLogSyncStatus.
   - Dependencies: local modules only.
   - No hook usage detected.
-- **videoLogTypes.ts** (Logic module): SubjectTag, VideoWatchEntry, isSubjectTag, isValidVideoWatchEntry.
+- **videoLogTypes.ts** (Logic module): VideoWatchEntry, isSubjectTag, isValidVideoWatchEntry.
   - Dependencies: local modules only.
   - No hook usage detected.
-- **youtube.ts** (Logic module): ParsedYouTubeUrl, parseYouTubeUrl, SearchResult, SearchResponse.
+- **youtube.ts** (Logic module): parseYouTubeUrl, SearchResult.
   - Dependencies: local modules only.
   - No hook usage detected.
   - Notes: ─── URL Parsing ─────────────────────────────────────────────────────

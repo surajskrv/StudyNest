@@ -17,6 +17,7 @@ export function LibraryPage() {
     const [searchQuery, setSearchQuery] = useState('');
     const [activeFilter, setActiveFilter] = useState<LibraryFilter>('all');
     const [isAddingFromClipboard, setIsAddingFromClipboard] = useState(false);
+    const [clipboardAddError, setClipboardAddError] = useState<string | null>(null);
 
     const {
         detectedContent,
@@ -26,18 +27,40 @@ export function LibraryPage() {
     } = useClipboardYouTubeDetection();
 
     const loadData = useCallback(async () => {
-        const [allVideos, allPlaylists] = await Promise.all([getVideos(), getPlaylists()]);
-        setVideos(allVideos);
-        setPlaylists(allPlaylists);
+        try {
+            const [allVideos, allPlaylists] = await Promise.all([getVideos(), getPlaylists()]);
+            setVideos(allVideos);
+            setPlaylists(allPlaylists);
+        } catch (err) {
+            console.error('Failed to load library data:', err);
+        }
     }, []);
 
     useEffect(() => {
-        void loadData();
-    }, [loadData]);
+        let cancelled = false;
+        void Promise.all([getVideos(), getPlaylists()])
+            .then(([allVideos, allPlaylists]) => {
+                if (cancelled) return;
+                setVideos(allVideos);
+                setPlaylists(allPlaylists);
+            })
+            .catch((err) => {
+                console.error('Failed to load library data:', err);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    const handleClipboardDismiss = useCallback(() => {
+        setClipboardAddError(null);
+        dismissClipboard();
+    }, [dismissClipboard]);
 
     const handleClipboardAdd = useCallback(async () => {
         if (!detectedContent) return;
         setIsAddingFromClipboard(true);
+        setClipboardAddError(null);
         try {
             if (detectedContent.type === 'video') {
                 await addVideoByUrl(detectedContent.url);
@@ -47,7 +70,7 @@ export function LibraryPage() {
             dismissClipboard();
             void loadData();
         } catch (err) {
-            console.error('Failed to add from clipboard:', err);
+            setClipboardAddError(err instanceof Error ? err.message : 'Failed to add from clipboard');
         } finally {
             setIsAddingFromClipboard(false);
         }
@@ -181,9 +204,9 @@ export function LibraryPage() {
             <ClipboardAddDialog
                 content={detectedContent}
                 isLoading={isClipboardLoading}
-                error={clipboardError}
+                error={clipboardAddError ?? clipboardError}
                 onConfirm={handleClipboardAdd}
-                onDismiss={dismissClipboard}
+                onDismiss={handleClipboardDismiss}
                 isAdding={isAddingFromClipboard}
             />
         </Box>

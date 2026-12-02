@@ -44,13 +44,17 @@ export function useSessionTracker(
         const player = playerRef.current;
         if (!player) return false;
 
-        const playerState = player.getPlayerState();
-        const isPlaying = playerState === PLAYING;
-        const isNotBuffering = playerState !== BUFFERING;
-        const isVisible = document.visibilityState === 'visible';
-        const hasFocus = document.hasFocus();
+        try {
+            const playerState = player.getPlayerState();
+            const isPlaying = playerState === PLAYING;
+            const isNotBuffering = playerState !== BUFFERING;
+            const isVisible = document.visibilityState === 'visible';
+            const hasFocus = document.hasFocus();
 
-        return isPlaying && isNotBuffering && isVisible && hasFocus;
+            return isPlaying && isNotBuffering && isVisible && hasFocus;
+        } catch {
+            return false;
+        }
     }, [playerRef]);
 
     const tick = useCallback(() => {

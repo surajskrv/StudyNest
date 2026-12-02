@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { safeGetStorage, safeSetStorage } from '../utils/storage';
 
 interface BeforeInstallPromptEvent extends Event {
     prompt(): Promise<void>;
@@ -9,11 +10,15 @@ const INSTALL_DISMISSED_KEY = 'studynest-install-dismissed';
 
 export function useInstallPrompt() {
     const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-    const [isInstalled, setIsInstalled] = useState(
-        () => window.matchMedia('(display-mode: standalone)').matches,
-    );
+    const [isInstalled, setIsInstalled] = useState(() => {
+        try {
+            return window.matchMedia('(display-mode: standalone)').matches;
+        } catch {
+            return false;
+        }
+    });
     const [isDismissed, setIsDismissed] = useState(
-        () => localStorage.getItem(INSTALL_DISMISSED_KEY) === 'true',
+        () => safeGetStorage(INSTALL_DISMISSED_KEY) === 'true',
     );
 
     useEffect(() => {
@@ -48,7 +53,7 @@ export function useInstallPrompt() {
 
     const dismiss = useCallback(() => {
         setIsDismissed(true);
-        localStorage.setItem(INSTALL_DISMISSED_KEY, 'true');
+        safeSetStorage(INSTALL_DISMISSED_KEY, 'true');
     }, []);
 
     const canPrompt = deferredPrompt !== null && !isInstalled && !isDismissed;

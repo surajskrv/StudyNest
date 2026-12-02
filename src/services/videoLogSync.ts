@@ -13,7 +13,7 @@ interface SyncStatus {
     lastError: string | null;
 }
 
-export interface FlushResult {
+interface FlushResult {
     ok: boolean;
     reason: 'synced' | 'noop' | 'no_user' | 'not_configured' | 'error';
 }

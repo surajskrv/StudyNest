@@ -20,9 +20,7 @@ export const PLAYER_STATE_PLAYING = 1;
 export const RESUME_SAVE_INTERVAL_MS = 5000;
 export const VIDEO_END_RESET_THRESHOLD_SECONDS = 2;
 export const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
-export const QUICK_SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 export const VOLUME_STEP = 5;
 
 export const STRICT_FOCUS_STORAGE_KEY = 'studynest_strict_focus';
 export const THEATER_MODE_STORAGE_KEY = 'studynest_theater_mode';
-export const EXTENSION_MODE_STORAGE_KEY = 'studynest_extension_mode';

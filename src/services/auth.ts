@@ -19,14 +19,6 @@ export async function signOut(): Promise<void> {
     if (error) throw error;
 }
 
-export async function getCurrentUser(): Promise<User | null> {
-    const supabase = getSupabaseClient();
-    if (!supabase) return null;
-    const { data, error } = await supabase.auth.getUser();
-    if (error) throw error;
-    return data.user;
-}
-
 export async function getCurrentSessionUser(): Promise<User | null> {
     const supabase = getSupabaseClient();
     if (!supabase) return null;

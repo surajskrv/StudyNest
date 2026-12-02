@@ -2,7 +2,7 @@
 
 ## Purpose
 - Feature domains that bundle related UI and logic.
-- Generated on: 2026-12-02T08:17:23.703Z
+- Generated on: 2026-12-02T11:14:27.688Z
 
 ## File Summaries
 - No code files found in this directory.

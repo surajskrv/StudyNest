@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { parseYouTubeUrl, fetchVideoMetadata, fetchPlaylistData } from '../services/youtube';
 import { db } from '../db/db';
 
-export interface ClipboardVideoData {
+interface ClipboardVideoData {
     type: 'video';
     id: string;
     url: string;
@@ -12,7 +12,7 @@ export interface ClipboardVideoData {
     durationSeconds: number;
 }
 
-export interface ClipboardPlaylistData {
+interface ClipboardPlaylistData {
     type: 'playlist';
     id: string;
     url: string;

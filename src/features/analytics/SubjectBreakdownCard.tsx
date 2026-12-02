@@ -1,7 +1,7 @@
 import { Box, Flex, Heading, Text } from '@chakra-ui/react';
 import { formatDurationHuman } from '../../utils/duration';
 
-export interface SubjectBreakdownItem {
+interface SubjectBreakdownItem {
     key: string;
     label: string;
     color: string;

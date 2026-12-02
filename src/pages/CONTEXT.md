@@ -2,7 +2,7 @@
 
 ## Purpose
 - Route-level React pages that compose features into full screens.
-- Generated on: 2026-12-02T08:17:23.707Z
+- Generated on: 2026-12-02T11:14:27.695Z
 
 ## File Summaries
 - **AnalyticsPage.tsx** (UI component/module): AnalyticsPage.
@@ -26,7 +26,7 @@
 - External dependencies referenced here: @chakra-ui, lucide-react, react, react-router-dom.
 - AnalyticsPage.tsx imports local modules: ../components/ui/dialog, ../db/db, ../features/analytics/StatCard, ../features/analytics/StudyHeatmap, ../features/analytics/SubjectBreakdownCard, ../hooks/useAuthSession, ../services/videoLogSync, ../utils/duration, ../utils/exportCsv.
 - LibraryPage.tsx imports local modules: ../components/ui/FilterPills, ../db/db, ../features/library/AddVideoForm, ../features/library/ClipboardAddDialog, ../features/library/LibraryGrid, ../hooks/useClipboardYouTubeDetection, ../services/youtube.
-- PlayerPage.tsx imports local modules: ../db/db, ../features/player/InThisVideoPanel, ../features/player/PlayerControlBar, ../features/player/PlayerEmbed, ../features/player/PlayerOverlays, ../features/player/PlayerStudyTools, ../features/player/PlayerYouTubeBar, ../features/player/VideoNotesPanel, ../features/player/playerConstants, ../hooks/usePlayerKeyboard, ../hooks/useSessionTracker, ../services/videoLogSync, ../services/videoLogTypes, ../services/youtube, ../utils/date, ../utils/duration.
+- PlayerPage.tsx imports local modules: ../db/db, ../features/player/InThisVideoPanel, ../features/player/PlayerEmbed, ../features/player/PlayerOverlays, ../features/player/PlayerStudyTools, ../features/player/PlayerYouTubeBar, ../features/player/VideoNotesPanel, ../features/player/playerConstants, ../hooks/usePlayerKeyboard, ../hooks/useSessionTracker, ../services/videoLogSync, ../services/videoLogTypes, ../services/youtube, ../utils/date, ../utils/duration, ../utils/storage.
 - PlaylistPage.tsx imports local modules: ../db/db, ../features/library/PlaylistHeader, ../features/library/SkeletonCard, ../features/library/VideoCard.
 - SearchPage.tsx imports local modules: ../components/ui/FilterPills, ../db/db, ../features/search/SearchResultCard, ../services/youtube.
 

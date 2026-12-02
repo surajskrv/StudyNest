@@ -14,6 +14,7 @@ import { SettingsDialog } from './SettingsDialog';
 import { useAuthSession } from '../hooks/useAuthSession';
 import { useVideoLogSyncStatus } from '../hooks/useVideoLogSyncStatus';
 import { flushVideoLogsNow, queueVideoLogsFromStudyHistory } from '../services/videoLogSync';
+import { safeGetStorage, safeSetStorage } from '../utils/storage';
 
 const NAV_ITEMS = [
     { to: '/', label: 'Library', icon: Library },
@@ -29,7 +30,7 @@ export function NavBar() {
     const [isErrorDialogOpen, setIsErrorDialogOpen] = useState(false);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [isDebugVisible, setIsDebugVisible] = useState<boolean>(
-        () => localStorage.getItem('studynest_debug_visible') === '1',
+        () => safeGetStorage('studynest_debug_visible') === '1',
     );
 
     const statusColor = !isConfigured || syncStatus.state === 'error'
@@ -52,7 +53,7 @@ export function NavBar() {
     const toggleDebugPanel = () => {
         setIsDebugVisible((prev) => {
             const next = !prev;
-            localStorage.setItem('studynest_debug_visible', next ? '1' : '0');
+            safeSetStorage('studynest_debug_visible', next ? '1' : '0');
             return next;
         });
     };

@@ -1,4 +1,4 @@
-export type SubjectTag = 'physics' | 'chemistry' | 'maths';
+type SubjectTag = 'physics' | 'chemistry' | 'maths';
 
 export interface VideoWatchEntry {
     video_id: string;

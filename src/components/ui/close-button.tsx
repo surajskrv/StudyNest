@@ -3,7 +3,7 @@ import { IconButton as ChakraIconButton } from "@chakra-ui/react"
 import * as React from "react"
 import { X } from "lucide-react"
 
-export type CloseButtonProps = ButtonProps
+type CloseButtonProps = ButtonProps
 
 export const CloseButton = React.forwardRef<
   HTMLButtonElement,

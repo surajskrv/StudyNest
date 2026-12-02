@@ -2,7 +2,7 @@
 
 ## Purpose
 - Pure helpers and utility logic used by multiple modules.
-- Generated on: 2026-12-02T08:17:23.709Z
+- Generated on: 2026-12-02T11:14:27.699Z
 
 ## File Summaries
 - **date.ts** (Logic module): toDateString, today, daysAgo, dateRange, monthName.
@@ -17,10 +17,14 @@
   - Dependencies: local modules only.
   - No hook usage detected.
   - Notes: Escape a CSV field per RFC 4180
+- **storage.ts** (Logic module): safeGetStorage, safeSetStorage.
+  - Dependencies: local modules only.
+  - No hook usage detected.
+  - Notes: Ignore storage quota or private-mode errors
 
 ## Data Flow and Dependencies
 - External dependencies referenced here: none.
 - exportCsv.ts imports local modules: ../db/db, ./date.
 
 ## Risks / Follow-ups
-- No obvious high-risk patterns detected from static scan; validate with runtime tests.
+- Files with side effects or environment coupling: storage.ts.

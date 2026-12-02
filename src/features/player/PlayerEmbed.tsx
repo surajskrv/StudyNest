@@ -75,9 +75,8 @@ const ERROR_MESSAGES: Record<NonNullable<PlayerError>, { title: string; descript
     },
 };
 
-export interface PlayerEmbedProps {
+interface PlayerEmbedProps {
     videoId: string;
-    hostMode?: 'nocookie' | 'youtube';
     isFullscreen?: boolean;
     onPlayerReady?: (player: YouTubePlayer) => void;
     onStateChange?: (state: number) => void;
@@ -97,6 +96,7 @@ function loadYTApi(): Promise<void> {
         tag.src = 'https://www.youtube.com/iframe_api';
 
         const timeout = setTimeout(() => {
+            ytApiLoadPromise = null;
             reject(new Error('YouTube API load timeout'));
         }, 15000);
 
@@ -110,6 +110,7 @@ function loadYTApi(): Promise<void> {
 
         tag.onerror = () => {
             clearTimeout(timeout);
+            ytApiLoadPromise = null;
             reject(new Error('Failed to load YouTube API'));
         };
 
@@ -121,7 +122,6 @@ function loadYTApi(): Promise<void> {
 
 export function PlayerEmbed({
     videoId,
-    hostMode = 'nocookie',
     isFullscreen = false,
     onPlayerReady,
     onStateChange,
@@ -135,18 +135,15 @@ export function PlayerEmbed({
     const [retryKey, setRetryKey] = useState(0);
 
     const iframeId = useMemo(
-        () => `yt-player-${videoId}-${hostMode}-${retryKey}`,
-        [videoId, hostMode, retryKey],
+        () => `yt-player-${videoId}-${retryKey}`,
+        [videoId, retryKey],
     );
     const isLoading = readyIframeId !== iframeId && error === null;
 
     const embedSrc = useMemo(() => {
-        const baseHost = hostMode === 'youtube'
-            ? 'https://www.youtube.com'
-            : 'https://www.youtube-nocookie.com';
         const params = new URLSearchParams({
             autoplay: '0',
-            controls: hostMode === 'youtube' ? '1' : '0',
+            controls: '0',
             enablejsapi: '1',
             origin: window.location.origin,
             modestbranding: '1',
@@ -157,8 +154,8 @@ export function PlayerEmbed({
             fs: '0',
             playsinline: '1',
         });
-        return `${baseHost}/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
-    }, [videoId, hostMode]);
+        return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
+    }, [videoId]);
 
     // Store callbacks in refs to avoid re-triggering effects
     const onPlayerReadyRef = useRef(onPlayerReady);
@@ -187,13 +184,26 @@ export function PlayerEmbed({
 
         let cancelled = false;
         let player: YouTubePlayer | null = null;
+        let readyTimeout: number | null = null;
+
+        const clearReadyTimeout = () => {
+            if (readyTimeout !== null) {
+                window.clearTimeout(readyTimeout);
+                readyTimeout = null;
+            }
+        };
 
         const handleError = (err: PlayerError) => {
             if (cancelled) return;
+            clearReadyTimeout();
             setError(err);
             setReadyIframeId(iframeId);
             onErrorRef.current?.(err);
         };
+
+        readyTimeout = window.setTimeout(() => {
+            handleError('api_load_failed');
+        }, 15000);
 
         void loadYTApi()
             .then(() => {
@@ -201,35 +211,40 @@ export function PlayerEmbed({
                 const iframeEl = document.getElementById(iframeId);
                 if (!iframeEl) return;
 
-                player = new window.YT.Player(iframeId, {
-                    events: {
-                        onReady: (event) => {
-                            if (cancelled) return;
-                            playerRef.current = event.target;
-                            setReadyIframeId(iframeId);
-                            setError(null);
-                            onPlayerReadyRef.current?.(event.target);
+                try {
+                    player = new window.YT.Player(iframeId, {
+                        events: {
+                            onReady: (event) => {
+                                if (cancelled) return;
+                                clearReadyTimeout();
+                                playerRef.current = event.target;
+                                setReadyIframeId(iframeId);
+                                setError(null);
+                                onPlayerReadyRef.current?.(event.target);
+                            },
+                            onStateChange: (event) => {
+                                onStateChangeRef.current?.(event.data);
+                            },
+                            onPlaybackRateChange: (event) => {
+                                onPlaybackRateChangeRef.current?.(event.data);
+                            },
+                            onError: (event) => {
+                                const code = event.data;
+                                if (code === 100 || code === 2) {
+                                    handleError('video_not_found');
+                                } else if (code === 101 || code === 150) {
+                                    handleError('embed_not_allowed');
+                                } else {
+                                    handleError('playback_error');
+                                }
+                            },
                         },
-                        onStateChange: (event) => {
-                            onStateChangeRef.current?.(event.data);
-                        },
-                        onPlaybackRateChange: (event) => {
-                            onPlaybackRateChangeRef.current?.(event.data);
-                        },
-                        onError: (event) => {
-                            const code = event.data;
-                            if (code === 100 || code === 2) {
-                                handleError('video_not_found');
-                            } else if (code === 101 || code === 150) {
-                                handleError('embed_not_allowed');
-                            } else {
-                                handleError('playback_error');
-                            }
-                        },
-                    },
-                });
+                    });
 
-                playerRef.current = player;
+                    playerRef.current = player;
+                } catch {
+                    handleError('playback_error');
+                }
             })
             .catch(() => {
                 handleError('api_load_failed');
@@ -237,6 +252,7 @@ export function PlayerEmbed({
 
         return () => {
             cancelled = true;
+            clearReadyTimeout();
             if (player) {
                 try {
                     player.destroy();

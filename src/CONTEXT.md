@@ -2,7 +2,7 @@
 
 ## Purpose
 - React modules for presentation and interaction in this feature area.
-- Generated on: 2026-12-02T08:17:23.698Z
+- Generated on: 2026-12-02T11:14:27.676Z
 
 ## File Summaries
 - **App.tsx** (UI component/module): App, InstallBanner, AppContent.
@@ -26,7 +26,7 @@
 
 ## Data Flow and Dependencies
 - External dependencies referenced here: @chakra-ui, @vercel, lucide-react, react, react-dom, react-router-dom, workbox-core, workbox-expiration, workbox-precaching, workbox-routing, workbox-strategies.
-- App.tsx imports local modules: ./components/NavBar, ./hooks/useInstallPrompt, ./pages/AnalyticsPage, ./pages/LibraryPage, ./pages/PlayerPage, ./pages/PlaylistPage, ./pages/SearchPage, ./services/videoLogSync.
+- App.tsx imports local modules: ./components/ErrorBoundary, ./components/NavBar, ./hooks/useInstallPrompt, ./pages/AnalyticsPage, ./pages/LibraryPage, ./pages/PlayerPage, ./pages/PlaylistPage, ./pages/SearchPage, ./services/videoLogSync.
 - main.tsx imports local modules: ./App, ./index.css.
 
 ## Risks / Follow-ups

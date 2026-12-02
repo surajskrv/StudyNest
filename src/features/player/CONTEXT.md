@@ -2,7 +2,7 @@
 
 ## Purpose
 - React modules for presentation and interaction in this feature area.
-- Generated on: 2026-12-02T08:17:23.715Z
+- Generated on: 2026-12-02T11:14:27.709Z
 
 ## File Summaries
 - **InThisVideoPanel.tsx** (UI component/module): InThisVideoPanel.
@@ -11,14 +11,11 @@
 - **playerConstants.ts** (Logic module): TAG_OPTIONS, TAG_COLORS, PLAYER_STATE_ENDED, PLAYER_STATE_PLAYING, RESUME_SAVE_INTERVAL_MS.
   - Dependencies: lucide-react.
   - No hook usage detected.
-- **PlayerControlBar.tsx** (UI component/module): PlayerControlBar.
-  - Dependencies: @chakra-ui, lucide-react.
-  - No hook usage detected.
-- **PlayerEmbed.tsx** (UI component/module): YouTubePlayer, PlayerEmbedProps, PlayerEmbed.
+- **PlayerEmbed.tsx** (UI component/module): YouTubePlayer, PlayerEmbed.
   - Dependencies: @chakra-ui, lucide-react, react.
   - Hooks: useEffect, useLayoutEffect, useMemo, useRef, useState.
   - Notes: Store callbacks in refs to avoid re-triggering effects
-- **PlayerOverlays.tsx** (UI component/module): PlayerHudToast, PlayerFullscreenHud, LectureCompleteOverlay.
+- **PlayerOverlays.tsx** (UI component/module): PlayerHudToast, LectureCompleteOverlay.
   - Dependencies: @chakra-ui, lucide-react.
   - No hook usage detected.
 - **PlayerStudyTools.tsx** (UI component/module): PlayerStudyTools.
@@ -38,8 +35,6 @@
 - External dependencies referenced here: @chakra-ui, lucide-react, react, uuid.
 - InThisVideoPanel.tsx imports local modules: ../../db/db, ../../utils/duration.
 - playerConstants.ts imports local modules: ../../db/db.
-- PlayerControlBar.tsx imports local modules: ../../db/db, ./PlayerTimeline, ./playerConstants.
-- PlayerOverlays.tsx imports local modules: ../../db/db, ../../utils/duration, ./PlayerTimeline, ./playerConstants.
 - PlayerStudyTools.tsx imports local modules: ../../utils/duration.
 - PlayerTimeline.tsx imports local modules: ../../db/db, ../../utils/duration.
 - PlayerYouTubeBar.tsx imports local modules: ../../db/db, ../../utils/duration, ./PlayerTimeline, ./playerConstants.

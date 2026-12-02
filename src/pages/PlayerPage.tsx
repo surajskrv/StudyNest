@@ -9,7 +9,6 @@ import {
     ShieldCheck,
     Maximize2,
     Minimize2,
-    Wand2,
     CheckCircle2,
     ListOrdered,
 } from 'lucide-react';
@@ -29,12 +28,10 @@ import {
 } from '../db/db';
 import { fetchVideoMetadata } from '../services/youtube';
 import { PlayerEmbed, type YouTubePlayer } from '../features/player/PlayerEmbed';
-import { PlayerControlBar } from '../features/player/PlayerControlBar';
 import { PlayerYouTubeBar } from '../features/player/PlayerYouTubeBar';
 import { PlayerStudyTools } from '../features/player/PlayerStudyTools';
 import {
     PlayerHudToast,
-    PlayerFullscreenHud,
     LectureCompleteOverlay,
 } from '../features/player/PlayerOverlays';
 import { InThisVideoPanel } from '../features/player/InThisVideoPanel';
@@ -49,7 +46,6 @@ import {
     VOLUME_STEP,
     STRICT_FOCUS_STORAGE_KEY,
     THEATER_MODE_STORAGE_KEY,
-    EXTENSION_MODE_STORAGE_KEY,
 } from '../features/player/playerConstants';
 import { useSessionTracker } from '../hooks/useSessionTracker';
 import { usePlayerKeyboard } from '../hooks/usePlayerKeyboard';
@@ -57,6 +53,7 @@ import { queueVideoWatchEntry } from '../services/videoLogSync';
 import { isSubjectTag } from '../services/videoLogTypes';
 import { today } from '../utils/date';
 import { formatDuration } from '../utils/duration';
+import { safeGetStorage, safeSetStorage } from '../utils/storage';
 
 export function PlayerPage() {
     const { videoId } = useParams<{ videoId: string }>();
@@ -84,13 +81,10 @@ export function PlayerPage() {
     const [loopA, setLoopA] = useState<number | null>(null);
     const [loopB, setLoopB] = useState<number | null>(null);
     const [strictFocus, setStrictFocus] = useState<boolean>(
-        () => localStorage.getItem(STRICT_FOCUS_STORAGE_KEY) === '1',
+        () => safeGetStorage(STRICT_FOCUS_STORAGE_KEY) === '1',
     );
     const [theaterMode, setTheaterMode] = useState<boolean>(
-        () => localStorage.getItem(THEATER_MODE_STORAGE_KEY) === '1',
-    );
-    const [extensionMode, setExtensionMode] = useState<boolean>(
-        () => localStorage.getItem(EXTENSION_MODE_STORAGE_KEY) === '1',
+        () => safeGetStorage(THEATER_MODE_STORAGE_KEY) === '1',
     );
 
     const playerRef = useRef<YouTubePlayer | null>(null);
@@ -217,17 +211,21 @@ export function PlayerPage() {
         const player = playerRef.current;
         if (!videoId || !player) return;
 
-        const currentTime = Math.floor(player.getCurrentTime?.() ?? 0);
-        const duration = Math.floor(player.getDuration?.() ?? 0);
+        try {
+            const currentTime = Math.floor(player.getCurrentTime?.() ?? 0);
+            const duration = Math.floor(player.getDuration?.() ?? 0);
 
-        if (duration > 0 && currentTime / duration >= 0.9) {
-            void markWatchedIfNeeded();
+            if (duration > 0 && currentTime / duration >= 0.9) {
+                void markWatchedIfNeeded();
+            }
+
+            const resumeTime = getSafeResumePosition(currentTime, duration);
+            if (resumeTime === lastSavedPositionRef.current) return;
+            lastSavedPositionRef.current = resumeTime;
+            await updateVideoLastPosition(videoId, resumeTime);
+        } catch {
+            // Ignore reads if iframe is tearing down
         }
-
-        const resumeTime = getSafeResumePosition(currentTime, duration);
-        if (resumeTime === lastSavedPositionRef.current) return;
-        lastSavedPositionRef.current = resumeTime;
-        await updateVideoLastPosition(videoId, resumeTime);
     }, [videoId, getSafeResumePosition, markWatchedIfNeeded]);
 
     const handleTagClick = useCallback(
@@ -286,11 +284,15 @@ export function PlayerPage() {
     const handleTogglePlayPause = useCallback(() => {
         const player = playerRef.current;
         if (!player) return;
-        if (player.getPlayerState?.() === PLAYER_STATE_PLAYING) {
-            player.pauseVideo?.();
-        } else {
-            setIsEnded(false);
-            player.playVideo?.();
+        try {
+            if (player.getPlayerState?.() === PLAYER_STATE_PLAYING) {
+                player.pauseVideo?.();
+            } else {
+                setIsEnded(false);
+                player.playVideo?.();
+            }
+        } catch {
+            // Player not ready yet
         }
     }, []);
 
@@ -298,13 +300,17 @@ export function PlayerPage() {
         (deltaSeconds: number) => {
             const player = playerRef.current;
             if (!player) return;
-            const current = player.getCurrentTime?.() ?? 0;
-            const duration = player.getDuration?.() ?? current + Math.max(0, deltaSeconds);
-            const target = Math.min(duration, Math.max(0, current + deltaSeconds));
-            setIsEnded(false);
-            player.seekTo(target, true);
-            setCurrentTime(target);
-            showHudMessage(deltaSeconds > 0 ? `+${deltaSeconds}s` : `${deltaSeconds}s`);
+            try {
+                const current = player.getCurrentTime?.() ?? 0;
+                const duration = player.getDuration?.() ?? current + Math.max(0, deltaSeconds);
+                const target = Math.min(duration, Math.max(0, current + deltaSeconds));
+                setIsEnded(false);
+                player.seekTo(target, true);
+                setCurrentTime(target);
+                showHudMessage(deltaSeconds > 0 ? `+${deltaSeconds}s` : `${deltaSeconds}s`);
+            } catch {
+                // Player not ready yet
+            }
         },
         [showHudMessage],
     );
@@ -400,7 +406,7 @@ export function PlayerPage() {
         (key: string, setter: React.Dispatch<React.SetStateAction<boolean>>) => {
             setter((prev) => {
                 const next = !prev;
-                localStorage.setItem(key, next ? '1' : '0');
+                safeSetStorage(key, next ? '1' : '0');
                 return next;
             });
         },
@@ -474,8 +480,13 @@ export function PlayerPage() {
         if (loopA === null || loopB === null || loopB <= loopA) return;
         const interval = window.setInterval(() => {
             const player = playerRef.current;
-            if (!player || player.getPlayerState?.() !== PLAYER_STATE_PLAYING) return;
-            if ((player.getCurrentTime?.() ?? 0) >= loopB) player.seekTo(loopA, true);
+            if (!player) return;
+            try {
+                if (player.getPlayerState?.() !== PLAYER_STATE_PLAYING) return;
+                if ((player.getCurrentTime?.() ?? 0) >= loopB) player.seekTo(loopA, true);
+            } catch {
+                // Ignore mid-teardown reads
+            }
         }, 250);
         return () => window.clearInterval(interval);
     }, [loopA, loopB]);
@@ -484,10 +495,14 @@ export function PlayerPage() {
         const interval = window.setInterval(() => {
             const player = playerRef.current;
             if (!player) return;
-            const t = player.getCurrentTime?.() ?? 0;
-            const d = player.getDuration?.() ?? 0;
-            setCurrentTime(t);
-            if (d > 0) setVideoDuration(d);
+            try {
+                const t = player.getCurrentTime?.() ?? 0;
+                const d = player.getDuration?.() ?? 0;
+                setCurrentTime(t);
+                if (d > 0) setVideoDuration(d);
+            } catch {
+                // Ignore mid-teardown reads
+            }
         }, 250);
         return () => window.clearInterval(interval);
     }, []);
@@ -622,22 +637,6 @@ export function PlayerPage() {
 
                     <Button
                         size="xs"
-                        variant={extensionMode ? 'solid' : 'outline'}
-                        bg={extensionMode ? '#dc2626' : 'var(--bg-secondary)'}
-                        color={extensionMode ? 'white' : 'var(--text-secondary)'}
-                        borderColor={extensionMode ? '#dc2626' : 'var(--border-color)'}
-                        _hover={{ bg: extensionMode ? '#b91c1c' : 'var(--bg-hover)', color: extensionMode ? 'white' : 'var(--text-primary)' }}
-                        onClick={() => togglePreference(EXTENSION_MODE_STORAGE_KEY, setExtensionMode)}
-                        title="Use standard youtube.com embed so Enhancer for YouTube™ extension can attach"
-                        px={2.5}
-                        gap={1.5}
-                    >
-                        <Wand2 size={13} />
-                        <Text fontSize="xs">Extension Mode</Text>
-                    </Button>
-
-                    <Button
-                        size="xs"
                         variant={strictFocus ? 'solid' : 'outline'}
                         bg={strictFocus ? 'var(--accent)' : 'var(--bg-secondary)'}
                         color={strictFocus ? 'var(--bg-primary)' : 'var(--text-secondary)'}
@@ -700,26 +699,6 @@ export function PlayerPage() {
                 </Flex>
             </Flex>
 
-            {extensionMode && (
-                <Flex
-                    mb={3}
-                    px={3}
-                    py={2}
-                    bg="rgba(220, 38, 38, 0.1)"
-                    borderWidth="1px"
-                    borderColor="rgba(220, 38, 38, 0.3)"
-                    borderRadius="lg"
-                    align="center"
-                    gap={2}
-                >
-                    <Wand2 size={14} color="#f87171" />
-                    <Text fontSize="xs" color="var(--text-secondary)">
-                        Extension Mode active (<Text as="span" fontFamily="mono" color="var(--text-primary)">youtube.com</Text> embed). Enable{' '}
-                        <Text as="span" fontWeight="600" color="var(--text-primary)">Control embedded videos</Text> in Enhancer for YouTube™ settings.
-                    </Text>
-                </Flex>
-            )}
-
             <Flex direction={{ base: 'column', lg: showSidePanel && !theaterMode ? 'row' : 'column' }} gap={5} align="flex-start">
                 <Box flex={1} w="100%" minW={0}>
                     <Box
@@ -739,7 +718,6 @@ export function PlayerPage() {
                     >
                         <PlayerEmbed
                             videoId={videoId}
-                            hostMode={extensionMode ? 'youtube' : 'nocookie'}
                             isFullscreen={isFullscreen}
                             onPlayerReady={handlePlayerReady}
                             onStateChange={handleStateChange}
@@ -752,10 +730,7 @@ export function PlayerPage() {
                         {/* Interactive video canvas: keeps focus in StudyNest for arrow/F keys & double-click fullscreen */}
                         <Box
                             position="absolute"
-                            top={0}
-                            left={0}
-                            right={0}
-                            bottom={extensionMode ? '52px' : 0}
+                            inset={0}
                             zIndex={4}
                             cursor="pointer"
                             onClick={() => {
@@ -785,67 +760,39 @@ export function PlayerPage() {
 
                         {hudMessage && <PlayerHudToast message={hudMessage} />}
 
-                        {/* YouTube-style overlay control bar inside player (Normal & Fullscreen when not in Extension Mode) */}
-                        {!extensionMode && (
-                            <PlayerYouTubeBar
-                                visible={!isPlaying || hudControlsVisible}
-                                isPlaying={isPlaying}
-                                isFullscreen={isFullscreen}
-                                theaterMode={theaterMode}
-                                captionsEnabled={captionsEnabled}
-                                currentTime={currentTime}
-                                duration={videoDuration}
-                                chapters={chapters}
-                                notes={videoNotes}
-                                volume={volume}
-                                isMuted={isMuted}
-                                playbackRate={playbackRate}
-                                hasPrev={Boolean(prevVideo)}
-                                hasNext={Boolean(nextVideo)}
-                                onTogglePlayPause={handleTogglePlayPause}
-                                onPrevVideo={() => prevVideo && navigateToSibling(prevVideo.id)}
-                                onNextVideo={() => nextVideo && navigateToSibling(nextVideo.id)}
-                                onSeekRelative={handleSeekRelative}
-                                onSeekTo={handleSeekTo}
-                                onToggleMute={handleToggleMute}
-                                onVolumeChange={handleVolumeChange}
-                                onSetSpeed={handleSetSpeed}
-                                onToggleCaptions={handleToggleCaptions}
-                                onOpenChapters={() => {
-                                    if (isFullscreen) {
-                                        void toggleFullscreen();
-                                    }
-                                    setSidePanelOpen(true);
-                                }}
-                                onToggleTheater={() => togglePreference(THEATER_MODE_STORAGE_KEY, setTheaterMode)}
-                                onToggleFullscreen={() => void toggleFullscreen()}
-                            />
-                        )}
-
-                        {/* Fullscreen HUD fallback when Extension Mode uses native bottom bar */}
-                        {extensionMode && isFullscreen && (
-                            <PlayerFullscreenHud
-                                visible={hudControlsVisible}
-                                isPlaying={isPlaying}
-                                currentTime={currentTime}
-                                duration={videoDuration}
-                                chapters={chapters}
-                                notes={videoNotes}
-                                volume={volume}
-                                isMuted={isMuted}
-                                playbackRate={playbackRate}
-                                loopA={loopA}
-                                loopB={loopB}
-                                onTogglePlayPause={handleTogglePlayPause}
-                                onSeekRelative={handleSeekRelative}
-                                onSeekTo={handleSeekTo}
-                                onToggleMute={handleToggleMute}
-                                onVolumeChange={handleVolumeChange}
-                                onSetSpeed={handleSetSpeed}
-                                onClearLoop={handleClearLoop}
-                                onExitFullscreen={() => void toggleFullscreen()}
-                            />
-                        )}
+                        <PlayerYouTubeBar
+                            visible={!isPlaying || hudControlsVisible}
+                            isPlaying={isPlaying}
+                            isFullscreen={isFullscreen}
+                            theaterMode={theaterMode}
+                            captionsEnabled={captionsEnabled}
+                            currentTime={currentTime}
+                            duration={videoDuration}
+                            chapters={chapters}
+                            notes={videoNotes}
+                            volume={volume}
+                            isMuted={isMuted}
+                            playbackRate={playbackRate}
+                            hasPrev={Boolean(prevVideo)}
+                            hasNext={Boolean(nextVideo)}
+                            onTogglePlayPause={handleTogglePlayPause}
+                            onPrevVideo={() => prevVideo && navigateToSibling(prevVideo.id)}
+                            onNextVideo={() => nextVideo && navigateToSibling(nextVideo.id)}
+                            onSeekRelative={handleSeekRelative}
+                            onSeekTo={handleSeekTo}
+                            onToggleMute={handleToggleMute}
+                            onVolumeChange={handleVolumeChange}
+                            onSetSpeed={handleSetSpeed}
+                            onToggleCaptions={handleToggleCaptions}
+                            onOpenChapters={() => {
+                                if (isFullscreen) {
+                                    void toggleFullscreen();
+                                }
+                                setSidePanelOpen(true);
+                            }}
+                            onToggleTheater={() => togglePreference(THEATER_MODE_STORAGE_KEY, setTheaterMode)}
+                            onToggleFullscreen={() => void toggleFullscreen()}
+                        />
 
                         {isEnded && (
                             <LectureCompleteOverlay
@@ -857,29 +804,6 @@ export function PlayerPage() {
                             />
                         )}
                     </Box>
-
-                    {extensionMode && (
-                        <PlayerControlBar
-                            isPlaying={isPlaying}
-                            currentTime={currentTime}
-                            duration={videoDuration}
-                            chapters={chapters}
-                            notes={videoNotes}
-                            volume={volume}
-                            isMuted={isMuted}
-                            playbackRate={playbackRate}
-                            watched={video?.watched}
-                            showWatchedButton={Boolean(video)}
-                            onTogglePlayPause={handleTogglePlayPause}
-                            onSeekRelative={handleSeekRelative}
-                            onSeekTo={handleSeekTo}
-                            onToggleMute={handleToggleMute}
-                            onVolumeChange={handleVolumeChange}
-                            onSetSpeed={handleSetSpeed}
-                            onToggleWatched={() => void handleToggleWatched()}
-                            onToggleFullscreen={() => void toggleFullscreen()}
-                        />
-                    )}
 
                     <Flex justify="space-between" align={{ base: 'flex-start', md: 'center' }} mt={4} direction={{ base: 'column', md: 'row' }} gap={{ base: 3, md: 2 }}>
                         <Box minW={0}>

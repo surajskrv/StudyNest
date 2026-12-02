@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Flex, Button, Text } from '@chakra-ui/react';
 
-export interface FilterPillOption<T extends string> {
+interface FilterPillOption<T extends string> {
     value: T;
     label: string;
     count?: number;

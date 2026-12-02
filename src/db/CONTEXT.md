@@ -2,10 +2,10 @@
 
 ## Purpose
 - Persistence models and client-side database access.
-- Generated on: 2026-12-02T08:17:23.701Z
+- Generated on: 2026-12-02T11:14:27.686Z
 
 ## File Summaries
-- **db.ts** (Database): VideoTag, VideoChapter, Video, Playlist, CustomFolder.
+- **db.ts** (Database): VideoTag, VideoChapter, Video, Playlist, StudySession.
   - Dependencies: dexie.
   - No hook usage detected.
   - Notes: Aggregate study minutes per day for heatmap

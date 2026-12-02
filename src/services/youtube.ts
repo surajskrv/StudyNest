@@ -10,7 +10,7 @@ const YOUTUBE_URL_PATTERNS: { regex: RegExp; type: 'video' | 'playlist' }[] = [
     { regex: /youtube\.com\/.*[?&]list=((?:PL|OL|UU|FL)[a-zA-Z0-9_-]{10,})/, type: 'playlist' },
 ];
 
-export interface ParsedYouTubeUrl {
+interface ParsedYouTubeUrl {
     type: 'video' | 'playlist';
     id: string;
 }
@@ -52,14 +52,40 @@ interface PlaylistResponse {
     }[];
 }
 
-interface SyncResponse {
-    etag: string;
-    hasNewItems: boolean;
-    newVideos: {
-        videoId: string;
-        title: string;
-        publishedAt: string;
-    }[];
+const API_TIMEOUT_MS = 15000;
+
+async function fetchJsonWithTimeout<T>(url: string, fallbackError: string): Promise<T> {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+
+    try {
+        const res = await fetch(url, { signal: controller.signal });
+        const text = await res.text();
+
+        if (!res.ok) {
+            let message = `${fallbackError} (${res.status})`;
+            try {
+                const parsed = JSON.parse(text) as { error?: string };
+                if (parsed.error) message = parsed.error;
+            } catch {
+                if (text.trim()) message = text.trim().slice(0, 200);
+            }
+            throw new Error(message);
+        }
+
+        try {
+            return JSON.parse(text) as T;
+        } catch (parseErr) {
+            throw new Error('Received invalid response from server', { cause: parseErr });
+        }
+    } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+            throw new Error('Request timed out. Please check your connection and try again.', { cause: err });
+        }
+        throw err;
+    } finally {
+        window.clearTimeout(timer);
+    }
 }
 
 export async function fetchVideoMetadata(videoId: string): Promise<VideoResponse> {
@@ -76,12 +102,10 @@ export async function fetchVideoMetadata(videoId: string): Promise<VideoResponse
         };
     }
 
-    const res = await fetch(`/api/youtube/video?id=${encodeURIComponent(videoId)}`);
-    if (!res.ok) {
-        const err = (await res.json()) as { error: string };
-        throw new Error(err.error);
-    }
-    const fresh = (await res.json()) as VideoResponse;
+    const fresh = await fetchJsonWithTimeout<VideoResponse>(
+        `/api/youtube/video?id=${encodeURIComponent(videoId)}`,
+        'Failed to fetch video metadata',
+    );
     if (cached) {
         await db.videos.update(videoId, {
             durationSeconds: fresh.durationSeconds || cached.durationSeconds,
@@ -92,26 +116,10 @@ export async function fetchVideoMetadata(videoId: string): Promise<VideoResponse
 }
 
 export async function fetchPlaylistData(playlistId: string): Promise<PlaylistResponse> {
-    const res = await fetch(`/api/youtube/playlist?id=${encodeURIComponent(playlistId)}`);
-    if (!res.ok) {
-        const err = (await res.json()) as { error: string };
-        throw new Error(err.error);
-    }
-    return (await res.json()) as PlaylistResponse;
-}
-
-export async function checkPlaylistSync(
-    playlistId: string,
-    since: string,
-): Promise<SyncResponse> {
-    const res = await fetch(
-        `/api/youtube/sync?id=${encodeURIComponent(playlistId)}&since=${encodeURIComponent(since)}`,
+    return fetchJsonWithTimeout<PlaylistResponse>(
+        `/api/youtube/playlist?id=${encodeURIComponent(playlistId)}`,
+        'Failed to fetch playlist',
     );
-    if (!res.ok) {
-        const err = (await res.json()) as { error: string };
-        throw new Error(err.error);
-    }
-    return (await res.json()) as SyncResponse;
 }
 
 // ─── High-Level Operations ───────────────────────────────────────────
@@ -160,7 +168,10 @@ export async function importPlaylist(url: string): Promise<Playlist> {
     const maxSort = Math.max(lastVideo?.sortOrder ?? 0, lastPlaylist?.sortOrder ?? 0);
     let nextSort = maxSort + 1;
 
-    const thumbnail = data.videos[0]?.thumbnailUrl ?? '';
+    const validVideos = Array.isArray(data.videos)
+        ? data.videos.filter((v) => typeof v.videoId === 'string' && v.videoId.length > 0)
+        : [];
+    const thumbnail = validVideos[0]?.thumbnailUrl ?? '';
 
     const playlist: Playlist = {
         id: data.id,
@@ -177,7 +188,7 @@ export async function importPlaylist(url: string): Promise<Playlist> {
 
     await db.playlists.put(playlist);
 
-    for (const v of data.videos) {
+    for (const v of validVideos) {
         const exists = await db.videos.get(v.videoId);
         if (!exists) {
             await db.videos.put({
@@ -211,7 +222,7 @@ export interface SearchResult {
   publishedAt: string;
 }
 
-export interface SearchResponse {
+interface SearchResponse {
   results: SearchResult[];
   nextPageToken: string | null;
 }
@@ -226,17 +237,10 @@ export async function searchEducationalVideos(
   if (options.duration) params.set('duration', options.duration);
   if (options.pageToken) params.set('pageToken', options.pageToken);
 
-  const res = await fetch(`/api/youtube/search?${params.toString()}`);
-  if (!res.ok) {
-    const text = await res.text();
-    try {
-      const err = JSON.parse(text) as { error?: string };
-      throw new Error(err.error || `Search failed (${res.status})`);
-    } catch {
-      throw new Error(text || `Search failed (${res.status})`);
-    }
-  }
-  return (await res.json()) as SearchResponse;
+  return fetchJsonWithTimeout<SearchResponse>(
+    `/api/youtube/search?${params.toString()}`,
+    'Search failed',
+  );
 }
 
 export async function addVideoFromSearch(result: SearchResult): Promise<Video> {

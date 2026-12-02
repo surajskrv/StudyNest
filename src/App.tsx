@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { ChakraProvider, defaultSystem, Box, Flex, Text, Button } from '@chakra-ui/react';
 import { Download, X } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { NavBar } from './components/NavBar';
 import { LibraryPage } from './pages/LibraryPage';
 import { PlayerPage } from './pages/PlayerPage';
@@ -79,10 +80,12 @@ function AppContent() {
 export default function App() {
     return (
         <ChakraProvider value={defaultSystem}>
-            <BrowserRouter>
-                <AppContent />
-                <Analytics />
-            </BrowserRouter>
+            <ErrorBoundary>
+                <BrowserRouter>
+                    <AppContent />
+                    <Analytics />
+                </BrowserRouter>
+            </ErrorBoundary>
         </ChakraProvider>
     );
 }

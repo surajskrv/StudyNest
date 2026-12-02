@@ -2,7 +2,7 @@
 
 ## Purpose
 - React modules for presentation and interaction in this feature area.
-- Generated on: 2026-12-02T08:17:23.711Z
+- Generated on: 2026-12-02T11:14:27.702Z
 
 ## File Summaries
 - **StatCard.tsx** (UI component/module): StatCard.
@@ -11,7 +11,7 @@
 - **StudyHeatmap.tsx** (UI component/module): StudyHeatmap.
   - Dependencies: @chakra-ui, react.
   - Hooks: useMemo.
-- **SubjectBreakdownCard.tsx** (UI component/module): SubjectBreakdownItem, SubjectBreakdownCard.
+- **SubjectBreakdownCard.tsx** (UI component/module): SubjectBreakdownCard.
   - Dependencies: @chakra-ui.
   - No hook usage detected.
 

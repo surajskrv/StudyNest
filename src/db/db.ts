@@ -41,7 +41,7 @@ export interface Playlist {
     customFolderId?: string | null;
 }
 
-export interface CustomFolder {
+interface CustomFolder {
     id: string; // uuid
     title: string;
     thumbnailUrl: string; // Custom header image
@@ -193,10 +193,6 @@ export const db = new StudyNestDB();
 
 // ─── Repository Helpers ──────────────────────────────────────────────
 
-export async function addVideo(video: Video): Promise<void> {
-    await db.videos.put(video);
-}
-
 export async function getVideos(): Promise<Video[]> {
     return db.videos.orderBy('sortOrder').toArray();
 }
@@ -262,32 +258,8 @@ export async function deleteVideo(id: string): Promise<void> {
     });
 }
 
-export async function updateVideoSortOrders(
-    updates: { id: string; sortOrder: number }[],
-): Promise<void> {
-    await db.transaction('rw', db.videos, async () => {
-        for (const { id, sortOrder } of updates) {
-            await db.videos.update(id, { sortOrder });
-        }
-    });
-}
-
-export async function updatePlaylistSortOrders(
-    updates: { id: string; sortOrder: number }[],
-): Promise<void> {
-    await db.transaction('rw', db.playlists, async () => {
-        for (const { id, sortOrder } of updates) {
-            await db.playlists.update(id, { sortOrder });
-        }
-    });
-}
-
 export async function getVideosByPlaylist(playlistId: string): Promise<Video[]> {
     return db.videos.where('playlistId').equals(playlistId).sortBy('sortOrder');
-}
-
-export async function addPlaylist(playlist: Playlist): Promise<void> {
-    await db.playlists.put(playlist);
 }
 
 export async function getPlaylists(): Promise<Playlist[]> {
@@ -296,10 +268,6 @@ export async function getPlaylists(): Promise<Playlist[]> {
 
 export async function getPlaylistById(id: string): Promise<Playlist | undefined> {
     return db.playlists.get(id);
-}
-
-export async function deletePlaylist(id: string): Promise<void> {
-    await db.playlists.delete(id);
 }
 
 export async function deletePlaylistWithVideos(id: string): Promise<void> {
@@ -319,93 +287,12 @@ export async function deletePlaylistWithVideos(id: string): Promise<void> {
     });
 }
 
-// ─── Custom Folder Helpers ──────────────────────────────────────────
-
-export async function addCustomFolder(folder: CustomFolder): Promise<void> {
-    await db.customFolders.put(folder);
-}
-
-export async function getCustomFolders(): Promise<CustomFolder[]> {
-    return db.customFolders.orderBy('sortOrder').toArray();
-}
-
-export async function getCustomFolderById(id: string): Promise<CustomFolder | undefined> {
-    return db.customFolders.get(id);
-}
-
-export async function updateCustomFolder(id: string, updates: Partial<CustomFolder>): Promise<void> {
-    await db.customFolders.update(id, updates);
-}
-
-export async function deleteCustomFolder(id: string): Promise<void> {
-    // When deleting a folder, we remove the customFolderId from its children rather than deleting the children
-    await db.transaction('rw', [db.customFolders, db.videos, db.playlists], async () => {
-        await db.videos.where('customFolderId').equals(id).modify({ customFolderId: null });
-        await db.playlists.where('customFolderId').equals(id).modify({ customFolderId: null });
-        await db.customFolders.delete(id);
-    });
-}
-
-export async function toggleCustomFolderFavorite(id: string): Promise<boolean> {
-    const folder = await db.customFolders.get(id);
-    if (!folder) return false;
-    const newFav = !folder.favorite;
-    await db.customFolders.update(id, { favorite: newFav });
-    return newFav;
-}
-
-export async function toggleCustomFolderWatched(id: string): Promise<boolean> {
-    const folder = await db.customFolders.get(id);
-    if (!folder) return false;
-    const newVal = !folder.watched;
-    await db.customFolders.update(id, { watched: newVal });
-    return newVal;
-}
-
-export async function updateCustomFolderSortOrders(
-    updates: { id: string; sortOrder: number }[],
-): Promise<void> {
-    await db.transaction('rw', db.customFolders, async () => {
-        for (const { id, sortOrder } of updates) {
-            await db.customFolders.update(id, { sortOrder });
-        }
-    });
-}
-
-export async function updateItemFolder(
-    type: 'video' | 'playlist',
-    id: string,
-    customFolderId: string | null
-): Promise<void> {
-    if (type === 'video') {
-        await db.videos.update(id, { customFolderId });
-    } else {
-        await db.playlists.update(id, { customFolderId });
-    }
-}
-
-export async function addStudySession(session: StudySession): Promise<void> {
-    await db.studySessions.put(session);
-}
-
 export async function getStudySessions(): Promise<StudySession[]> {
     return db.studySessions.orderBy('startTime').toArray();
 }
 
 export async function getSessionsByVideoId(videoId: string): Promise<StudySession[]> {
     return db.studySessions.where('videoId').equals(videoId).toArray();
-}
-
-export async function addSessionEvent(event: SessionEvent): Promise<void> {
-    await db.sessionEvents.add(event);
-}
-
-export async function addSessionEvents(events: SessionEvent[]): Promise<void> {
-    await db.sessionEvents.bulkAdd(events);
-}
-
-export async function getSessionEvents(sessionId: string): Promise<SessionEvent[]> {
-    return db.sessionEvents.where('sessionId').equals(sessionId).sortBy('timestamp');
 }
 
 /** Aggregate study minutes per day for heatmap */

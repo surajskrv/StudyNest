@@ -9,6 +9,7 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import type { Plugin } from 'vite';
 import { fetchYouTubeWithFallback, getYouTubeApiKeys } from '../../api/youtube/_keys';
+import { parseVideoChapters } from '../../api/youtube/_chapters';
 
 function parseEnvFile(filePath: string, target: Record<string, string>): void {
     try {
@@ -127,7 +128,7 @@ async function handleVideo(
     const data = await response.json() as {
         items: {
             id: string;
-            snippet: { title: string; channelTitle: string; thumbnails: { medium: { url: string } } };
+            snippet: { title: string; description?: string; channelTitle: string; thumbnails: { medium: { url: string } } };
             contentDetails: { duration: string };
         }[];
     };
@@ -146,6 +147,7 @@ async function handleVideo(
         channelName: item.snippet.channelTitle,
         thumbnailUrl: item.snippet.thumbnails.medium.url,
         durationSeconds: parseDuration(item.contentDetails.duration),
+        chapters: parseVideoChapters(item.snippet.description),
     }));
 }
 

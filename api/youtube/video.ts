@@ -1,10 +1,12 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { fetchYouTubeWithFallback, getYouTubeApiKeys } from './_keys.js';
+import { parseVideoChapters } from './_chapters.js';
 
 const VIDEO_ID_REGEX = /^[a-zA-Z0-9_-]{11}$/;
 
 interface YouTubeVideoSnippet {
     title: string;
+    description?: string;
     channelTitle: string;
     thumbnails: {
         medium: { url: string };
@@ -88,6 +90,7 @@ export default async function handler(
             channelName: item.snippet.channelTitle,
             thumbnailUrl: item.snippet.thumbnails.medium.url,
             durationSeconds: parseDuration(item.contentDetails.duration),
+            chapters: parseVideoChapters(item.snippet.description),
         });
     } catch {
         res.status(500).json({ error: 'Failed to fetch video data' });

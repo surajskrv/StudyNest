@@ -9,9 +9,10 @@ interface VideoNotesPanelProps {
     videoId: string;
     getCurrentTime: () => number;
     onSeek: (seconds: number) => void;
+    onNotesChange?: (notes: VideoNote[]) => void;
 }
 
-export function VideoNotesPanel({ videoId, getCurrentTime, onSeek }: VideoNotesPanelProps) {
+export function VideoNotesPanel({ videoId, getCurrentTime, onSeek, onNotesChange }: VideoNotesPanelProps) {
     const [notes, setNotes] = useState<VideoNote[]>([]);
     const [draft, setDraft] = useState('');
     const [saving, setSaving] = useState(false);
@@ -19,11 +20,20 @@ export function VideoNotesPanel({ videoId, getCurrentTime, onSeek }: VideoNotesP
     const loadNotes = useCallback(async () => {
         const items = await getVideoNotes(videoId);
         setNotes(items);
-    }, [videoId]);
+        onNotesChange?.(items);
+    }, [videoId, onNotesChange]);
 
     useEffect(() => {
-        void loadNotes();
-    }, [loadNotes]);
+        let cancelled = false;
+        void getVideoNotes(videoId).then((items) => {
+            if (cancelled) return;
+            setNotes(items);
+            onNotesChange?.(items);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [videoId, onNotesChange]);
 
     const handleAddNote = useCallback(async () => {
         const content = draft.trim();

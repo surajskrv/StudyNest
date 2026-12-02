@@ -26,13 +26,3 @@ export const VOLUME_STEP = 5;
 export const STRICT_FOCUS_STORAGE_KEY = 'studynest_strict_focus';
 export const THEATER_MODE_STORAGE_KEY = 'studynest_theater_mode';
 export const EXTENSION_MODE_STORAGE_KEY = 'studynest_extension_mode';
-
-export type VideoFilterKey = 'normal' | 'dark_slides' | 'warm' | 'dim' | 'contrast';
-
-export const VIDEO_FILTERS: { key: VideoFilterKey; label: string; css: string }[] = [
-    { key: 'normal', label: 'Normal', css: 'none' },
-    { key: 'dark_slides', label: 'Dark Slides', css: 'invert(0.92) hue-rotate(180deg)' },
-    { key: 'warm', label: 'Warm', css: 'sepia(0.28) brightness(0.95)' },
-    { key: 'dim', label: 'Dim 75%', css: 'brightness(0.75)' },
-    { key: 'contrast', label: 'Sharp', css: 'contrast(1.2) saturate(1.1)' },
-];

@@ -2,7 +2,7 @@
 
 ## Purpose
 - Supporting modules for this area of the application.
-- Generated on: 2026-12-02T07:50:49.828Z
+- Generated on: 2026-12-02T08:03:01.469Z
 
 ## File Summaries
 - **apiProxy.ts** (Logic module): apiDevPlugin.
@@ -12,7 +12,7 @@
 
 ## Data Flow and Dependencies
 - External dependencies referenced here: fs, path, vite.
-- apiProxy.ts imports local modules: ../../api/youtube/_keys.
+- apiProxy.ts imports local modules: ../../api/youtube/_chapters, ../../api/youtube/_keys.
 
 ## Risks / Follow-ups
 - No obvious high-risk patterns detected from static scan; validate with runtime tests.

@@ -1,4 +1,4 @@
-import { db, type Video, type Playlist } from '../db/db';
+import { db, type Video, type Playlist, type VideoChapter } from '../db/db';
 
 // ─── URL Parsing ─────────────────────────────────────────────────────
 
@@ -37,6 +37,7 @@ interface VideoResponse {
     channelName: string;
     thumbnailUrl: string;
     durationSeconds: number;
+    chapters?: VideoChapter[];
 }
 
 interface PlaylistResponse {
@@ -62,15 +63,16 @@ interface SyncResponse {
 }
 
 export async function fetchVideoMetadata(videoId: string): Promise<VideoResponse> {
-    // Check cache first
+    // Check cache first (only skip fetch if duration & chapters are already populated)
     const cached = await db.videos.get(videoId);
-    if (cached) {
+    if (cached && cached.durationSeconds > 0 && cached.chapters !== undefined) {
         return {
             id: cached.id,
             title: cached.title,
             channelName: cached.channelName,
             thumbnailUrl: cached.thumbnailUrl,
             durationSeconds: cached.durationSeconds,
+            chapters: cached.chapters,
         };
     }
 
@@ -79,7 +81,14 @@ export async function fetchVideoMetadata(videoId: string): Promise<VideoResponse
         const err = (await res.json()) as { error: string };
         throw new Error(err.error);
     }
-    return (await res.json()) as VideoResponse;
+    const fresh = (await res.json()) as VideoResponse;
+    if (cached) {
+        await db.videos.update(videoId, {
+            durationSeconds: fresh.durationSeconds || cached.durationSeconds,
+            chapters: fresh.chapters ?? [],
+        });
+    }
+    return fresh;
 }
 
 export async function fetchPlaylistData(playlistId: string): Promise<PlaylistResponse> {
@@ -123,6 +132,7 @@ export async function addVideoByUrl(url: string): Promise<Video> {
         channelName: metadata.channelName,
         thumbnailUrl: metadata.thumbnailUrl,
         durationSeconds: metadata.durationSeconds,
+        chapters: metadata.chapters ?? [],
         addedAt: new Date().toISOString(),
         sourceType: 'manual',
         playlistId: null,
@@ -241,6 +251,7 @@ export async function addVideoFromSearch(result: SearchResult): Promise<Video> {
     channelName: metadata.channelName,
     thumbnailUrl: metadata.thumbnailUrl,
     durationSeconds: metadata.durationSeconds,
+    chapters: metadata.chapters ?? [],
     addedAt: new Date().toISOString(),
     sourceType: 'manual',
     playlistId: null,

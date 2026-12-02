@@ -2,7 +2,7 @@
 
 ## Purpose
 - React modules for presentation and interaction in this feature area.
-- Generated on: 2026-12-02T07:50:49.824Z
+- Generated on: 2026-12-02T08:03:01.464Z
 
 ## File Summaries
 - **App.tsx** (UI component/module): App, InstallBanner, AppContent.

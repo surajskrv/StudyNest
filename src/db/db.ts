@@ -4,6 +4,11 @@ import Dexie, { type Table } from 'dexie';
 
 export type VideoTag = 'physics' | 'chemistry' | 'maths' | 'custom' | null;
 
+export interface VideoChapter {
+    title: string;
+    timeSeconds: number;
+}
+
 export interface Video {
     id: string; // YouTube video ID (primary key)
     title: string;
@@ -19,6 +24,7 @@ export interface Video {
     watched: boolean;
     lastPositionSeconds?: number;
     customFolderId?: string | null;
+    chapters?: VideoChapter[];
 }
 
 export interface Playlist {

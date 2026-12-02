@@ -2,7 +2,7 @@
 
 ## Purpose
 - React modules for presentation and interaction in this feature area.
-- Generated on: 2026-12-02T07:50:49.841Z
+- Generated on: 2026-12-02T08:03:01.482Z
 
 ## File Summaries
 - **playerConstants.ts** (Logic module): TAG_OPTIONS, TAG_COLORS, PLAYER_STATE_ENDED, PLAYER_STATE_PLAYING, RESUME_SAVE_INTERVAL_MS.
@@ -21,7 +21,13 @@
 - **PlayerStudyTools.tsx** (UI component/module): PlayerStudyTools, FILTER_PILL_OPTIONS.
   - Dependencies: @chakra-ui, lucide-react.
   - No hook usage detected.
+- **PlayerTimeline.tsx** (UI component/module): PlayerTimeline.
+  - Dependencies: @chakra-ui, react.
+  - Hooks: useMemo, useRef, useState.
 - **PlaylistQueueSidebar.tsx** (UI component/module): PlaylistQueueSidebar.
+  - Dependencies: @chakra-ui, lucide-react.
+  - No hook usage detected.
+- **VideoChaptersPanel.tsx** (UI component/module): VideoChaptersPanel.
   - Dependencies: @chakra-ui, lucide-react.
   - No hook usage detected.
 - **VideoNotesPanel.tsx** (UI component/module): VideoNotesPanel.
@@ -31,10 +37,12 @@
 ## Data Flow and Dependencies
 - External dependencies referenced here: @chakra-ui, lucide-react, react, uuid.
 - playerConstants.ts imports local modules: ../../db/db.
-- PlayerControlBar.tsx imports local modules: ./playerConstants.
-- PlayerOverlays.tsx imports local modules: ../../utils/duration, ./playerConstants.
+- PlayerControlBar.tsx imports local modules: ../../db/db, ./PlayerTimeline, ./playerConstants.
+- PlayerOverlays.tsx imports local modules: ../../db/db, ../../utils/duration, ./PlayerTimeline, ./playerConstants.
 - PlayerStudyTools.tsx imports local modules: ../../components/ui/FilterPills, ../../utils/duration, ./playerConstants.
+- PlayerTimeline.tsx imports local modules: ../../db/db, ../../utils/duration.
 - PlaylistQueueSidebar.tsx imports local modules: ../../db/db.
+- VideoChaptersPanel.tsx imports local modules: ../../db/db, ../../utils/duration.
 - VideoNotesPanel.tsx imports local modules: ../../db/db, ../../utils/duration.
 
 ## Risks / Follow-ups

@@ -1,4 +1,4 @@
-import { Flex, Button, IconButton, Text } from '@chakra-ui/react';
+import { Box, Flex, Button, IconButton, Text } from '@chakra-ui/react';
 import {
     Play,
     Pause,
@@ -11,7 +11,9 @@ import {
     Volume1,
     VolumeX,
 } from 'lucide-react';
+import type { VideoChapter, VideoNote } from '../../db/db';
 import { formatDuration } from '../../utils/duration';
+import { PlayerTimeline } from './PlayerTimeline';
 import { QUICK_SPEEDS } from './playerConstants';
 
 export function PlayerHudToast({ message }: { message: string }) {
@@ -44,6 +46,10 @@ export function PlayerHudToast({ message }: { message: string }) {
 interface PlayerFullscreenHudProps {
     visible: boolean;
     isPlaying: boolean;
+    currentTime: number;
+    duration: number;
+    chapters?: VideoChapter[];
+    notes?: VideoNote[];
     volume: number;
     isMuted: boolean;
     playbackRate: number;
@@ -51,6 +57,7 @@ interface PlayerFullscreenHudProps {
     loopB: number | null;
     onTogglePlayPause: () => void;
     onSeekRelative: (delta: number) => void;
+    onSeekTo: (seconds: number) => void;
     onToggleMute: () => void;
     onVolumeChange: (volume: number) => void;
     onSetSpeed: (rate: number) => void;
@@ -61,6 +68,10 @@ interface PlayerFullscreenHudProps {
 export function PlayerFullscreenHud({
     visible,
     isPlaying,
+    currentTime,
+    duration,
+    chapters,
+    notes,
     volume,
     isMuted,
     playbackRate,
@@ -68,6 +79,7 @@ export function PlayerFullscreenHud({
     loopB,
     onTogglePlayPause,
     onSeekRelative,
+    onSeekTo,
     onToggleMute,
     onVolumeChange,
     onSetSpeed,
@@ -77,145 +89,152 @@ export function PlayerFullscreenHud({
     const VolumeIcon = isMuted || volume === 0 ? VolumeX : volume < 50 ? Volume1 : Volume2;
 
     return (
-        <Flex
+        <Box
             position="absolute"
             bottom={4}
             left="50%"
             transform="translateX(-50%)"
-            w={{ base: 'calc(100% - 24px)', md: 'min(920px, calc(100% - 48px))' }}
-            bg="rgba(16, 16, 20, 0.9)"
+            w={{ base: 'calc(100% - 24px)', md: 'min(960px, calc(100% - 48px))' }}
+            bg="rgba(16, 16, 20, 0.92)"
             borderWidth="1px"
             borderColor="rgba(255, 255, 255, 0.14)"
             backdropFilter="blur(12px)"
             borderRadius="xl"
-            px={3}
-            py={2}
-            align="center"
-            justify="space-between"
-            gap={2}
-            wrap="wrap"
+            px={3.5}
+            py={2.5}
             zIndex={9}
             opacity={visible ? 1 : 0}
             pointerEvents={visible ? 'auto' : 'none'}
             transition="opacity 0.2s ease"
         >
-            <Flex align="center" gap={1.5}>
-                <Button
-                    size="xs"
-                    bg="var(--accent)"
-                    color="var(--bg-primary)"
-                    _hover={{ bg: 'var(--accent-hover)' }}
-                    onClick={onTogglePlayPause}
-                    px={2.5}
-                    gap={1}
-                >
-                    {isPlaying ? <Pause size={13} /> : <Play size={13} />}
-                    {isPlaying ? 'Pause' : 'Play'}
-                </Button>
-                <Button
-                    size="xs"
-                    variant="outline"
-                    borderColor="rgba(255,255,255,0.2)"
-                    color="white"
-                    _hover={{ bg: 'rgba(255,255,255,0.1)' }}
-                    onClick={() => onSeekRelative(-10)}
-                    px={2}
-                >
-                    -10s
-                </Button>
-                <Button
-                    size="xs"
-                    variant="outline"
-                    borderColor="rgba(255,255,255,0.2)"
-                    color="white"
-                    _hover={{ bg: 'rgba(255,255,255,0.1)' }}
-                    onClick={() => onSeekRelative(10)}
-                    px={2}
-                >
-                    +10s
-                </Button>
+            <PlayerTimeline
+                currentTime={currentTime}
+                duration={duration}
+                chapters={chapters}
+                notes={notes}
+                onSeek={onSeekTo}
+                compact
+            />
 
-                <Flex align="center" gap={1.5} ml={1}>
-                    <IconButton
-                        aria-label={isMuted ? 'Unmute' : 'Mute'}
-                        size="xs"
-                        variant="ghost"
-                        color="white"
-                        _hover={{ bg: 'rgba(255,255,255,0.1)' }}
-                        onClick={onToggleMute}
-                    >
-                        <VolumeIcon size={15} />
-                    </IconButton>
-                    <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        value={isMuted ? 0 : volume}
-                        onChange={(e) => onVolumeChange(Number(e.target.value))}
-                        aria-label="Volume"
-                        style={{ width: '72px', accentColor: '#ffffff', cursor: 'pointer' }}
-                    />
-                    <Text fontSize="xs" color="white" fontFamily="mono" minW="32px">
-                        {isMuted ? 0 : volume}%
-                    </Text>
-                </Flex>
-            </Flex>
-
-            <Flex align="center" gap={1.5} wrap="wrap">
-                <Flex align="center" gap={0.5} bg="rgba(255,255,255,0.08)" p={0.5} borderRadius="md">
-                    {QUICK_SPEEDS.map((rate) => {
-                        const active = playbackRate === rate;
-                        return (
-                            <Button
-                                key={rate}
-                                size="xs"
-                                h="22px"
-                                minW="34px"
-                                px={1}
-                                fontSize="xs"
-                                fontFamily="mono"
-                                bg={active ? 'white' : 'transparent'}
-                                color={active ? 'black' : 'white'}
-                                _hover={{ bg: active ? '#e5e5e5' : 'rgba(255,255,255,0.12)' }}
-                                onClick={() => onSetSpeed(rate)}
-                            >
-                                {rate}x
-                            </Button>
-                        );
-                    })}
-                </Flex>
-
-                {loopA !== null && loopB !== null && (
+            <Flex align="center" justify="space-between" gap={2} wrap="wrap">
+                <Flex align="center" gap={1.5}>
                     <Button
                         size="xs"
-                        bg="rgba(34, 197, 94, 0.2)"
-                        color="#4ade80"
-                        borderWidth="1px"
-                        borderColor="rgba(34, 197, 94, 0.4)"
-                        onClick={onClearLoop}
-                        px={2}
+                        bg="var(--accent)"
+                        color="var(--bg-primary)"
+                        _hover={{ bg: 'var(--accent-hover)' }}
+                        onClick={onTogglePlayPause}
+                        px={2.5}
                         gap={1}
                     >
-                        <Repeat size={12} />
-                        {formatDuration(loopA)}–{formatDuration(loopB)}
+                        {isPlaying ? <Pause size={13} /> : <Play size={13} />}
+                        {isPlaying ? 'Pause' : 'Play'}
                     </Button>
-                )}
+                    <Button
+                        size="xs"
+                        variant="outline"
+                        borderColor="rgba(255,255,255,0.2)"
+                        color="white"
+                        _hover={{ bg: 'rgba(255,255,255,0.1)' }}
+                        onClick={() => onSeekRelative(-10)}
+                        px={2}
+                    >
+                        -10s
+                    </Button>
+                    <Button
+                        size="xs"
+                        variant="outline"
+                        borderColor="rgba(255,255,255,0.2)"
+                        color="white"
+                        _hover={{ bg: 'rgba(255,255,255,0.1)' }}
+                        onClick={() => onSeekRelative(10)}
+                        px={2}
+                    >
+                        +10s
+                    </Button>
 
-                <Button
-                    size="xs"
-                    variant="outline"
-                    borderColor="rgba(255,255,255,0.2)"
-                    color="white"
-                    _hover={{ bg: 'rgba(255,255,255,0.1)' }}
-                    onClick={onExitFullscreen}
-                    px={2.5}
-                    gap={1}
-                >
-                    <Minimize size={13} />
-                    Exit
-                </Button>
+                    <Flex align="center" gap={1.5} ml={1}>
+                        <IconButton
+                            aria-label={isMuted ? 'Unmute' : 'Mute'}
+                            size="xs"
+                            variant="ghost"
+                            color="white"
+                            _hover={{ bg: 'rgba(255,255,255,0.1)' }}
+                            onClick={onToggleMute}
+                        >
+                            <VolumeIcon size={15} />
+                        </IconButton>
+                        <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            value={isMuted ? 0 : volume}
+                            onChange={(e) => onVolumeChange(Number(e.target.value))}
+                            aria-label="Volume"
+                            style={{ width: '72px', accentColor: '#ffffff', cursor: 'pointer' }}
+                        />
+                        <Text fontSize="xs" color="white" fontFamily="mono" minW="32px">
+                            {isMuted ? 0 : volume}%
+                        </Text>
+                    </Flex>
+                </Flex>
+
+                <Flex align="center" gap={1.5} wrap="wrap">
+                    <Flex align="center" gap={0.5} bg="rgba(255,255,255,0.08)" p={0.5} borderRadius="md">
+                        {QUICK_SPEEDS.map((rate) => {
+                            const active = playbackRate === rate;
+                            return (
+                                <Button
+                                    key={rate}
+                                    size="xs"
+                                    h="22px"
+                                    minW="34px"
+                                    px={1}
+                                    fontSize="xs"
+                                    fontFamily="mono"
+                                    bg={active ? 'white' : 'transparent'}
+                                    color={active ? 'black' : 'white'}
+                                    _hover={{ bg: active ? '#e5e5e5' : 'rgba(255,255,255,0.12)' }}
+                                    onClick={() => onSetSpeed(rate)}
+                                >
+                                    {rate}x
+                                </Button>
+                            );
+                        })}
+                    </Flex>
+
+                    {loopA !== null && loopB !== null && (
+                        <Button
+                            size="xs"
+                            bg="rgba(34, 197, 94, 0.2)"
+                            color="#4ade80"
+                            borderWidth="1px"
+                            borderColor="rgba(34, 197, 94, 0.4)"
+                            onClick={onClearLoop}
+                            px={2}
+                            gap={1}
+                        >
+                            <Repeat size={12} />
+                            {formatDuration(loopA)}–{formatDuration(loopB)}
+                        </Button>
+                    )}
+
+                    <Button
+                        size="xs"
+                        variant="outline"
+                        borderColor="rgba(255,255,255,0.2)"
+                        color="white"
+                        _hover={{ bg: 'rgba(255,255,255,0.1)' }}
+                        onClick={onExitFullscreen}
+                        px={2.5}
+                        gap={1}
+                    >
+                        <Minimize size={13} />
+                        Exit
+                    </Button>
+                </Flex>
             </Flex>
-        </Flex>
+        </Box>
     );
 }
 

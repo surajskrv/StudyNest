@@ -22,7 +22,10 @@ import {
     getVideos,
     type Video,
     type VideoTag,
+    type VideoChapter,
+    type VideoNote,
 } from '../db/db';
+import { fetchVideoMetadata } from '../services/youtube';
 import { PlayerEmbed, type YouTubePlayer } from '../features/player/PlayerEmbed';
 import { PlayerControlBar } from '../features/player/PlayerControlBar';
 import { PlayerStudyTools } from '../features/player/PlayerStudyTools';
@@ -32,6 +35,7 @@ import {
     LectureCompleteOverlay,
 } from '../features/player/PlayerOverlays';
 import { PlaylistQueueSidebar } from '../features/player/PlaylistQueueSidebar';
+import { VideoChaptersPanel } from '../features/player/VideoChaptersPanel';
 import { VideoNotesPanel } from '../features/player/VideoNotesPanel';
 import {
     TAG_OPTIONS,
@@ -40,11 +44,10 @@ import {
     PLAYER_STATE_PLAYING,
     RESUME_SAVE_INTERVAL_MS,
     VIDEO_END_RESET_THRESHOLD_SECONDS,
+    VOLUME_STEP,
     STRICT_FOCUS_STORAGE_KEY,
     THEATER_MODE_STORAGE_KEY,
     EXTENSION_MODE_STORAGE_KEY,
-    VIDEO_FILTERS,
-    type VideoFilterKey,
 } from '../features/player/playerConstants';
 import { useSessionTracker } from '../hooks/useSessionTracker';
 import { usePlayerKeyboard } from '../hooks/usePlayerKeyboard';
@@ -67,10 +70,13 @@ export function PlayerPage() {
     const [playbackRate, setPlaybackRate] = useState(1);
     const [volume, setVolume] = useState(100);
     const [isMuted, setIsMuted] = useState(false);
+    const [currentTime, setCurrentTime] = useState(0);
+    const [videoDuration, setVideoDuration] = useState(0);
+    const [chapters, setChapters] = useState<VideoChapter[]>([]);
+    const [videoNotes, setVideoNotes] = useState<VideoNote[]>([]);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [hudMessage, setHudMessage] = useState<string | null>(null);
     const [hudControlsVisible, setHudControlsVisible] = useState(true);
-    const [videoFilter, setVideoFilter] = useState<VideoFilterKey>('normal');
     const [loopA, setLoopA] = useState<number | null>(null);
     const [loopB, setLoopB] = useState<number | null>(null);
     const [strictFocus, setStrictFocus] = useState<boolean>(
@@ -87,6 +93,7 @@ export function PlayerPage() {
     const playerWrapperRef = useRef<HTMLDivElement | null>(null);
     const hudTimerRef = useRef<number | null>(null);
     const fullscreenIdleTimerRef = useRef<number | null>(null);
+    const clickTimeoutRef = useRef<number | null>(null);
     const lastSavedPositionRef = useRef(0);
     const autoWatchedRef = useRef(false);
 
@@ -131,9 +138,24 @@ export function PlayerPage() {
                 setIsEnded(false);
                 setLoopA(null);
                 setLoopB(null);
+                setCurrentTime(v?.lastPositionSeconds ?? 0);
+                setVideoDuration(v?.durationSeconds ?? 0);
+                setChapters(v?.chapters ?? []);
                 setActiveTag(v?.tag ?? null);
                 setTodayBaselineSeconds(Math.max(0, Math.floor(baseline)));
                 setLoading(false);
+
+                if (v && v.chapters === undefined) {
+                    void fetchVideoMetadata(videoId)
+                        .then((meta) => {
+                            if (cancelled) return;
+                            setChapters(meta.chapters ?? []);
+                            if (meta.durationSeconds > 0) setVideoDuration(meta.durationSeconds);
+                        })
+                        .catch(() => {
+                            // Chapter backfill is optional
+                        });
+                }
 
                 if (v?.playlistId) {
                     void getVideosByPlaylist(v.playlistId).then((playlistVideos) => {
@@ -224,8 +246,10 @@ export function PlayerPage() {
             setIsMuted(Boolean(player.isMuted?.()));
 
             const duration = Math.floor(player.getDuration?.() ?? 0);
+            if (duration > 0) setVideoDuration(duration);
             const resumeTime = getSafeResumePosition(video?.lastPositionSeconds, duration);
             if (resumeTime > 0) player.seekTo(resumeTime, true);
+            setCurrentTime(resumeTime);
             lastSavedPositionRef.current = resumeTime;
         },
         [video?.lastPositionSeconds, getSafeResumePosition],
@@ -234,6 +258,13 @@ export function PlayerPage() {
     const handleStateChange = useCallback(
         (state: number) => {
             if (!videoId) return;
+            const player = playerRef.current;
+            if (player) {
+                const t = player.getCurrentTime?.() ?? 0;
+                const d = player.getDuration?.() ?? 0;
+                setCurrentTime(t);
+                if (d > 0) setVideoDuration(d);
+            }
             setIsPlaying(state === PLAYER_STATE_PLAYING);
             if (state === PLAYER_STATE_PLAYING) setIsEnded(false);
             if (state === PLAYER_STATE_ENDED) {
@@ -268,6 +299,7 @@ export function PlayerPage() {
             const target = Math.min(duration, Math.max(0, current + deltaSeconds));
             setIsEnded(false);
             player.seekTo(target, true);
+            setCurrentTime(target);
             showHudMessage(deltaSeconds > 0 ? `+${deltaSeconds}s` : `${deltaSeconds}s`);
         },
         [showHudMessage],
@@ -388,8 +420,10 @@ export function PlayerPage() {
     const handleSeekTo = useCallback((seconds: number) => {
         const player = playerRef.current;
         if (!player) return;
+        const target = Math.max(0, seconds);
         setIsEnded(false);
-        player.seekTo(Math.max(0, seconds), true);
+        setCurrentTime(target);
+        player.seekTo(target, true);
         player.playVideo?.();
     }, []);
 
@@ -428,11 +462,28 @@ export function PlayerPage() {
     }, [loopA, loopB]);
 
     useEffect(() => {
+        const interval = window.setInterval(() => {
+            const player = playerRef.current;
+            if (!player) return;
+            const t = player.getCurrentTime?.() ?? 0;
+            const d = player.getDuration?.() ?? 0;
+            setCurrentTime(t);
+            if (d > 0) setVideoDuration(d);
+        }, 250);
+        return () => window.clearInterval(interval);
+    }, []);
+
+    useEffect(() => {
         const onFsChange = () => {
             const active = document.fullscreenElement === playerWrapperRef.current;
             setIsFullscreen(active);
-            if (active) bumpFullscreenHud();
-            else setHudControlsVisible(true);
+            if (active) {
+                bumpFullscreenHud();
+                playerWrapperRef.current?.focus({ preventScroll: true });
+            } else {
+                setHudControlsVisible(true);
+                playerWrapperRef.current?.focus({ preventScroll: true });
+            }
         };
         document.addEventListener('fullscreenchange', onFsChange);
         return () => document.removeEventListener('fullscreenchange', onFsChange);
@@ -442,6 +493,7 @@ export function PlayerPage() {
         return () => {
             if (hudTimerRef.current !== null) window.clearTimeout(hudTimerRef.current);
             if (fullscreenIdleTimerRef.current !== null) window.clearTimeout(fullscreenIdleTimerRef.current);
+            if (clickTimeoutRef.current !== null) window.clearTimeout(clickTimeoutRef.current);
         };
     }, []);
 
@@ -516,7 +568,6 @@ export function PlayerPage() {
     }
 
     const showPlaylistSidebar = Boolean(video?.playlistId && siblingVideos.length > 1);
-    const activeFilterCss = VIDEO_FILTERS.find((f) => f.key === videoFilter)?.css ?? 'none';
 
     return (
         <Box maxW={theaterMode || showPlaylistSidebar ? '1280px' : '980px'} mx="auto" py={{ base: 3, md: 5 }} px={{ base: 3, md: 6 }}>
@@ -636,12 +687,14 @@ export function PlayerPage() {
                 <Box flex={1} w="100%" minW={0}>
                     <Box
                         ref={playerWrapperRef}
+                        tabIndex={-1}
                         position="relative"
                         w="100%"
                         h={isFullscreen ? '100vh' : 'auto'}
                         bg="black"
                         borderRadius={isFullscreen ? 'none' : 'xl'}
                         overflow="hidden"
+                        outline="none"
                         onMouseMove={() => {
                             if (isFullscreen) bumpFullscreenHud();
                         }}
@@ -649,7 +702,6 @@ export function PlayerPage() {
                         <PlayerEmbed
                             videoId={videoId}
                             hostMode={extensionMode ? 'youtube' : 'nocookie'}
-                            cssFilter={activeFilterCss}
                             isFullscreen={isFullscreen}
                             onPlayerReady={handlePlayerReady}
                             onStateChange={handleStateChange}
@@ -659,12 +711,50 @@ export function PlayerPage() {
                             }}
                         />
 
+                        {/* Interactive video canvas: keeps focus in StudyNest for arrow/F keys & double-click fullscreen while leaving bottom bar clickable */}
+                        <Box
+                            position="absolute"
+                            top={0}
+                            left={0}
+                            right={0}
+                            bottom="52px"
+                            zIndex={4}
+                            cursor="pointer"
+                            onClick={() => {
+                                playerWrapperRef.current?.focus({ preventScroll: true });
+                                if (clickTimeoutRef.current !== null) {
+                                    window.clearTimeout(clickTimeoutRef.current);
+                                }
+                                clickTimeoutRef.current = window.setTimeout(() => {
+                                    clickTimeoutRef.current = null;
+                                    handleTogglePlayPause();
+                                }, 200);
+                            }}
+                            onDoubleClick={(e) => {
+                                e.preventDefault();
+                                if (clickTimeoutRef.current !== null) {
+                                    window.clearTimeout(clickTimeoutRef.current);
+                                    clickTimeoutRef.current = null;
+                                }
+                                playerWrapperRef.current?.focus({ preventScroll: true });
+                                void toggleFullscreen();
+                            }}
+                            onWheel={(e) => {
+                                if (!isFullscreen && !e.shiftKey) return;
+                                handleStepVolume(e.deltaY < 0 ? VOLUME_STEP : -VOLUME_STEP);
+                            }}
+                        />
+
                         {hudMessage && <PlayerHudToast message={hudMessage} />}
 
                         {isFullscreen && (
                             <PlayerFullscreenHud
                                 visible={hudControlsVisible}
                                 isPlaying={isPlaying}
+                                currentTime={currentTime}
+                                duration={videoDuration}
+                                chapters={chapters}
+                                notes={videoNotes}
                                 volume={volume}
                                 isMuted={isMuted}
                                 playbackRate={playbackRate}
@@ -672,6 +762,7 @@ export function PlayerPage() {
                                 loopB={loopB}
                                 onTogglePlayPause={handleTogglePlayPause}
                                 onSeekRelative={handleSeekRelative}
+                                onSeekTo={handleSeekTo}
                                 onToggleMute={handleToggleMute}
                                 onVolumeChange={handleVolumeChange}
                                 onSetSpeed={handleSetSpeed}
@@ -693,6 +784,10 @@ export function PlayerPage() {
 
                     <PlayerControlBar
                         isPlaying={isPlaying}
+                        currentTime={currentTime}
+                        duration={videoDuration}
+                        chapters={chapters}
+                        notes={videoNotes}
                         volume={volume}
                         isMuted={isMuted}
                         playbackRate={playbackRate}
@@ -700,6 +795,7 @@ export function PlayerPage() {
                         showWatchedButton={Boolean(video)}
                         onTogglePlayPause={handleTogglePlayPause}
                         onSeekRelative={handleSeekRelative}
+                        onSeekTo={handleSeekTo}
                         onToggleMute={handleToggleMute}
                         onVolumeChange={handleVolumeChange}
                         onSetSpeed={handleSetSpeed}
@@ -710,11 +806,15 @@ export function PlayerPage() {
                     <PlayerStudyTools
                         loopA={loopA}
                         loopB={loopB}
-                        videoFilter={videoFilter}
                         onSetLoopA={handleSetLoopA}
                         onSetLoopB={handleSetLoopB}
                         onClearLoop={handleClearLoop}
-                        onSelectFilter={setVideoFilter}
+                    />
+
+                    <VideoChaptersPanel
+                        chapters={chapters}
+                        currentTime={currentTime}
+                        onSeek={handleSeekTo}
                     />
 
                     <Flex justify="space-between" align={{ base: 'flex-start', md: 'center' }} mt={4} direction={{ base: 'column', md: 'row' }} gap={{ base: 3, md: 0 }}>
@@ -791,6 +891,7 @@ export function PlayerPage() {
                         videoId={videoId}
                         getCurrentTime={() => playerRef.current?.getCurrentTime?.() ?? 0}
                         onSeek={handleSeekTo}
+                        onNotesChange={setVideoNotes}
                     />
                 </Box>
 

@@ -76,7 +76,6 @@ const ERROR_MESSAGES: Record<NonNullable<PlayerError>, { title: string; descript
 export interface PlayerEmbedProps {
     videoId: string;
     hostMode?: 'nocookie' | 'youtube';
-    cssFilter?: string;
     isFullscreen?: boolean;
     onPlayerReady?: (player: YouTubePlayer) => void;
     onStateChange?: (state: number) => void;
@@ -121,7 +120,6 @@ function loadYTApi(): Promise<void> {
 export function PlayerEmbed({
     videoId,
     hostMode = 'nocookie',
-    cssFilter,
     isFullscreen = false,
     onPlayerReady,
     onStateChange,
@@ -154,7 +152,7 @@ export function PlayerEmbed({
             iv_load_policy: '3',
             cc_load_policy: '0',
             disablekb: '0',
-            fs: '1',
+            fs: '0',
             playsinline: '1',
         });
         return `${baseHost}/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
@@ -296,8 +294,6 @@ export function PlayerEmbed({
         );
     }
 
-    const hasFilter = Boolean(cssFilter && cssFilter !== 'none');
-
     return (
         <Box
             w="100%"
@@ -310,7 +306,6 @@ export function PlayerEmbed({
             bg="black"
             css={{
                 aspectRatio: isFullscreen ? 'auto' : '16 / 9',
-                ...(hasFilter ? { filter: cssFilter } : {}),
             }}
         >
             <iframe

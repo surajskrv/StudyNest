@@ -296,12 +296,10 @@ async function main() {
     generated += 1;
   }
 
-  // eslint-disable-next-line no-console
   console.log(`Generated ${generated} CONTEXT.md files under ${toPosix(path.relative(PROJECT_ROOT, SRC_ROOT))}.`);
 }
 
 main().catch((error) => {
-  // eslint-disable-next-line no-console
   console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;
 });

@@ -2,14 +2,20 @@
 
 ## Purpose
 - Reusable UI building blocks shared across the app.
-- Generated on: 2026-12-01T16:43:05.216Z
+- Generated on: 2026-12-02T07:50:49.826Z
 
 ## File Summaries
-- No code files found in this directory.
+- **NavBar.tsx** (UI component/module): NavBar.
+  - Dependencies: @chakra-ui, lucide-react, react, react-router-dom.
+  - Hooks: useAuthSession, useLocation, useState, useVideoLogSyncStatus.
+- **SettingsDialog.tsx** (UI component/module): SettingsDialog.
+  - Dependencies: @chakra-ui, @supabase, lucide-react.
+  - No hook usage detected.
 
 ## Data Flow and Dependencies
-- External dependencies referenced here: none.
-- Internal module links: no local imports in this directory.
+- External dependencies referenced here: @chakra-ui, @supabase, lucide-react, react, react-router-dom.
+- NavBar.tsx imports local modules: ../hooks/useAuthSession, ../hooks/useVideoLogSyncStatus, ../services/videoLogSync, ./SettingsDialog, ./ui/dialog.
+- SettingsDialog.tsx imports local modules: ../services/auth, ./ui/dialog.
 
 ## Risks / Follow-ups
-- Directory has no analyzable code files.
+- Files with side effects or environment coupling: NavBar.tsx.

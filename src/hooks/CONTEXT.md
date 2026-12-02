@@ -2,7 +2,7 @@
 
 ## Purpose
 - Custom React hooks for stateful behavior and side effects.
-- Generated on: 2026-12-01T16:43:05.229Z
+- Generated on: 2026-12-02T07:50:49.831Z
 
 ## File Summaries
 - **useAuthSession.ts** (React hook): useAuthSession.
@@ -16,7 +16,9 @@
 - **useInstallPrompt.ts** (React hook): useInstallPrompt.
   - Dependencies: react.
   - Hooks: useCallback, useEffect, useInstallPrompt, useState.
-  - Notes: Check if already installed via display-mode
+- **usePlayerKeyboard.ts** (React hook): usePlayerKeyboard.
+  - Dependencies: react.
+  - Hooks: useEffect, usePlayerKeyboard.
 - **useSessionTracker.ts** (React hook): useSessionTracker.
   - Dependencies: react, uuid.
   - Hooks: useCallback, useEffect, useRef, useSessionTracker.
@@ -29,8 +31,9 @@
 - External dependencies referenced here: @supabase, react, uuid.
 - useAuthSession.ts imports local modules: ../services/auth, ../services/supabaseClient.
 - useClipboardYouTubeDetection.ts imports local modules: ../db/db, ../services/youtube.
+- usePlayerKeyboard.ts imports local modules: ../features/player/PlayerEmbed, ../features/player/playerConstants.
 - useSessionTracker.ts imports local modules: ../db/db.
 - useVideoLogSyncStatus.ts imports local modules: ../services/videoLogSync.
 
 ## Risks / Follow-ups
-- Files with side effects or environment coupling: useAuthSession.ts, useClipboardYouTubeDetection.ts, useInstallPrompt.ts, useSessionTracker.ts.
+- Files with side effects or environment coupling: useAuthSession.ts, useClipboardYouTubeDetection.ts, useInstallPrompt.ts, usePlayerKeyboard.ts, useSessionTracker.ts.

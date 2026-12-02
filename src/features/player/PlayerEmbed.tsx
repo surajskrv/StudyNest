@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useLayoutEffect } from 'react';
+import { useEffect, useRef, useState, useLayoutEffect, useMemo } from 'react';
 import { Box, Flex, Text, Button } from '@chakra-ui/react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 
@@ -9,11 +9,6 @@ declare global {
             Player: new (
                 elementId: string,
                 config: {
-                    host?: string;
-                    videoId: string;
-                    width: string;
-                    height: string;
-                    playerVars: Record<string, number | string>;
                     events: {
                         onReady?: (event: { target: YouTubePlayer }) => void;
                         onStateChange?: (event: { data: number }) => void;
@@ -34,7 +29,7 @@ declare global {
     }
 }
 
-interface YouTubePlayer {
+export interface YouTubePlayer {
     destroy(): void;
     playVideo(): void;
     pauseVideo(): void;
@@ -52,7 +47,7 @@ interface YouTubePlayer {
     isMuted(): boolean;
 }
 
-type PlayerError = 
+type PlayerError =
     | 'api_load_failed'
     | 'video_not_found'
     | 'embed_not_allowed'
@@ -78,7 +73,7 @@ const ERROR_MESSAGES: Record<NonNullable<PlayerError>, { title: string; descript
     },
 };
 
-interface PlayerEmbedProps {
+export interface PlayerEmbedProps {
     videoId: string;
     hostMode?: 'nocookie' | 'youtube';
     cssFilter?: string;
@@ -99,7 +94,7 @@ function loadYTApi(): Promise<void> {
     ytApiLoadPromise = new Promise<void>((resolve, reject) => {
         const tag = document.createElement('script');
         tag.src = 'https://www.youtube.com/iframe_api';
-        
+
         const timeout = setTimeout(() => {
             reject(new Error('YouTube API load timeout'));
         }, 15000);
@@ -133,17 +128,44 @@ export function PlayerEmbed({
     onPlaybackRateChange,
     onError,
 }: PlayerEmbedProps) {
-    const containerRef = useRef<HTMLDivElement>(null);
     const playerRef = useRef<YouTubePlayer | null>(null);
     const [error, setError] = useState<PlayerError>(null);
-    const [isLoading, setIsLoading] = useState(true);
-    
+    const [readyIframeId, setReadyIframeId] = useState<string | null>(null);
+    const [loadedIframeId, setLoadedIframeId] = useState<string | null>(null);
+    const [retryKey, setRetryKey] = useState(0);
+
+    const iframeId = useMemo(
+        () => `yt-player-${videoId}-${hostMode}-${retryKey}`,
+        [videoId, hostMode, retryKey],
+    );
+    const isLoading = readyIframeId !== iframeId && error === null;
+
+    const embedSrc = useMemo(() => {
+        const baseHost = hostMode === 'youtube'
+            ? 'https://www.youtube.com'
+            : 'https://www.youtube-nocookie.com';
+        const params = new URLSearchParams({
+            autoplay: '0',
+            controls: '1',
+            enablejsapi: '1',
+            origin: window.location.origin,
+            modestbranding: '1',
+            rel: '0',
+            iv_load_policy: '3',
+            cc_load_policy: '0',
+            disablekb: '0',
+            fs: '1',
+            playsinline: '1',
+        });
+        return `${baseHost}/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
+    }, [videoId, hostMode]);
+
     // Store callbacks in refs to avoid re-triggering effects
     const onPlayerReadyRef = useRef(onPlayerReady);
     const onStateChangeRef = useRef(onStateChange);
     const onPlaybackRateChangeRef = useRef(onPlaybackRateChange);
     const onErrorRef = useRef(onError);
-    
+
     useLayoutEffect(() => {
         onPlayerReadyRef.current = onPlayerReady;
         onStateChangeRef.current = onStateChange;
@@ -151,85 +173,40 @@ export function PlayerEmbed({
         onErrorRef.current = onError;
     });
 
-    const [retryKey, setRetryKey] = useState(0);
-
     const handleRetry = () => {
         setError(null);
-        setIsLoading(true);
-        // Reset the API promise to allow retry
+        setReadyIframeId(null);
+        setLoadedIframeId(null);
         ytApiLoadPromise = null;
         ytApiLoaded = false;
-        // Trigger re-initialization
-        setRetryKey(k => k + 1);
+        setRetryKey((k) => k + 1);
     };
 
     useEffect(() => {
+        if (loadedIframeId !== iframeId) return;
+
         let cancelled = false;
         let player: YouTubePlayer | null = null;
-        let playerContainer: HTMLDivElement | null = null;
 
         const handleError = (err: PlayerError) => {
             if (cancelled) return;
             setError(err);
-            setIsLoading(false);
+            setReadyIframeId(iframeId);
             onErrorRef.current?.(err);
-        };
-
-        const cleanup = () => {
-            if (player) {
-                try {
-                    player.destroy();
-                } catch {
-                    // Ignore cleanup errors
-                }
-                player = null;
-            }
-            if (playerContainer && playerContainer.parentNode) {
-                playerContainer.parentNode.removeChild(playerContainer);
-                playerContainer = null;
-            }
-            playerRef.current = null;
         };
 
         void loadYTApi()
             .then(() => {
-                if (cancelled || !containerRef.current || !window.YT) return;
+                if (cancelled || !window.YT) return;
+                const iframeEl = document.getElementById(iframeId);
+                if (!iframeEl) return;
 
-                setError(null);
-                setIsLoading(true);
-
-                // Create container for player
-                playerContainer = document.createElement('div');
-                playerContainer.id = 'yt-player-' + videoId + '-' + Date.now();
-                containerRef.current.appendChild(playerContainer);
-
-                const host = hostMode === 'youtube'
-                    ? 'https://www.youtube.com'
-                    : 'https://www.youtube-nocookie.com';
-
-                player = new window.YT.Player(playerContainer.id, {
-                    host,
-                    videoId,
-                    width: '100%',
-                    height: '100%',
-                    playerVars: {
-                        autoplay: 0,
-                        controls: 1,
-                        enablejsapi: 1,
-                        origin: window.location.origin,
-                        modestbranding: 1,
-                        rel: 0,
-                        iv_load_policy: 3,
-                        cc_load_policy: 0,
-                        disablekb: 0,
-                        fs: 1,
-                        playsinline: 1,
-                    },
+                player = new window.YT.Player(iframeId, {
                     events: {
                         onReady: (event) => {
                             if (cancelled) return;
                             playerRef.current = event.target;
-                            setIsLoading(false);
+                            setReadyIframeId(iframeId);
                             setError(null);
                             onPlayerReadyRef.current?.(event.target);
                         },
@@ -251,7 +228,7 @@ export function PlayerEmbed({
                         },
                     },
                 });
-                
+
                 playerRef.current = player;
             })
             .catch(() => {
@@ -260,20 +237,26 @@ export function PlayerEmbed({
 
         return () => {
             cancelled = true;
-            cleanup();
+            if (player) {
+                try {
+                    player.destroy();
+                } catch {
+                    // Ignore cleanup errors
+                }
+            }
+            playerRef.current = null;
         };
-    }, [videoId, hostMode, retryKey]);
+    }, [iframeId, loadedIframeId]);
 
     if (error) {
         const errorInfo = ERROR_MESSAGES[error];
         return (
             <Box
                 w="100%"
-                maxW="960px"
                 mx="auto"
                 css={{ aspectRatio: '16 / 9' }}
                 bg="var(--bg-secondary)"
-                borderRadius="lg"
+                borderRadius="xl"
                 borderWidth="1px"
                 borderColor="var(--border-color)"
             >
@@ -285,12 +268,7 @@ export function PlayerEmbed({
                     p={6}
                     textAlign="center"
                 >
-                    <Box
-                        p={3}
-                        borderRadius="full"
-                        bg="rgba(239, 68, 68, 0.1)"
-                        mb={4}
-                    >
+                    <Box p={3} borderRadius="full" bg="rgba(239, 68, 68, 0.1)" mb={4}>
                         <AlertTriangle size={32} color="#ef4444" />
                     </Box>
                     <Text fontSize="lg" fontWeight="600" color="var(--text-primary)" mb={2}>
@@ -307,19 +285,21 @@ export function PlayerEmbed({
                         borderColor="var(--border-color)"
                         _hover={{ bg: 'var(--bg-hover)', borderColor: 'var(--border-hover)' }}
                         onClick={handleRetry}
-                        padding={4}
+                        px={4}
+                        gap={2}
                     >
                         <RefreshCw size={14} />
-                        {/* <Text ml={2} >Try Again</Text> */}
+                        Try Again
                     </Button>
                 </Flex>
             </Box>
         );
     }
 
+    const hasFilter = Boolean(cssFilter && cssFilter !== 'none');
+
     return (
         <Box
-            ref={containerRef}
             w="100%"
             h={isFullscreen ? '100%' : 'auto'}
             position="relative"
@@ -330,15 +310,25 @@ export function PlayerEmbed({
             bg="black"
             css={{
                 aspectRatio: isFullscreen ? 'auto' : '16 / 9',
-                filter: cssFilter || 'none',
-                transition: 'filter 0.2s ease',
-                '& iframe': {
+                ...(hasFilter ? { filter: cssFilter } : {}),
+            }}
+        >
+            <iframe
+                key={iframeId}
+                id={iframeId}
+                src={embedSrc}
+                title="YouTube video player"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+                allowFullScreen
+                onLoad={() => setLoadedIframeId(iframeId)}
+                style={{
                     width: '100%',
                     height: '100%',
                     border: 'none',
-                },
-            }}
-        >
+                    display: 'block',
+                }}
+            />
+
             {isLoading && (
                 <Flex
                     position="absolute"
@@ -351,6 +341,7 @@ export function PlayerEmbed({
                     bg="var(--bg-secondary)"
                     direction="column"
                     gap={2}
+                    pointerEvents="none"
                 >
                     <Box
                         w="40px"
@@ -372,5 +363,3 @@ export function PlayerEmbed({
         </Box>
     );
 }
-
-export type { YouTubePlayer };

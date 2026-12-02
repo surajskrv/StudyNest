@@ -2,12 +2,12 @@
 
 ## Purpose
 - React modules for presentation and interaction in this feature area.
-- Generated on: 2026-12-01T16:43:05.208Z
+- Generated on: 2026-12-02T07:50:49.824Z
 
 ## File Summaries
-- **App.tsx** (UI component/module): App, NavBar, InstallBanner, AppContent.
+- **App.tsx** (UI component/module): App, InstallBanner, AppContent.
   - Dependencies: @chakra-ui, @vercel, lucide-react, react, react-router-dom.
-  - Hooks: useAuthSession, useEffect, useInstallPrompt, useLocation, useState, useVideoLogSyncStatus.
+  - Hooks: useEffect, useInstallPrompt.
 - **env.d.ts** (Logic module): No obvious exported symbols.
   - Dependencies: local modules only.
   - No hook usage detected.
@@ -26,8 +26,8 @@
 
 ## Data Flow and Dependencies
 - External dependencies referenced here: @chakra-ui, @vercel, lucide-react, react, react-dom, react-router-dom, workbox-core, workbox-expiration, workbox-precaching, workbox-routing, workbox-strategies.
-- App.tsx imports local modules: ./components/ui/dialog, ./hooks/useAuthSession, ./hooks/useInstallPrompt, ./hooks/useVideoLogSyncStatus, ./pages/AnalyticsPage, ./pages/LibraryPage, ./pages/PlayerPage, ./pages/PlaylistPage, ./pages/SearchPage, ./services/auth, ./services/videoLogSync.
+- App.tsx imports local modules: ./components/NavBar, ./hooks/useInstallPrompt, ./pages/AnalyticsPage, ./pages/LibraryPage, ./pages/PlayerPage, ./pages/PlaylistPage, ./pages/SearchPage, ./services/videoLogSync.
 - main.tsx imports local modules: ./App, ./index.css.
 
 ## Risks / Follow-ups
-- Files with side effects or environment coupling: App.tsx, main.tsx, sw.ts.
+- Files with side effects or environment coupling: main.tsx, sw.ts.

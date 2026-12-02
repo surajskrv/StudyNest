@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { fetchYouTubeWithFallback, getYouTubeApiKeys } from './_keys.js';
 
-const PLAYLIST_ID_REGEX = /^PL[a-zA-Z0-9_-]{16,}$/;
+const PLAYLIST_ID_REGEX = /^(PL|OL|UU|FL)[a-zA-Z0-9_-]{10,}$/;
 
 interface PlaylistItemSnippet {
     title: string;

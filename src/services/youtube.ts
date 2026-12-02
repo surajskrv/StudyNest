@@ -7,7 +7,7 @@ const YOUTUBE_URL_PATTERNS: { regex: RegExp; type: 'video' | 'playlist' }[] = [
     { regex: /youtube\.com\/watch\?.*v=([a-zA-Z0-9_-]{11})/, type: 'video' },
     { regex: /youtube\.com\/embed\/([a-zA-Z0-9_-]{11})/, type: 'video' },
     { regex: /youtube\.com\/live\/([a-zA-Z0-9_-]{11})/, type: 'video' },
-    { regex: /youtube\.com\/.*[?&]list=(PL[a-zA-Z0-9_-]{16,})/, type: 'playlist' },
+    { regex: /youtube\.com\/.*[?&]list=((?:PL|OL|UU|FL)[a-zA-Z0-9_-]{10,})/, type: 'playlist' },
 ];
 
 export interface ParsedYouTubeUrl {

@@ -155,7 +155,7 @@ async function handlePlaylist(
     apiKeys: string[],
 ): Promise<void> {
     const playlistId = url.searchParams.get('id');
-    if (!playlistId || !/^PL[a-zA-Z0-9_-]{16,}$/.test(playlistId)) {
+    if (!playlistId || !/^(PL|OL|UU|FL)[a-zA-Z0-9_-]{10,}$/.test(playlistId)) {
         res.statusCode = 400;
         res.end(JSON.stringify({ error: 'Invalid playlist ID format' }));
         return;
@@ -243,7 +243,7 @@ async function handleSync(
     const playlistId = url.searchParams.get('id');
     const since = url.searchParams.get('since');
 
-    if (!playlistId || !/^PL[a-zA-Z0-9_-]{16,}$/.test(playlistId)) {
+    if (!playlistId || !/^(PL|OL|UU|FL)[a-zA-Z0-9_-]{10,}$/.test(playlistId)) {
         res.statusCode = 400;
         res.end(JSON.stringify({ error: 'Invalid playlist ID format' }));
         return;

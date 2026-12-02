@@ -63,6 +63,6 @@ try {
             denylist: [/^\/api/, /^https?:\/\//],
         })
     );
-} catch (e) {
+} catch {
     // Ignore error if /index.html is not found in precache manifest (e.g., during some dev builds)
 }

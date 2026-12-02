@@ -2,7 +2,7 @@
 
 ## Purpose
 - External integration and API-facing logic.
-- Generated on: 2026-12-01T16:43:05.239Z
+- Generated on: 2026-12-02T07:50:49.835Z
 
 ## File Summaries
 - **auth.ts** (Logic module): onAuthStateChange.

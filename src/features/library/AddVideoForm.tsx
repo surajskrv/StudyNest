@@ -75,8 +75,8 @@ export function AddVideoForm({ onAdded }: AddVideoFormProps) {
                     </Box>
                     <Button
                         type="submit"
-                        bg="white"
-                        color="black"
+                        bg="var(--accent)"
+                        color="var(--bg-primary)"
                         _hover={{ bg: 'var(--accent-hover)' }}
                         loading={loading}
                         loadingText="Adding..."

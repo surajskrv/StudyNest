@@ -12,10 +12,20 @@ import {
 import { BarChart3, Download, Clock, RefreshCcw, AlertCircle, Calendar, PlayCircle, Flame } from 'lucide-react';
 import { getDailyStudyMinutes, getStudySessions, getVideos, type StudySession, type Video } from '../db/db';
 import { StudyHeatmap } from '../features/analytics/StudyHeatmap';
+import { StatCard } from '../features/analytics/StatCard';
+import { SubjectBreakdownCard } from '../features/analytics/SubjectBreakdownCard';
 import { exportSessionsToCSV } from '../utils/exportCsv';
 import { useAuthSession } from '../hooks/useAuthSession';
 import { flushVideoLogsNow, queueVideoLogsFromStudyHistory } from '../services/videoLogSync';
 import { formatDurationHuman } from '../utils/duration';
+
+const SUBJECT_META: Record<string, { label: string; color: string }> = {
+    physics: { label: 'Physics', color: '#6366f1' },
+    chemistry: { label: 'Chemistry', color: '#10b981' },
+    maths: { label: 'Mathematics', color: '#f59e0b' },
+    custom: { label: 'Custom', color: '#f65ca4' },
+    untagged: { label: 'Untagged', color: '#64748b' },
+};
 
 export function AnalyticsPage() {
     const { user, isConfigured } = useAuthSession();
@@ -25,42 +35,34 @@ export function AnalyticsPage() {
     const [exporting, setExporting] = useState(false);
     const [isSyncDialogOpen, setIsSyncDialogOpen] = useState(false);
 
-    const refreshData = useCallback(async () => {
-        const [daily, allSessions, allVideos] = await Promise.all([
-            getDailyStudyMinutes(),
-            getStudySessions(),
-            getVideos(),
-        ]);
-        setDailyData(daily);
-        setSessions(allSessions);
-        const map = new Map<string, Video>();
-        for (const v of allVideos) map.set(v.id, v);
-        setVideoMap(map);
-    }, []);
-
     useEffect(() => {
-        void refreshData();
-    }, [refreshData]);
+        let cancelled = false;
+        void Promise.all([getDailyStudyMinutes(), getStudySessions(), getVideos()]).then(
+            ([daily, allSessions, allVideos]) => {
+                if (cancelled) return;
+                setDailyData(daily);
+                setSessions(allSessions);
+                const map = new Map<string, Video>();
+                for (const v of allVideos) map.set(v.id, v);
+                setVideoMap(map);
+            },
+        );
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     const stats = useMemo(() => {
         const totalSeconds = sessions.reduce((sum, s) => sum + s.focusedDurationSeconds, 0);
         const daySet = new Set(sessions.map((s) => s.startTime.slice(0, 10)));
-        const totalDays = daySet.size;
-        const totalSessions = sessions.length;
-
-        // Calculate current streak (consecutive days ending today or yesterday)
         let currentStreak = 0;
         const cursor = new Date();
-        const todayStr = cursor.toISOString().slice(0, 10);
-        if (!daySet.has(todayStr)) {
-            cursor.setDate(cursor.getDate() - 1);
-        }
+        if (!daySet.has(cursor.toISOString().slice(0, 10))) cursor.setDate(cursor.getDate() - 1);
         while (daySet.has(cursor.toISOString().slice(0, 10))) {
             currentStreak += 1;
             cursor.setDate(cursor.getDate() - 1);
         }
-
-        return { totalSeconds, totalDays, totalSessions, currentStreak };
+        return { totalSeconds, totalDays: daySet.size, totalSessions: sessions.length, currentStreak };
     }, [sessions]);
 
     const subjectBreakdown = useMemo(() => {
@@ -71,18 +73,11 @@ export function AnalyticsPage() {
             totals[tag] = (totals[tag] ?? 0) + s.focusedDurationSeconds;
             grandTotal += s.focusedDurationSeconds;
         }
-        const meta: Record<string, { label: string; color: string }> = {
-            physics: { label: 'Physics', color: '#6366f1' },
-            chemistry: { label: 'Chemistry', color: '#10b981' },
-            maths: { label: 'Mathematics', color: '#f59e0b' },
-            custom: { label: 'Custom', color: '#f65ca4' },
-            untagged: { label: 'Untagged', color: '#64748b' },
-        };
         return Object.entries(totals)
             .map(([key, seconds]) => ({
                 key,
-                label: meta[key]?.label ?? key,
-                color: meta[key]?.color ?? '#64748b',
+                label: SUBJECT_META[key]?.label ?? key,
+                color: SUBJECT_META[key]?.color ?? '#64748b',
                 seconds,
                 percent: grandTotal > 0 ? Math.round((seconds / grandTotal) * 100) : 0,
             }))
@@ -120,9 +115,7 @@ export function AnalyticsPage() {
                         onClick={async () => {
                             await queueVideoLogsFromStudyHistory();
                             const result = await flushVideoLogsNow();
-                            if (!result.ok) {
-                                setIsSyncDialogOpen(true);
-                            }
+                            if (!result.ok) setIsSyncDialogOpen(true);
                         }}
                         disabled={!isConfigured || !user}
                         px={4}
@@ -151,119 +144,20 @@ export function AnalyticsPage() {
                 </Flex>
             </Flex>
 
-            <DialogRoot open={isSyncDialogOpen} onOpenChange={(e) => setIsSyncDialogOpen(e.open)} placement="center">
-                <DialogContent
-                    bg="var(--bg-secondary)"
-                    borderColor="var(--border-color)"
-                    borderWidth="1px"
-                    borderRadius="lg"
-                    p={{ base: 4, md: 6 }}
-                    maxW={{ base: 'calc(100vw - 1.5rem)', md: 'sm' }}
-                >
-                    <DialogHeader pb={3}>
-                        <DialogTitle>
-                            <Flex align="center" gap={2} color="var(--text-primary)">
-                                <AlertCircle size={20} color="var(--text-secondary)" />
-                                <Text fontWeight="600" fontSize="lg">Sync Failed</Text>
-                            </Flex>
-                        </DialogTitle>
-                    </DialogHeader>
-                    <DialogBody pb={6}>
-                        <Text color="var(--text-secondary)" fontSize="sm" lineHeight="1.6">
-                            Sync failed. Confirm you are signed in and your Supabase environment variables are correct, then retry.
-                        </Text>
-                    </DialogBody>
-                    <DialogFooter>
-                        <Button
-                            size="sm"
-                            px={4}
-                            bg="var(--accent)"
-                            color="var(--bg-primary)"
-                            _hover={{ bg: 'var(--accent-hover)' }}
-                            onClick={() => setIsSyncDialogOpen(false)}
-                        >
-                            Understood
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </DialogRoot>
-
-            {/* Stats */}
             <SimpleGrid columns={{ base: 2, md: 4 }} gap={3} mb={6}>
-                <Box p={4} bg="var(--bg-secondary)" borderWidth="1px" borderColor="var(--border-color)" borderRadius="xl">
-                    <Flex align="center" gap={2} color="var(--text-muted)" mb={1.5}>
-                        <Clock size={14} />
-                        <Text fontSize="xs">Total Study Time</Text>
-                    </Flex>
-                    <Text fontSize={{ base: 'xl', md: '2xl' }} fontWeight="700" color="var(--text-primary)">
-                        {formatDurationHuman(stats.totalSeconds)}
-                    </Text>
-                </Box>
-                <Box p={4} bg="var(--bg-secondary)" borderWidth="1px" borderColor="var(--border-color)" borderRadius="xl">
-                    <Flex align="center" gap={2} color="var(--text-muted)" mb={1.5}>
-                        <Calendar size={14} />
-                        <Text fontSize="xs">Active Days</Text>
-                    </Flex>
-                    <Text fontSize={{ base: 'xl', md: '2xl' }} fontWeight="700" color="var(--text-primary)">
-                        {stats.totalDays}
-                    </Text>
-                </Box>
-                <Box p={4} bg="var(--bg-secondary)" borderWidth="1px" borderColor="var(--border-color)" borderRadius="xl">
-                    <Flex align="center" gap={2} color="var(--text-muted)" mb={1.5}>
-                        <PlayCircle size={14} />
-                        <Text fontSize="xs">Sessions</Text>
-                    </Flex>
-                    <Text fontSize={{ base: 'xl', md: '2xl' }} fontWeight="700" color="var(--text-primary)">
-                        {stats.totalSessions}
-                    </Text>
-                </Box>
-                <Box p={4} bg="var(--bg-secondary)" borderWidth="1px" borderColor="var(--border-color)" borderRadius="xl">
-                    <Flex align="center" gap={2} color="var(--text-muted)" mb={1.5}>
-                        <Flame size={14} color="#f59e0b" />
-                        <Text fontSize="xs">Current Streak</Text>
-                    </Flex>
-                    <Text fontSize={{ base: 'xl', md: '2xl' }} fontWeight="700" color="var(--accent)">
-                        {stats.currentStreak} {stats.currentStreak === 1 ? 'day' : 'days'}
-                    </Text>
-                </Box>
+                <StatCard label="Total Study Time" value={formatDurationHuman(stats.totalSeconds)} icon={<Clock size={14} />} />
+                <StatCard label="Active Days" value={stats.totalDays} icon={<Calendar size={14} />} />
+                <StatCard label="Sessions" value={stats.totalSessions} icon={<PlayCircle size={14} />} />
+                <StatCard
+                    label="Current Streak"
+                    value={`${stats.currentStreak} ${stats.currentStreak === 1 ? 'day' : 'days'}`}
+                    icon={<Flame size={14} color="#f59e0b" />}
+                    accentValue
+                />
             </SimpleGrid>
 
-            {/* Subject Breakdown */}
-            {subjectBreakdown.length > 0 && (
-                <Box
-                    mb={6}
-                    p={{ base: 4, md: 5 }}
-                    bg="var(--bg-secondary)"
-                    borderWidth="1px"
-                    borderColor="var(--border-color)"
-                    borderRadius="xl"
-                >
-                    <Heading size="sm" mb={4} color="var(--text-primary)">Subject Breakdown</Heading>
-                    <Flex direction="column" gap={3}>
-                        {subjectBreakdown.map((item) => (
-                            <Box key={item.key}>
-                                <Flex justify="space-between" mb={1.5} fontSize="xs">
-                                    <Text color="var(--text-primary)" fontWeight="500">{item.label}</Text>
-                                    <Text color="var(--text-secondary)" fontFamily="mono">
-                                        {formatDurationHuman(item.seconds)} ({item.percent}%)
-                                    </Text>
-                                </Flex>
-                                <Box w="100%" h="6px" bg="var(--bg-tertiary)" borderRadius="full" overflow="hidden">
-                                    <Box
-                                        h="100%"
-                                        w={`${item.percent}%`}
-                                        bg={item.color}
-                                        borderRadius="full"
-                                        transition="width 0.3s ease"
-                                    />
-                                </Box>
-                            </Box>
-                        ))}
-                    </Flex>
-                </Box>
-            )}
+            <SubjectBreakdownCard items={subjectBreakdown} />
 
-            {/* Heatmap */}
             <Box
                 mb={6}
                 p={{ base: 4, md: 5 }}
@@ -278,18 +172,10 @@ export function AnalyticsPage() {
                 </Box>
             </Box>
 
-            {/* Recent Sessions */}
             <Box>
                 <Heading size="sm" mb={3} color="var(--text-primary)">Recent Sessions</Heading>
                 {sessions.length === 0 ? (
-                    <Box
-                        p={8}
-                        bg="var(--bg-secondary)"
-                        borderWidth="1px"
-                        borderColor="var(--border-color)"
-                        borderRadius="xl"
-                        textAlign="center"
-                    >
+                    <Box p={8} bg="var(--bg-secondary)" borderWidth="1px" borderColor="var(--border-color)" borderRadius="xl" textAlign="center">
                         <Text color="var(--text-muted)" fontSize="sm">
                             No study sessions yet. Watch a video to start tracking.
                         </Text>
@@ -336,6 +222,43 @@ export function AnalyticsPage() {
                     </Box>
                 )}
             </Box>
+
+            <DialogRoot open={isSyncDialogOpen} onOpenChange={(e) => setIsSyncDialogOpen(e.open)} placement="center">
+                <DialogContent
+                    bg="var(--bg-secondary)"
+                    borderColor="var(--border-color)"
+                    borderWidth="1px"
+                    borderRadius="lg"
+                    p={{ base: 4, md: 6 }}
+                    maxW={{ base: 'calc(100vw - 1.5rem)', md: 'sm' }}
+                >
+                    <DialogHeader pb={3}>
+                        <DialogTitle>
+                            <Flex align="center" gap={2} color="var(--text-primary)">
+                                <AlertCircle size={20} color="var(--text-secondary)" />
+                                <Text fontWeight="600" fontSize="lg">Sync Failed</Text>
+                            </Flex>
+                        </DialogTitle>
+                    </DialogHeader>
+                    <DialogBody pb={6}>
+                        <Text color="var(--text-secondary)" fontSize="sm" lineHeight="1.6">
+                            Sync failed. Confirm you are signed in and your Supabase environment variables are correct, then retry.
+                        </Text>
+                    </DialogBody>
+                    <DialogFooter>
+                        <Button
+                            size="sm"
+                            px={4}
+                            bg="var(--accent)"
+                            color="var(--bg-primary)"
+                            _hover={{ bg: 'var(--accent-hover)' }}
+                            onClick={() => setIsSyncDialogOpen(false)}
+                        >
+                            Understood
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </DialogRoot>
         </Box>
     );
 }

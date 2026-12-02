@@ -51,6 +51,7 @@ export const DialogCloseTrigger = React.forwardRef<
   )
 })
 
+/* eslint-disable react-refresh/only-export-components */
 export const DialogRoot = ChakraDialog.Root
 export const DialogFooter = ChakraDialog.Footer
 export const DialogHeader = ChakraDialog.Header

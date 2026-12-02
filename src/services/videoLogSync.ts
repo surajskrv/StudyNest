@@ -156,7 +156,7 @@ export function queueVideoWatchEntry(entry: VideoWatchEntry): void {
     const normalized = normalizeEntry(entry);
     const key = makeVideoLogKey(normalized);
     const current = dirtyMap.get(key);
-    let changed = false;
+    let changed: boolean;
 
     if (!current) {
         dirtyMap.set(key, normalized);

@@ -2,13 +2,16 @@
 
 ## Purpose
 - React modules for presentation and interaction in this feature area.
-- Generated on: 2026-12-01T16:43:05.244Z
+- Generated on: 2026-12-02T07:50:49.836Z
 
 ## File Summaries
 - **close-button.tsx** (UI component/module): CloseButtonProps, CloseButton.
   - Dependencies: @chakra-ui, lucide-react, react.
   - No hook usage detected.
 - **dialog.tsx** (UI component/module): DialogContent, DialogCloseTrigger, DialogRoot, DialogFooter, DialogHeader.
+  - Dependencies: @chakra-ui, react.
+  - No hook usage detected.
+- **FilterPills.tsx** (UI component/module): FilterPillOption, FilterPills.
   - Dependencies: @chakra-ui, react.
   - No hook usage detected.
 

@@ -2,7 +2,7 @@
 
 ## Purpose
 - Pure helpers and utility logic used by multiple modules.
-- Generated on: 2026-12-02T08:03:01.476Z
+- Generated on: 2026-12-02T08:17:23.709Z
 
 ## File Summaries
 - **date.ts** (Logic module): toDateString, today, daysAgo, dateRange, monthName.

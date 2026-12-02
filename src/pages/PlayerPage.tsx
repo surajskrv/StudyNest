@@ -10,6 +10,8 @@ import {
     Maximize2,
     Minimize2,
     Wand2,
+    CheckCircle2,
+    ListOrdered,
 } from 'lucide-react';
 import {
     getVideoById,
@@ -28,14 +30,14 @@ import {
 import { fetchVideoMetadata } from '../services/youtube';
 import { PlayerEmbed, type YouTubePlayer } from '../features/player/PlayerEmbed';
 import { PlayerControlBar } from '../features/player/PlayerControlBar';
+import { PlayerYouTubeBar } from '../features/player/PlayerYouTubeBar';
 import { PlayerStudyTools } from '../features/player/PlayerStudyTools';
 import {
     PlayerHudToast,
     PlayerFullscreenHud,
     LectureCompleteOverlay,
 } from '../features/player/PlayerOverlays';
-import { PlaylistQueueSidebar } from '../features/player/PlaylistQueueSidebar';
-import { VideoChaptersPanel } from '../features/player/VideoChaptersPanel';
+import { InThisVideoPanel } from '../features/player/InThisVideoPanel';
 import { VideoNotesPanel } from '../features/player/VideoNotesPanel';
 import {
     TAG_OPTIONS,
@@ -75,6 +77,8 @@ export function PlayerPage() {
     const [chapters, setChapters] = useState<VideoChapter[]>([]);
     const [videoNotes, setVideoNotes] = useState<VideoNote[]>([]);
     const [isFullscreen, setIsFullscreen] = useState(false);
+    const [captionsEnabled, setCaptionsEnabled] = useState(false);
+    const [sidePanelOpen, setSidePanelOpen] = useState(true);
     const [hudMessage, setHudMessage] = useState<string | null>(null);
     const [hudControlsVisible, setHudControlsVisible] = useState(true);
     const [loopA, setLoopA] = useState<number | null>(null);
@@ -451,6 +455,21 @@ export function PlayerPage() {
         showHudMessage('Loop cleared');
     }, [showHudMessage]);
 
+    const handleToggleCaptions = useCallback(() => {
+        const player = playerRef.current;
+        if (!player) return;
+        setCaptionsEnabled((prev) => {
+            const next = !prev;
+            if (next) {
+                player.loadModule?.('captions');
+            } else {
+                player.unloadModule?.('captions');
+            }
+            showHudMessage(next ? 'Captions On' : 'Captions Off');
+            return next;
+        });
+    }, [showHudMessage]);
+
     useEffect(() => {
         if (loopA === null || loopB === null || loopB <= loopA) return;
         const interval = window.setInterval(() => {
@@ -567,10 +586,11 @@ export function PlayerPage() {
         );
     }
 
-    const showPlaylistSidebar = Boolean(video?.playlistId && siblingVideos.length > 1);
+    const hasSideContent = chapters.length > 0 || (Boolean(video?.playlistId) && siblingVideos.length > 1);
+    const showSidePanel = hasSideContent && sidePanelOpen;
 
     return (
-        <Box maxW={theaterMode || showPlaylistSidebar ? '1280px' : '980px'} mx="auto" py={{ base: 3, md: 5 }} px={{ base: 3, md: 6 }}>
+        <Box maxW={theaterMode || showSidePanel ? '1280px' : '980px'} mx="auto" py={{ base: 3, md: 5 }} px={{ base: 3, md: 6 }}>
             {/* Top navigation bar */}
             <Flex align="center" justify="space-between" mb={3} gap={2} wrap="wrap">
                 <RouterLink to={video?.playlistId ? `/playlist/${video.playlistId}` : '/'}>
@@ -583,6 +603,23 @@ export function PlayerPage() {
                 </RouterLink>
 
                 <Flex align="center" gap={2} wrap="wrap">
+                    {hasSideContent && !sidePanelOpen && (
+                        <Button
+                            size="xs"
+                            variant="outline"
+                            bg="var(--bg-secondary)"
+                            color="var(--text-secondary)"
+                            borderColor="var(--border-color)"
+                            _hover={{ bg: 'var(--bg-hover)', color: 'var(--text-primary)' }}
+                            onClick={() => setSidePanelOpen(true)}
+                            px={2.5}
+                            gap={1.5}
+                        >
+                            <ListOrdered size={13} />
+                            <Text fontSize="xs">In this video</Text>
+                        </Button>
+                    )}
+
                     <Button
                         size="xs"
                         variant={extensionMode ? 'solid' : 'outline'}
@@ -683,7 +720,7 @@ export function PlayerPage() {
                 </Flex>
             )}
 
-            <Flex direction={{ base: 'column', lg: showPlaylistSidebar && !theaterMode ? 'row' : 'column' }} gap={5} align="flex-start">
+            <Flex direction={{ base: 'column', lg: showSidePanel && !theaterMode ? 'row' : 'column' }} gap={5} align="flex-start">
                 <Box flex={1} w="100%" minW={0}>
                     <Box
                         ref={playerWrapperRef}
@@ -695,8 +732,9 @@ export function PlayerPage() {
                         borderRadius={isFullscreen ? 'none' : 'xl'}
                         overflow="hidden"
                         outline="none"
-                        onMouseMove={() => {
-                            if (isFullscreen) bumpFullscreenHud();
+                        onMouseMove={() => bumpFullscreenHud()}
+                        onMouseLeave={() => {
+                            if (isPlaying) setHudControlsVisible(false);
                         }}
                     >
                         <PlayerEmbed
@@ -711,13 +749,13 @@ export function PlayerPage() {
                             }}
                         />
 
-                        {/* Interactive video canvas: keeps focus in StudyNest for arrow/F keys & double-click fullscreen while leaving bottom bar clickable */}
+                        {/* Interactive video canvas: keeps focus in StudyNest for arrow/F keys & double-click fullscreen */}
                         <Box
                             position="absolute"
                             top={0}
                             left={0}
                             right={0}
-                            bottom="52px"
+                            bottom={extensionMode ? '52px' : 0}
                             zIndex={4}
                             cursor="pointer"
                             onClick={() => {
@@ -747,7 +785,45 @@ export function PlayerPage() {
 
                         {hudMessage && <PlayerHudToast message={hudMessage} />}
 
-                        {isFullscreen && (
+                        {/* YouTube-style overlay control bar inside player (Normal & Fullscreen when not in Extension Mode) */}
+                        {!extensionMode && (
+                            <PlayerYouTubeBar
+                                visible={!isPlaying || hudControlsVisible}
+                                isPlaying={isPlaying}
+                                isFullscreen={isFullscreen}
+                                theaterMode={theaterMode}
+                                captionsEnabled={captionsEnabled}
+                                currentTime={currentTime}
+                                duration={videoDuration}
+                                chapters={chapters}
+                                notes={videoNotes}
+                                volume={volume}
+                                isMuted={isMuted}
+                                playbackRate={playbackRate}
+                                hasPrev={Boolean(prevVideo)}
+                                hasNext={Boolean(nextVideo)}
+                                onTogglePlayPause={handleTogglePlayPause}
+                                onPrevVideo={() => prevVideo && navigateToSibling(prevVideo.id)}
+                                onNextVideo={() => nextVideo && navigateToSibling(nextVideo.id)}
+                                onSeekRelative={handleSeekRelative}
+                                onSeekTo={handleSeekTo}
+                                onToggleMute={handleToggleMute}
+                                onVolumeChange={handleVolumeChange}
+                                onSetSpeed={handleSetSpeed}
+                                onToggleCaptions={handleToggleCaptions}
+                                onOpenChapters={() => {
+                                    if (isFullscreen) {
+                                        void toggleFullscreen();
+                                    }
+                                    setSidePanelOpen(true);
+                                }}
+                                onToggleTheater={() => togglePreference(THEATER_MODE_STORAGE_KEY, setTheaterMode)}
+                                onToggleFullscreen={() => void toggleFullscreen()}
+                            />
+                        )}
+
+                        {/* Fullscreen HUD fallback when Extension Mode uses native bottom bar */}
+                        {extensionMode && isFullscreen && (
                             <PlayerFullscreenHud
                                 visible={hudControlsVisible}
                                 isPlaying={isPlaying}
@@ -782,42 +858,30 @@ export function PlayerPage() {
                         )}
                     </Box>
 
-                    <PlayerControlBar
-                        isPlaying={isPlaying}
-                        currentTime={currentTime}
-                        duration={videoDuration}
-                        chapters={chapters}
-                        notes={videoNotes}
-                        volume={volume}
-                        isMuted={isMuted}
-                        playbackRate={playbackRate}
-                        watched={video?.watched}
-                        showWatchedButton={Boolean(video)}
-                        onTogglePlayPause={handleTogglePlayPause}
-                        onSeekRelative={handleSeekRelative}
-                        onSeekTo={handleSeekTo}
-                        onToggleMute={handleToggleMute}
-                        onVolumeChange={handleVolumeChange}
-                        onSetSpeed={handleSetSpeed}
-                        onToggleWatched={() => void handleToggleWatched()}
-                        onToggleFullscreen={() => void toggleFullscreen()}
-                    />
+                    {extensionMode && (
+                        <PlayerControlBar
+                            isPlaying={isPlaying}
+                            currentTime={currentTime}
+                            duration={videoDuration}
+                            chapters={chapters}
+                            notes={videoNotes}
+                            volume={volume}
+                            isMuted={isMuted}
+                            playbackRate={playbackRate}
+                            watched={video?.watched}
+                            showWatchedButton={Boolean(video)}
+                            onTogglePlayPause={handleTogglePlayPause}
+                            onSeekRelative={handleSeekRelative}
+                            onSeekTo={handleSeekTo}
+                            onToggleMute={handleToggleMute}
+                            onVolumeChange={handleVolumeChange}
+                            onSetSpeed={handleSetSpeed}
+                            onToggleWatched={() => void handleToggleWatched()}
+                            onToggleFullscreen={() => void toggleFullscreen()}
+                        />
+                    )}
 
-                    <PlayerStudyTools
-                        loopA={loopA}
-                        loopB={loopB}
-                        onSetLoopA={handleSetLoopA}
-                        onSetLoopB={handleSetLoopB}
-                        onClearLoop={handleClearLoop}
-                    />
-
-                    <VideoChaptersPanel
-                        chapters={chapters}
-                        currentTime={currentTime}
-                        onSeek={handleSeekTo}
-                    />
-
-                    <Flex justify="space-between" align={{ base: 'flex-start', md: 'center' }} mt={4} direction={{ base: 'column', md: 'row' }} gap={{ base: 3, md: 0 }}>
+                    <Flex justify="space-between" align={{ base: 'flex-start', md: 'center' }} mt={4} direction={{ base: 'column', md: 'row' }} gap={{ base: 3, md: 2 }}>
                         <Box minW={0}>
                             {loading ? (
                                 <Text color="var(--text-muted)">Loading...</Text>
@@ -832,6 +896,22 @@ export function PlayerPage() {
                         </Box>
 
                         <Flex align="center" gap={2} wrap="wrap" flexShrink={0}>
+                            {video && (
+                                <Button
+                                    size="xs"
+                                    variant="outline"
+                                    borderColor={video.watched ? 'rgba(34, 197, 94, 0.4)' : 'var(--border-color)'}
+                                    bg={video.watched ? 'rgba(34, 197, 94, 0.15)' : 'var(--bg-secondary)'}
+                                    color={video.watched ? 'var(--green)' : 'var(--text-secondary)'}
+                                    _hover={{ bg: video.watched ? 'rgba(34, 197, 94, 0.25)' : 'var(--bg-hover)' }}
+                                    onClick={() => void handleToggleWatched()}
+                                    px={2.5}
+                                    gap={1.5}
+                                >
+                                    <CheckCircle2 size={13} />
+                                    {video.watched ? 'Watched' : 'Mark Watched'}
+                                </Button>
+                            )}
                             <Badge
                                 bg={isActive() ? 'rgba(34,197,94,0.15)' : 'var(--bg-tertiary)'}
                                 color={isActive() ? 'var(--green)' : 'var(--text-muted)'}
@@ -849,6 +929,14 @@ export function PlayerPage() {
                             </Flex>
                         </Flex>
                     </Flex>
+
+                    <PlayerStudyTools
+                        loopA={loopA}
+                        loopB={loopB}
+                        onSetLoopA={handleSetLoopA}
+                        onSetLoopB={handleSetLoopB}
+                        onClearLoop={handleClearLoop}
+                    />
 
                     {video && (
                         <Flex gap={2} mt={3} flexWrap="wrap">
@@ -895,12 +983,18 @@ export function PlayerPage() {
                     />
                 </Box>
 
-                {showPlaylistSidebar && (
-                    <PlaylistQueueSidebar
-                        videos={siblingVideos}
-                        currentVideoId={videoId}
+                {showSidePanel && (
+                    <InThisVideoPanel
+                        videoId={videoId}
+                        fallbackThumbnail={video?.thumbnailUrl}
+                        chapters={chapters}
+                        currentTime={currentTime}
+                        duration={videoDuration}
+                        playlistVideos={siblingVideos}
                         fullWidth={theaterMode}
-                        onSelectVideo={navigateToSibling}
+                        onSeek={handleSeekTo}
+                        onSelectLecture={navigateToSibling}
+                        onClose={() => setSidePanelOpen(false)}
                     />
                 )}
             </Flex>

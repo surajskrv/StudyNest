@@ -107,14 +107,15 @@ export function PlayerFullscreenHud({
             pointerEvents={visible ? 'auto' : 'none'}
             transition="opacity 0.2s ease"
         >
-            <PlayerTimeline
-                currentTime={currentTime}
-                duration={duration}
-                chapters={chapters}
-                notes={notes}
-                onSeek={onSeekTo}
-                compact
-            />
+            <Box mb={2}>
+                <PlayerTimeline
+                    currentTime={currentTime}
+                    duration={duration}
+                    chapters={chapters}
+                    notes={notes}
+                    onSeek={onSeekTo}
+                />
+            </Box>
 
             <Flex align="center" justify="space-between" gap={2} wrap="wrap">
                 <Flex align="center" gap={1.5}>

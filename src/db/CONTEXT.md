@@ -2,7 +2,7 @@
 
 ## Purpose
 - Persistence models and client-side database access.
-- Generated on: 2026-12-02T08:03:01.468Z
+- Generated on: 2026-12-02T08:17:23.701Z
 
 ## File Summaries
 - **db.ts** (Database): VideoTag, VideoChapter, Video, Playlist, CustomFolder.

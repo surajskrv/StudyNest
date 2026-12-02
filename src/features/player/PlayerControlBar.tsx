@@ -66,13 +66,15 @@ export function PlayerControlBar({
             borderColor="var(--border-color)"
             borderRadius="lg"
         >
-            <PlayerTimeline
-                currentTime={currentTime}
-                duration={duration}
-                chapters={chapters}
-                notes={notes}
-                onSeek={onSeekTo}
-            />
+            <Box mb={2}>
+                <PlayerTimeline
+                    currentTime={currentTime}
+                    duration={duration}
+                    chapters={chapters}
+                    notes={notes}
+                    onSeek={onSeekTo}
+                />
+            </Box>
 
             <Flex align="center" justify="space-between" gap={2} wrap="wrap">
                 <Flex align="center" gap={1.5} wrap="wrap">

@@ -2,9 +2,12 @@
 
 ## Purpose
 - React modules for presentation and interaction in this feature area.
-- Generated on: 2026-12-02T08:03:01.482Z
+- Generated on: 2026-12-02T08:17:23.715Z
 
 ## File Summaries
+- **InThisVideoPanel.tsx** (UI component/module): InThisVideoPanel.
+  - Dependencies: @chakra-ui, lucide-react, react.
+  - Hooks: useState.
 - **playerConstants.ts** (Logic module): TAG_OPTIONS, TAG_COLORS, PLAYER_STATE_ENDED, PLAYER_STATE_PLAYING, RESUME_SAVE_INTERVAL_MS.
   - Dependencies: lucide-react.
   - No hook usage detected.
@@ -18,31 +21,28 @@
 - **PlayerOverlays.tsx** (UI component/module): PlayerHudToast, PlayerFullscreenHud, LectureCompleteOverlay.
   - Dependencies: @chakra-ui, lucide-react.
   - No hook usage detected.
-- **PlayerStudyTools.tsx** (UI component/module): PlayerStudyTools, FILTER_PILL_OPTIONS.
+- **PlayerStudyTools.tsx** (UI component/module): PlayerStudyTools.
   - Dependencies: @chakra-ui, lucide-react.
   - No hook usage detected.
 - **PlayerTimeline.tsx** (UI component/module): PlayerTimeline.
   - Dependencies: @chakra-ui, react.
   - Hooks: useMemo, useRef, useState.
-- **PlaylistQueueSidebar.tsx** (UI component/module): PlaylistQueueSidebar.
-  - Dependencies: @chakra-ui, lucide-react.
-  - No hook usage detected.
-- **VideoChaptersPanel.tsx** (UI component/module): VideoChaptersPanel.
-  - Dependencies: @chakra-ui, lucide-react.
-  - No hook usage detected.
+- **PlayerYouTubeBar.tsx** (UI component/module): PlayerYouTubeBar.
+  - Dependencies: @chakra-ui, lucide-react, react.
+  - Hooks: useMemo, useState.
 - **VideoNotesPanel.tsx** (UI component/module): VideoNotesPanel.
   - Dependencies: @chakra-ui, lucide-react, react, uuid.
   - Hooks: useCallback, useEffect, useState.
 
 ## Data Flow and Dependencies
 - External dependencies referenced here: @chakra-ui, lucide-react, react, uuid.
+- InThisVideoPanel.tsx imports local modules: ../../db/db, ../../utils/duration.
 - playerConstants.ts imports local modules: ../../db/db.
 - PlayerControlBar.tsx imports local modules: ../../db/db, ./PlayerTimeline, ./playerConstants.
 - PlayerOverlays.tsx imports local modules: ../../db/db, ../../utils/duration, ./PlayerTimeline, ./playerConstants.
-- PlayerStudyTools.tsx imports local modules: ../../components/ui/FilterPills, ../../utils/duration, ./playerConstants.
+- PlayerStudyTools.tsx imports local modules: ../../utils/duration.
 - PlayerTimeline.tsx imports local modules: ../../db/db, ../../utils/duration.
-- PlaylistQueueSidebar.tsx imports local modules: ../../db/db.
-- VideoChaptersPanel.tsx imports local modules: ../../db/db, ../../utils/duration.
+- PlayerYouTubeBar.tsx imports local modules: ../../db/db, ../../utils/duration, ./PlayerTimeline, ./playerConstants.
 - VideoNotesPanel.tsx imports local modules: ../../db/db, ../../utils/duration.
 
 ## Risks / Follow-ups

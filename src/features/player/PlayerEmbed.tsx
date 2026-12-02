@@ -45,6 +45,8 @@ export interface YouTubePlayer {
     mute(): void;
     unMute(): void;
     isMuted(): boolean;
+    loadModule?(moduleName: string): void;
+    unloadModule?(moduleName: string): void;
 }
 
 type PlayerError =
@@ -144,7 +146,7 @@ export function PlayerEmbed({
             : 'https://www.youtube-nocookie.com';
         const params = new URLSearchParams({
             autoplay: '0',
-            controls: '1',
+            controls: hostMode === 'youtube' ? '1' : '0',
             enablejsapi: '1',
             origin: window.location.origin,
             modestbranding: '1',

@@ -2,7 +2,7 @@
 
 ## Purpose
 - React modules for presentation and interaction in this feature area.
-- Generated on: 2026-12-02T08:03:01.477Z
+- Generated on: 2026-12-02T08:17:23.710Z
 
 ## File Summaries
 - **close-button.tsx** (UI component/module): CloseButtonProps, CloseButton.

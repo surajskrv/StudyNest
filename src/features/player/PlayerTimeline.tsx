@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo } from 'react';
-import { Box, Flex, Text } from '@chakra-ui/react';
+import { Box } from '@chakra-ui/react';
 import type { VideoChapter, VideoNote } from '../../db/db';
 import { formatDuration } from '../../utils/duration';
 
@@ -9,7 +9,12 @@ interface PlayerTimelineProps {
     chapters?: VideoChapter[];
     notes?: VideoNote[];
     onSeek: (seconds: number) => void;
-    compact?: boolean;
+}
+
+interface TimelineSegment {
+    start: number;
+    end: number;
+    title: string | null;
 }
 
 export function PlayerTimeline({
@@ -18,7 +23,6 @@ export function PlayerTimeline({
     chapters = [],
     notes = [],
     onSeek,
-    compact = false,
 }: PlayerTimelineProps) {
     const barRef = useRef<HTMLDivElement | null>(null);
     const [hoverState, setHoverState] = useState<{ percent: number; seconds: number } | null>(null);
@@ -27,18 +31,34 @@ export function PlayerTimeline({
     const safeCurrent = Math.max(0, Math.min(safeDuration || currentTime, currentTime));
     const progressPercent = safeDuration > 0 ? Math.min(100, (safeCurrent / safeDuration) * 100) : 0;
 
-    const currentChapter = useMemo(() => {
-        if (chapters.length === 0) return null;
-        let active: VideoChapter | null = null;
-        for (const ch of chapters) {
-            if (ch.timeSeconds <= safeCurrent + 1) {
-                active = ch;
-            } else {
-                break;
+    const segments = useMemo<TimelineSegment[]>(() => {
+        if (safeDuration <= 0) return [];
+        if (chapters.length === 0) {
+            return [{ start: 0, end: safeDuration, title: null }];
+        }
+
+        const valid = chapters.filter((c) => c.timeSeconds >= 0 && c.timeSeconds < safeDuration);
+        if (valid.length === 0) {
+            return [{ start: 0, end: safeDuration, title: null }];
+        }
+
+        const result: TimelineSegment[] = [];
+        const first = valid[0];
+        if (first && first.timeSeconds > 0) {
+            result.push({ start: 0, end: first.timeSeconds, title: null });
+        }
+
+        for (let i = 0; i < valid.length; i++) {
+            const cur = valid[i];
+            if (!cur) continue;
+            const next = valid[i + 1];
+            const end = next ? Math.min(safeDuration, next.timeSeconds) : safeDuration;
+            if (end > cur.timeSeconds) {
+                result.push({ start: cur.timeSeconds, end, title: cur.title });
             }
         }
-        return active;
-    }, [chapters, safeCurrent]);
+        return result;
+    }, [chapters, safeDuration]);
 
     const hoverLabel = useMemo(() => {
         if (!hoverState) return null;
@@ -48,9 +68,7 @@ export function PlayerTimeline({
             if (ch.timeSeconds <= hoverState.seconds) matchedChapter = ch;
             else break;
         }
-        const detail = matchedNote
-            ? `Note: ${matchedNote.content}`
-            : matchedChapter?.title ?? null;
+        const detail = matchedNote ? `Note: ${matchedNote.content}` : matchedChapter?.title ?? null;
         return detail ? `${formatDuration(hoverState.seconds)} • ${detail}` : formatDuration(hoverState.seconds);
     }, [hoverState, chapters, notes]);
 
@@ -65,8 +83,7 @@ export function PlayerTimeline({
     const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
         e.stopPropagation();
         const info = getTimeFromClientX(e.clientX);
-        if (!info) return;
-        onSeek(info.seconds);
+        if (info) onSeek(info.seconds);
     };
 
     const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -77,155 +94,145 @@ export function PlayerTimeline({
     if (safeDuration <= 0) return null;
 
     return (
-        <Box w="100%" mb={compact ? 1.5 : 2.5}>
-            <Flex align="center" gap={2.5}>
-                <Text
-                    fontSize="xs"
-                    fontFamily="mono"
-                    color={compact ? 'rgba(255,255,255,0.85)' : 'var(--text-secondary)'}
-                    minW="40px"
-                    flexShrink={0}
-                >
-                    {formatDuration(Math.floor(safeCurrent))}
-                </Text>
-
+        <Box
+            ref={barRef}
+            position="relative"
+            w="100%"
+            h="16px"
+            display="flex"
+            alignItems="center"
+            cursor="pointer"
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerLeave={() => setHoverState(null)}
+            role="slider"
+            aria-label="Video timeline"
+            aria-valuemin={0}
+            aria-valuemax={Math.floor(safeDuration)}
+            aria-valuenow={Math.floor(safeCurrent)}
+            css={{
+                '&:hover .yt-track': { height: '5px' },
+                '&:hover .yt-thumb': { transform: 'translate(-50%, -50%) scale(1.15)' },
+            }}
+        >
+            {hoverState && hoverLabel && (
                 <Box
-                    ref={barRef}
-                    position="relative"
-                    flex={1}
-                    h="18px"
-                    display="flex"
-                    alignItems="center"
-                    cursor="pointer"
-                    onPointerDown={handlePointerDown}
-                    onPointerMove={handlePointerMove}
-                    onPointerLeave={() => setHoverState(null)}
-                    role="slider"
-                    aria-label="Video timeline"
-                    aria-valuemin={0}
-                    aria-valuemax={Math.floor(safeDuration)}
-                    aria-valuenow={Math.floor(safeCurrent)}
+                    position="absolute"
+                    bottom="22px"
+                    left={`${Math.max(8, Math.min(92, hoverState.percent))}%`}
+                    transform="translateX(-50%)"
+                    bg="rgba(15, 15, 18, 0.94)"
+                    color="white"
+                    borderWidth="1px"
+                    borderColor="rgba(255,255,255,0.18)"
+                    px={2.5}
+                    py={1}
+                    borderRadius="md"
+                    fontSize="xs"
+                    fontWeight="500"
+                    whiteSpace="nowrap"
+                    maxW="260px"
+                    overflow="hidden"
+                    textOverflow="ellipsis"
+                    pointerEvents="none"
+                    zIndex={20}
                 >
-                    {/* Hover timestamp & chapter/note tooltip */}
-                    {hoverState && hoverLabel && (
-                        <Box
-                            position="absolute"
-                            bottom="22px"
-                            left={`${Math.max(6, Math.min(94, hoverState.percent))}%`}
-                            transform="translateX(-50%)"
-                            bg="rgba(12, 12, 16, 0.94)"
-                            color="white"
-                            borderWidth="1px"
-                            borderColor="rgba(255,255,255,0.18)"
-                            px={2}
-                            py={0.5}
-                            borderRadius="md"
-                            fontSize="xs"
-                            whiteSpace="nowrap"
-                            maxW="260px"
-                            overflow="hidden"
-                            textOverflow="ellipsis"
-                            pointerEvents="none"
-                            zIndex={15}
-                        >
-                            {hoverLabel}
-                        </Box>
-                    )}
+                    {hoverLabel}
+                </Box>
+            )}
 
-                    {/* Track */}
-                    <Box
-                        w="100%"
-                        h="5px"
-                        bg={compact ? 'rgba(255,255,255,0.22)' : 'var(--bg-tertiary)'}
-                        borderRadius="full"
-                        position="relative"
-                        overflow="visible"
-                    >
-                        {/* Played fill */}
+            {/* Segmented YouTube-style track */}
+            <Box
+                className="yt-track"
+                w="100%"
+                h="3.5px"
+                display="flex"
+                gap="2px"
+                position="relative"
+                transition="height 0.12s ease"
+            >
+                {segments.map((seg) => {
+                    const segWidthPct = ((seg.end - seg.start) / safeDuration) * 100;
+                    const segPlayedPct =
+                        safeCurrent <= seg.start
+                            ? 0
+                            : safeCurrent >= seg.end
+                              ? 100
+                              : ((safeCurrent - seg.start) / (seg.end - seg.start)) * 100;
+                    const hoverSec = hoverState?.seconds ?? -1;
+                    const segHoverPct =
+                        hoverSec <= seg.start
+                            ? 0
+                            : hoverSec >= seg.end
+                              ? 100
+                              : ((hoverSec - seg.start) / (seg.end - seg.start)) * 100;
+
+                    return (
                         <Box
+                            key={`${seg.start}-${seg.end}`}
+                            w={`${segWidthPct}%`}
                             h="100%"
-                            w={`${progressPercent}%`}
-                            bg="var(--accent)"
+                            bg="rgba(255, 255, 255, 0.28)"
                             borderRadius="full"
-                        />
-
-                        {/* Chapter tick markers */}
-                        {chapters.map((ch) => {
-                            const leftPct = (ch.timeSeconds / safeDuration) * 100;
-                            if (leftPct <= 0 || leftPct >= 100) return null;
-                            return (
+                            position="relative"
+                            overflow="hidden"
+                        >
+                            {segHoverPct > 0 && (
                                 <Box
-                                    key={`ch-${ch.timeSeconds}`}
                                     position="absolute"
-                                    top="-1px"
-                                    left={`${leftPct}%`}
-                                    w="2px"
-                                    h="7px"
-                                    bg={compact ? 'rgba(255,255,255,0.75)' : 'var(--text-secondary)'}
-                                    transform="translateX(-50%)"
-                                    pointerEvents="none"
+                                    inset={0}
+                                    w={`${segHoverPct}%`}
+                                    bg="rgba(255, 255, 255, 0.45)"
                                 />
-                            );
-                        })}
-
-                        {/* Saved note bookmark dots */}
-                        {notes.map((note) => {
-                            const leftPct = Math.max(0, Math.min(100, (note.timestampSeconds / safeDuration) * 100));
-                            return (
+                            )}
+                            {segPlayedPct > 0 && (
                                 <Box
-                                    key={`note-${note.id}`}
                                     position="absolute"
-                                    top="50%"
-                                    left={`${leftPct}%`}
-                                    w="7px"
-                                    h="7px"
-                                    borderRadius="full"
-                                    bg="#f59e0b"
-                                    border="1px solid black"
-                                    transform="translate(-50%, -50%)"
-                                    pointerEvents="none"
+                                    inset={0}
+                                    w={`${segPlayedPct}%`}
+                                    bg="#ff0033"
                                 />
-                            );
-                        })}
+                            )}
+                        </Box>
+                    );
+                })}
 
-                        {/* Playhead thumb */}
+                {/* Saved note bookmark markers */}
+                {notes.map((note) => {
+                    const leftPct = Math.max(0, Math.min(100, (note.timestampSeconds / safeDuration) * 100));
+                    return (
                         <Box
+                            key={`note-${note.id}`}
                             position="absolute"
                             top="50%"
-                            left={`${progressPercent}%`}
-                            w="11px"
-                            h="11px"
+                            left={`${leftPct}%`}
+                            w="7px"
+                            h="7px"
                             borderRadius="full"
-                            bg="white"
-                            boxShadow="0 0 4px rgba(0,0,0,0.6)"
+                            bg="#facc15"
+                            border="1px solid rgba(0,0,0,0.8)"
                             transform="translate(-50%, -50%)"
                             pointerEvents="none"
                         />
-                    </Box>
-                </Box>
+                    );
+                })}
 
-                <Text
-                    fontSize="xs"
-                    fontFamily="mono"
-                    color={compact ? 'rgba(255,255,255,0.7)' : 'var(--text-muted)'}
-                    minW="40px"
-                    textAlign="right"
-                    flexShrink={0}
-                >
-                    {formatDuration(Math.floor(safeDuration))}
-                </Text>
-            </Flex>
-
-            {currentChapter && (
-                <Text
-                    fontSize="xs"
-                    color={compact ? 'rgba(255,255,255,0.8)' : 'var(--text-secondary)'}
-                    mt={0.5}
-                    lineClamp={1}
-                >
-                    Chapter: <Text as="span" color={compact ? 'white' : 'var(--text-primary)'} fontWeight="500">{currentChapter.title}</Text>
-                </Text>
-            )}
+                {/* Red YouTube playhead dot */}
+                <Box
+                    className="yt-thumb"
+                    position="absolute"
+                    top="50%"
+                    left={`${progressPercent}%`}
+                    w="12px"
+                    h="12px"
+                    borderRadius="full"
+                    bg="#ff0033"
+                    boxShadow="0 0 6px rgba(0,0,0,0.65)"
+                    transform="translate(-50%, -50%)"
+                    transition="transform 0.12s ease"
+                    pointerEvents="none"
+                />
+            </Box>
         </Box>
     );
 }

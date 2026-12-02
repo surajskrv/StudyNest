@@ -13,7 +13,7 @@ declare global {
                     videoId: string;
                     width: string;
                     height: string;
-                    playerVars: Record<string, number>;
+                    playerVars: Record<string, number | string>;
                     events: {
                         onReady?: (event: { target: YouTubePlayer }) => void;
                         onStateChange?: (event: { data: number }) => void;
@@ -45,6 +45,11 @@ interface YouTubePlayer {
     getCurrentTime(): number;
     getDuration(): number;
     seekTo(seconds: number, allowSeekAhead?: boolean): void;
+    getVolume(): number;
+    setVolume(volume: number): void;
+    mute(): void;
+    unMute(): void;
+    isMuted(): boolean;
 }
 
 type PlayerError = 
@@ -75,6 +80,9 @@ const ERROR_MESSAGES: Record<NonNullable<PlayerError>, { title: string; descript
 
 interface PlayerEmbedProps {
     videoId: string;
+    hostMode?: 'nocookie' | 'youtube';
+    cssFilter?: string;
+    isFullscreen?: boolean;
     onPlayerReady?: (player: YouTubePlayer) => void;
     onStateChange?: (state: number) => void;
     onPlaybackRateChange?: (rate: number) => void;
@@ -117,6 +125,9 @@ function loadYTApi(): Promise<void> {
 
 export function PlayerEmbed({
     videoId,
+    hostMode = 'nocookie',
+    cssFilter,
+    isFullscreen = false,
     onPlayerReady,
     onStateChange,
     onPlaybackRateChange,
@@ -143,6 +154,8 @@ export function PlayerEmbed({
     const [retryKey, setRetryKey] = useState(0);
 
     const handleRetry = () => {
+        setError(null);
+        setIsLoading(true);
         // Reset the API promise to allow retry
         ytApiLoadPromise = null;
         ytApiLoaded = false;
@@ -151,9 +164,6 @@ export function PlayerEmbed({
     };
 
     useEffect(() => {
-        setError(null);
-        setIsLoading(true);
-        
         let cancelled = false;
         let player: YouTubePlayer | null = null;
         let playerContainer: HTMLDivElement | null = null;
@@ -185,19 +195,28 @@ export function PlayerEmbed({
             .then(() => {
                 if (cancelled || !containerRef.current || !window.YT) return;
 
+                setError(null);
+                setIsLoading(true);
+
                 // Create container for player
                 playerContainer = document.createElement('div');
                 playerContainer.id = 'yt-player-' + videoId + '-' + Date.now();
                 containerRef.current.appendChild(playerContainer);
 
+                const host = hostMode === 'youtube'
+                    ? 'https://www.youtube.com'
+                    : 'https://www.youtube-nocookie.com';
+
                 player = new window.YT.Player(playerContainer.id, {
-                    host: 'https://www.youtube-nocookie.com',
+                    host,
                     videoId,
                     width: '100%',
                     height: '100%',
                     playerVars: {
                         autoplay: 0,
                         controls: 1,
+                        enablejsapi: 1,
+                        origin: window.location.origin,
                         modestbranding: 1,
                         rel: 0,
                         iv_load_policy: 3,
@@ -243,7 +262,7 @@ export function PlayerEmbed({
             cancelled = true;
             cleanup();
         };
-    }, [videoId, retryKey]);
+    }, [videoId, hostMode, retryKey]);
 
     if (error) {
         const errorInfo = ERROR_MESSAGES[error];
@@ -302,14 +321,17 @@ export function PlayerEmbed({
         <Box
             ref={containerRef}
             w="100%"
+            h={isFullscreen ? '100%' : 'auto'}
             position="relative"
-            borderRadius="xl"
+            borderRadius={isFullscreen ? 'none' : 'xl'}
             overflow="hidden"
-            borderWidth="1px"
+            borderWidth={isFullscreen ? '0' : '1px'}
             borderColor="var(--border-color)"
             bg="black"
             css={{
-                aspectRatio: '16 / 9',
+                aspectRatio: isFullscreen ? 'auto' : '16 / 9',
+                filter: cssFilter || 'none',
+                transition: 'filter 0.2s ease',
                 '& iframe': {
                     width: '100%',
                     height: '100%',

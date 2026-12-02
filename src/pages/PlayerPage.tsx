@@ -18,7 +18,15 @@ import {
     Pause,
     Maximize2,
     Minimize2,
+    Maximize,
+    Minimize,
     ListVideo,
+    Volume2,
+    Volume1,
+    VolumeX,
+    Wand2,
+    Repeat,
+    SunMoon,
 } from 'lucide-react';
 import {
     getVideoById,
@@ -60,8 +68,20 @@ const RESUME_SAVE_INTERVAL_MS = 5000;
 const VIDEO_END_RESET_THRESHOLD_SECONDS = 2;
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const QUICK_SPEEDS = [0.75, 1, 1.25, 1.5, 2];
+const VOLUME_STEP = 5;
 const STRICT_FOCUS_STORAGE_KEY = 'studynest_strict_focus';
 const THEATER_MODE_STORAGE_KEY = 'studynest_theater_mode';
+const EXTENSION_MODE_STORAGE_KEY = 'studynest_extension_mode';
+
+type VideoFilterKey = 'normal' | 'dark_slides' | 'warm' | 'dim' | 'contrast';
+
+const VIDEO_FILTERS: { key: VideoFilterKey; label: string; css: string }[] = [
+    { key: 'normal', label: 'Normal', css: 'none' },
+    { key: 'dark_slides', label: 'Dark Slides', css: 'invert(0.92) hue-rotate(180deg)' },
+    { key: 'warm', label: 'Warm', css: 'sepia(0.28) brightness(0.95)' },
+    { key: 'dim', label: 'Dim 75%', css: 'brightness(0.75)' },
+    { key: 'contrast', label: 'Sharp', css: 'contrast(1.2) saturate(1.1)' },
+];
 
 export function PlayerPage() {
     const { videoId } = useParams<{ videoId: string }>();
@@ -75,13 +95,27 @@ export function PlayerPage() {
     const [isEnded, setIsEnded] = useState(false);
     const [isPlaying, setIsPlaying] = useState(false);
     const [playbackRate, setPlaybackRate] = useState(1);
+    const [volume, setVolume] = useState(100);
+    const [isMuted, setIsMuted] = useState(false);
+    const [isFullscreen, setIsFullscreen] = useState(false);
+    const [hudMessage, setHudMessage] = useState<string | null>(null);
+    const [hudControlsVisible, setHudControlsVisible] = useState(true);
+    const [videoFilter, setVideoFilter] = useState<VideoFilterKey>('normal');
+    const [loopA, setLoopA] = useState<number | null>(null);
+    const [loopB, setLoopB] = useState<number | null>(null);
     const [strictFocus, setStrictFocus] = useState<boolean>(() => {
         return localStorage.getItem(STRICT_FOCUS_STORAGE_KEY) === '1';
     });
     const [theaterMode, setTheaterMode] = useState<boolean>(() => {
         return localStorage.getItem(THEATER_MODE_STORAGE_KEY) === '1';
     });
+    const [extensionMode, setExtensionMode] = useState<boolean>(() => {
+        return localStorage.getItem(EXTENSION_MODE_STORAGE_KEY) === '1';
+    });
     const playerRef = useRef<YouTubePlayer | null>(null);
+    const playerWrapperRef = useRef<HTMLDivElement | null>(null);
+    const hudTimerRef = useRef<number | null>(null);
+    const fullscreenIdleTimerRef = useRef<number | null>(null);
     const lastSavedPositionRef = useRef(0);
     const autoWatchedRef = useRef(false);
 
@@ -121,6 +155,8 @@ export function PlayerPage() {
                 setVideo(v ?? null);
                 autoWatchedRef.current = Boolean(v?.watched);
                 setIsEnded(false);
+                setLoopA(null);
+                setLoopB(null);
                 setActiveTag(v?.tag ?? null);
                 setTodayBaselineSeconds(Math.max(0, Math.floor(baseline)));
                 setLoading(false);
@@ -182,8 +218,36 @@ export function PlayerPage() {
         await updateVideoTag(videoId, newTag);
     }, [videoId, activeTag]);
 
+    const showHudMessage = useCallback((message: string) => {
+        setHudMessage(message);
+        if (hudTimerRef.current !== null) {
+            window.clearTimeout(hudTimerRef.current);
+        }
+        hudTimerRef.current = window.setTimeout(() => {
+            setHudMessage(null);
+            hudTimerRef.current = null;
+        }, 1200);
+    }, []);
+
+    const bumpFullscreenHud = useCallback(() => {
+        setHudControlsVisible(true);
+        if (fullscreenIdleTimerRef.current !== null) {
+            window.clearTimeout(fullscreenIdleTimerRef.current);
+        }
+        fullscreenIdleTimerRef.current = window.setTimeout(() => {
+            setHudControlsVisible(false);
+            fullscreenIdleTimerRef.current = null;
+        }, 2600);
+    }, []);
+
     const handlePlayerReady = useCallback((player: YouTubePlayer) => {
         playerRef.current = player;
+
+        const initialVol = player.getVolume?.();
+        if (typeof initialVol === 'number' && !Number.isNaN(initialVol)) {
+            setVolume(Math.round(initialVol));
+        }
+        setIsMuted(Boolean(player.isMuted?.()));
 
         const duration = Math.floor(player.getDuration?.() ?? 0);
         const resumeTime = getSafeResumePosition(video?.lastPositionSeconds, duration);
@@ -228,7 +292,8 @@ export function PlayerPage() {
         const target = Math.min(duration, Math.max(0, current + deltaSeconds));
         setIsEnded(false);
         player.seekTo(target, true);
-    }, []);
+        showHudMessage(deltaSeconds > 0 ? `+${deltaSeconds}s` : `${deltaSeconds}s`);
+    }, [showHudMessage]);
 
     const handleSetSpeed = useCallback((rate: number) => {
         const player = playerRef.current;
@@ -236,7 +301,105 @@ export function PlayerPage() {
         player.setPlaybackRate?.(rate);
         setPlaybackRate(rate);
         onPlaybackRateChange(rate);
-    }, [onPlaybackRateChange]);
+        showHudMessage(`${rate}x`);
+    }, [onPlaybackRateChange, showHudMessage]);
+
+    const handleVolumeChange = useCallback((nextVolume: number) => {
+        const clamped = Math.max(0, Math.min(100, Math.round(nextVolume)));
+        const player = playerRef.current;
+        if (player) {
+            if (clamped > 0 && player.isMuted?.()) {
+                player.unMute?.();
+            }
+            player.setVolume?.(clamped);
+            if (clamped === 0) {
+                player.mute?.();
+            }
+        }
+        setVolume(clamped);
+        setIsMuted(clamped === 0);
+        showHudMessage(clamped === 0 ? 'Muted' : `Volume: ${clamped}%`);
+    }, [showHudMessage]);
+
+    const handleStepVolume = useCallback((delta: number) => {
+        const player = playerRef.current;
+        const baseVolume = player?.getVolume?.() ?? volume;
+        const currentMuted = player?.isMuted?.() ?? isMuted;
+        const next = currentMuted && delta > 0
+            ? Math.min(100, delta)
+            : Math.max(0, Math.min(100, Math.round(baseVolume + delta)));
+        handleVolumeChange(next);
+    }, [volume, isMuted, handleVolumeChange]);
+
+    const handleToggleMute = useCallback(() => {
+        const player = playerRef.current;
+        if (!player) return;
+        const currentlyMuted = player.isMuted?.() ?? isMuted;
+        if (currentlyMuted) {
+            player.unMute?.();
+            const restored = Math.max(10, Math.round(player.getVolume?.() ?? volume));
+            if (volume === 0) {
+                player.setVolume?.(restored);
+                setVolume(restored);
+            }
+            setIsMuted(false);
+            showHudMessage(`Volume: ${volume === 0 ? restored : volume}%`);
+        } else {
+            player.mute?.();
+            setIsMuted(true);
+            showHudMessage('Muted');
+        }
+    }, [isMuted, volume, showHudMessage]);
+
+    const toggleFullscreen = useCallback(async () => {
+        const wrapper = playerWrapperRef.current;
+        if (!wrapper) return;
+        try {
+            if (document.fullscreenElement === wrapper) {
+                await document.exitFullscreen();
+            } else {
+                await wrapper.requestFullscreen();
+            }
+        } catch {
+            // Fullscreen may be blocked by browser policy
+        }
+    }, []);
+
+    const toggleExtensionMode = useCallback(() => {
+        setExtensionMode((prev) => {
+            const next = !prev;
+            localStorage.setItem(EXTENSION_MODE_STORAGE_KEY, next ? '1' : '0');
+            return next;
+        });
+    }, []);
+
+    const handleSetLoopA = useCallback(() => {
+        const t = Math.floor(playerRef.current?.getCurrentTime?.() ?? 0);
+        setLoopA(t);
+        if (loopB !== null && loopB <= t) {
+            setLoopB(null);
+        }
+        showHudMessage(`Loop A: ${formatDuration(t)}`);
+    }, [loopB, showHudMessage]);
+
+    const handleSetLoopB = useCallback(() => {
+        const t = Math.floor(playerRef.current?.getCurrentTime?.() ?? 0);
+        if (loopA !== null && t <= loopA) {
+            showHudMessage('Loop B must be after A');
+            return;
+        }
+        if (loopA === null) {
+            setLoopA(0);
+        }
+        setLoopB(t);
+        showHudMessage(`Loop B: ${formatDuration(t)}`);
+    }, [loopA, showHudMessage]);
+
+    const handleClearLoop = useCallback(() => {
+        setLoopA(null);
+        setLoopB(null);
+        showHudMessage('Loop cleared');
+    }, [showHudMessage]);
 
     const handleToggleWatched = useCallback(async () => {
         if (!videoId) return;
@@ -299,6 +462,40 @@ export function PlayerPage() {
     }, [handleSeekTo]);
 
     useEffect(() => {
+        if (loopA === null || loopB === null || loopB <= loopA) return;
+        const interval = window.setInterval(() => {
+            const player = playerRef.current;
+            if (!player || player.getPlayerState?.() !== PLAYER_STATE_PLAYING) return;
+            const current = player.getCurrentTime?.() ?? 0;
+            if (current >= loopB) {
+                player.seekTo(loopA, true);
+            }
+        }, 250);
+        return () => window.clearInterval(interval);
+    }, [loopA, loopB]);
+
+    useEffect(() => {
+        const handleFullscreenChange = () => {
+            const active = document.fullscreenElement === playerWrapperRef.current;
+            setIsFullscreen(active);
+            if (active) {
+                bumpFullscreenHud();
+            } else {
+                setHudControlsVisible(true);
+            }
+        };
+        document.addEventListener('fullscreenchange', handleFullscreenChange);
+        return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+    }, [bumpFullscreenHud]);
+
+    useEffect(() => {
+        return () => {
+            if (hudTimerRef.current !== null) window.clearTimeout(hudTimerRef.current);
+            if (fullscreenIdleTimerRef.current !== null) window.clearTimeout(fullscreenIdleTimerRef.current);
+        };
+    }, []);
+
+    useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
             const target = e.target as HTMLElement | null;
             if (
@@ -314,23 +511,31 @@ export function PlayerPage() {
             const player = playerRef.current;
             if (!player) return;
 
+            if (isFullscreen) {
+                bumpFullscreenHud();
+            }
+
             if (e.key === ' ' || e.key.toLowerCase() === 'k') {
                 e.preventDefault();
-                if (player.getPlayerState?.() === PLAYER_STATE_PLAYING) {
-                    player.pauseVideo?.();
-                } else {
-                    setIsEnded(false);
-                    player.playVideo?.();
-                }
+                handleTogglePlayPause();
             } else if (e.key.toLowerCase() === 'j' || e.key === 'ArrowLeft') {
                 e.preventDefault();
-                const current = player.getCurrentTime?.() ?? 0;
-                player.seekTo(Math.max(0, current - 10), true);
+                handleSeekRelative(-10);
             } else if (e.key.toLowerCase() === 'l' || e.key === 'ArrowRight') {
                 e.preventDefault();
-                const current = player.getCurrentTime?.() ?? 0;
-                const duration = player.getDuration?.() ?? current + 10;
-                player.seekTo(Math.min(duration, current + 10), true);
+                handleSeekRelative(10);
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                handleStepVolume(VOLUME_STEP);
+            } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                handleStepVolume(-VOLUME_STEP);
+            } else if (e.key.toLowerCase() === 'm') {
+                e.preventDefault();
+                handleToggleMute();
+            } else if (e.key.toLowerCase() === 'f') {
+                e.preventDefault();
+                void toggleFullscreen();
             } else if (e.key === '[' || e.key === ']') {
                 e.preventDefault();
                 const currentRate = player.getPlaybackRate?.() ?? 1;
@@ -340,14 +545,22 @@ export function PlayerPage() {
                         ? Math.min(PLAYBACK_RATES.length - 1, idx === -1 ? 3 : idx + 1)
                         : Math.max(0, idx === -1 ? 1 : idx - 1);
                 const nextRate = PLAYBACK_RATES[nextIdx] ?? 1;
-                player.setPlaybackRate?.(nextRate);
-                setPlaybackRate(nextRate);
+                handleSetSpeed(nextRate);
             }
         };
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, []);
+    }, [
+        isFullscreen,
+        bumpFullscreenHud,
+        handleTogglePlayPause,
+        handleSeekRelative,
+        handleStepVolume,
+        handleToggleMute,
+        toggleFullscreen,
+        handleSetSpeed,
+    ]);
 
     useEffect(() => {
         if (!videoId) return;
@@ -431,6 +644,8 @@ export function PlayerPage() {
     }
 
     const showPlaylistSidebar = Boolean(video?.playlistId && siblingVideos.length > 1);
+    const activeFilterCss = VIDEO_FILTERS.find((f) => f.key === videoFilter)?.css ?? 'none';
+    const VolumeIcon = isMuted || volume === 0 ? VolumeX : volume < 50 ? Volume1 : Volume2;
 
     return (
         <Box maxW={theaterMode || showPlaylistSidebar ? '1280px' : '980px'} mx="auto" py={{ base: 3, md: 5 }} px={{ base: 3, md: 6 }}>
@@ -449,6 +664,25 @@ export function PlayerPage() {
                 </RouterLink>
 
                 <Flex align="center" gap={2} wrap="wrap">
+                    <Button
+                        size="xs"
+                        variant={extensionMode ? 'solid' : 'outline'}
+                        bg={extensionMode ? '#dc2626' : 'var(--bg-secondary)'}
+                        color={extensionMode ? 'white' : 'var(--text-secondary)'}
+                        borderColor={extensionMode ? '#dc2626' : 'var(--border-color)'}
+                        _hover={{
+                            bg: extensionMode ? '#b91c1c' : 'var(--bg-hover)',
+                            color: extensionMode ? 'white' : 'var(--text-primary)',
+                        }}
+                        onClick={toggleExtensionMode}
+                        title="Use standard youtube.com embed so Enhancer for YouTube™ extension can attach"
+                        px={2.5}
+                        gap={1.5}
+                    >
+                        <Wand2 size={13} />
+                        <Text fontSize="xs">Extension Mode</Text>
+                    </Button>
+
                     <Button
                         size="xs"
                         variant={strictFocus ? 'solid' : 'outline'}
@@ -520,6 +754,27 @@ export function PlayerPage() {
                 </Flex>
             </Flex>
 
+            {extensionMode && (
+                <Flex
+                    mb={3}
+                    px={3}
+                    py={2}
+                    bg="rgba(220, 38, 38, 0.1)"
+                    borderWidth="1px"
+                    borderColor="rgba(220, 38, 38, 0.3)"
+                    borderRadius="lg"
+                    align="center"
+                    gap={2}
+                >
+                    <Wand2 size={14} color="#f87171" />
+                    <Text fontSize="xs" color="var(--text-secondary)">
+                        Extension Mode active (<Text as="span" fontFamily="mono" color="var(--text-primary)">youtube.com</Text> embed). In{' '}
+                        <Text as="span" fontWeight="600" color="var(--text-primary)">Enhancer for YouTube™</Text> settings, enable{' '}
+                        <Text as="span" fontWeight="600" color="var(--text-primary)">Control embedded videos</Text> so extension controls appear on the player.
+                    </Text>
+                </Flex>
+            )}
+
             <Flex
                 direction={{ base: 'column', lg: showPlaylistSidebar && !theaterMode ? 'row' : 'column' }}
                 gap={5}
@@ -527,13 +782,196 @@ export function PlayerPage() {
             >
                 {/* Main player & notes column */}
                 <Box flex={1} w="100%" minW={0}>
-                    <Box position="relative">
+                    <Box
+                        ref={playerWrapperRef}
+                        position="relative"
+                        w="100%"
+                        h={isFullscreen ? '100vh' : 'auto'}
+                        bg="black"
+                        borderRadius={isFullscreen ? 'none' : 'xl'}
+                        overflow="hidden"
+                        onMouseMove={() => {
+                            if (isFullscreen) bumpFullscreenHud();
+                        }}
+                    >
                         <PlayerEmbed
                             videoId={videoId}
+                            hostMode={extensionMode ? 'youtube' : 'nocookie'}
+                            cssFilter={activeFilterCss}
+                            isFullscreen={isFullscreen}
                             onPlayerReady={handlePlayerReady}
                             onStateChange={handleStateChange}
                             onPlaybackRateChange={handlePlaybackRateChange}
                         />
+
+                        {/* On-screen HUD toast (Volume, Seek, Speed, Loop) */}
+                        {hudMessage && (
+                            <Flex
+                                position="absolute"
+                                top={4}
+                                left="50%"
+                                transform="translateX(-50%)"
+                                bg="rgba(14, 14, 18, 0.88)"
+                                color="white"
+                                borderWidth="1px"
+                                borderColor="rgba(255, 255, 255, 0.15)"
+                                backdropFilter="blur(8px)"
+                                px={3.5}
+                                py={1.5}
+                                borderRadius="full"
+                                align="center"
+                                gap={2}
+                                zIndex={8}
+                                pointerEvents="none"
+                            >
+                                <Text fontSize="xs" fontWeight="600" fontFamily="mono">
+                                    {hudMessage}
+                                </Text>
+                            </Flex>
+                        )}
+
+                        {/* Fullscreen auto-hiding Study HUD */}
+                        {isFullscreen && (
+                            <Flex
+                                position="absolute"
+                                bottom={4}
+                                left="50%"
+                                transform="translateX(-50%)"
+                                w={{ base: 'calc(100% - 24px)', md: 'min(920px, calc(100% - 48px))' }}
+                                bg="rgba(16, 16, 20, 0.9)"
+                                borderWidth="1px"
+                                borderColor="rgba(255, 255, 255, 0.14)"
+                                backdropFilter="blur(12px)"
+                                borderRadius="xl"
+                                px={3}
+                                py={2}
+                                align="center"
+                                justify="space-between"
+                                gap={2}
+                                wrap="wrap"
+                                zIndex={9}
+                                opacity={hudControlsVisible ? 1 : 0}
+                                pointerEvents={hudControlsVisible ? 'auto' : 'none'}
+                                transition="opacity 0.2s ease"
+                            >
+                                <Flex align="center" gap={1.5}>
+                                    <Button
+                                        size="xs"
+                                        bg="var(--accent)"
+                                        color="var(--bg-primary)"
+                                        _hover={{ bg: 'var(--accent-hover)' }}
+                                        onClick={handleTogglePlayPause}
+                                        px={2.5}
+                                        gap={1}
+                                    >
+                                        {isPlaying ? <Pause size={13} /> : <Play size={13} />}
+                                        {isPlaying ? 'Pause' : 'Play'}
+                                    </Button>
+                                    <Button
+                                        size="xs"
+                                        variant="outline"
+                                        borderColor="rgba(255,255,255,0.2)"
+                                        color="white"
+                                        _hover={{ bg: 'rgba(255,255,255,0.1)' }}
+                                        onClick={() => handleSeekRelative(-10)}
+                                        px={2}
+                                    >
+                                        -10s
+                                    </Button>
+                                    <Button
+                                        size="xs"
+                                        variant="outline"
+                                        borderColor="rgba(255,255,255,0.2)"
+                                        color="white"
+                                        _hover={{ bg: 'rgba(255,255,255,0.1)' }}
+                                        onClick={() => handleSeekRelative(10)}
+                                        px={2}
+                                    >
+                                        +10s
+                                    </Button>
+
+                                    <Flex align="center" gap={1.5} ml={1}>
+                                        <IconButton
+                                            aria-label={isMuted ? 'Unmute' : 'Mute'}
+                                            size="xs"
+                                            variant="ghost"
+                                            color="white"
+                                            _hover={{ bg: 'rgba(255,255,255,0.1)' }}
+                                            onClick={handleToggleMute}
+                                        >
+                                            <VolumeIcon size={15} />
+                                        </IconButton>
+                                        <input
+                                            type="range"
+                                            min={0}
+                                            max={100}
+                                            value={isMuted ? 0 : volume}
+                                            onChange={(e) => handleVolumeChange(Number(e.target.value))}
+                                            aria-label="Volume"
+                                            style={{ width: '72px', accentColor: '#ffffff', cursor: 'pointer' }}
+                                        />
+                                        <Text fontSize="xs" color="white" fontFamily="mono" minW="32px">
+                                            {isMuted ? 0 : volume}%
+                                        </Text>
+                                    </Flex>
+                                </Flex>
+
+                                <Flex align="center" gap={1.5} wrap="wrap">
+                                    <Flex align="center" gap={0.5} bg="rgba(255,255,255,0.08)" p={0.5} borderRadius="md">
+                                        {QUICK_SPEEDS.map((rate) => {
+                                            const active = playbackRate === rate;
+                                            return (
+                                                <Button
+                                                    key={rate}
+                                                    size="xs"
+                                                    h="22px"
+                                                    minW="34px"
+                                                    px={1}
+                                                    fontSize="xs"
+                                                    fontFamily="mono"
+                                                    bg={active ? 'white' : 'transparent'}
+                                                    color={active ? 'black' : 'white'}
+                                                    _hover={{ bg: active ? '#e5e5e5' : 'rgba(255,255,255,0.12)' }}
+                                                    onClick={() => handleSetSpeed(rate)}
+                                                >
+                                                    {rate}x
+                                                </Button>
+                                            );
+                                        })}
+                                    </Flex>
+
+                                    {loopA !== null && loopB !== null && (
+                                        <Button
+                                            size="xs"
+                                            bg="rgba(34, 197, 94, 0.2)"
+                                            color="#4ade80"
+                                            borderWidth="1px"
+                                            borderColor="rgba(34, 197, 94, 0.4)"
+                                            onClick={handleClearLoop}
+                                            px={2}
+                                            gap={1}
+                                        >
+                                            <Repeat size={12} />
+                                            {formatDuration(loopA)}–{formatDuration(loopB)}
+                                        </Button>
+                                    )}
+
+                                    <Button
+                                        size="xs"
+                                        variant="outline"
+                                        borderColor="rgba(255,255,255,0.2)"
+                                        color="white"
+                                        _hover={{ bg: 'rgba(255,255,255,0.1)' }}
+                                        onClick={() => void toggleFullscreen()}
+                                        px={2.5}
+                                        gap={1}
+                                    >
+                                        <Minimize size={13} />
+                                        Exit
+                                    </Button>
+                                </Flex>
+                            </Flex>
+                        )}
 
                         {/* End-screen distraction shield */}
                         {isEnded && (
@@ -547,8 +985,8 @@ export function PlayerPage() {
                                 justify="center"
                                 gap={4}
                                 p={6}
-                                zIndex={5}
-                                borderRadius="xl"
+                                zIndex={10}
+                                borderRadius={isFullscreen ? 'none' : 'xl'}
                             >
                                 <Flex align="center" gap={2} color="var(--green)">
                                     <CheckCircle2 size={24} />
@@ -605,7 +1043,7 @@ export function PlayerPage() {
                         gap={2}
                         wrap="wrap"
                     >
-                        <Flex align="center" gap={1.5}>
+                        <Flex align="center" gap={1.5} wrap="wrap">
                             <Button
                                 size="xs"
                                 bg="var(--accent)"
@@ -644,6 +1082,45 @@ export function PlayerPage() {
                                 10s
                                 <RotateCw size={12} />
                             </Button>
+
+                            {/* Volume control */}
+                            <Flex
+                                align="center"
+                                gap={1.5}
+                                bg="var(--bg-tertiary)"
+                                borderWidth="1px"
+                                borderColor="var(--border-color)"
+                                borderRadius="md"
+                                px={2}
+                                h="26px"
+                            >
+                                <IconButton
+                                    aria-label={isMuted ? 'Unmute (M)' : 'Mute (M)'}
+                                    size="xs"
+                                    variant="ghost"
+                                    h="20px"
+                                    w="20px"
+                                    minW="20px"
+                                    p={0}
+                                    color="var(--text-secondary)"
+                                    _hover={{ color: 'var(--text-primary)' }}
+                                    onClick={handleToggleMute}
+                                >
+                                    <VolumeIcon size={14} />
+                                </IconButton>
+                                <input
+                                    type="range"
+                                    min={0}
+                                    max={100}
+                                    value={isMuted ? 0 : volume}
+                                    onChange={(e) => handleVolumeChange(Number(e.target.value))}
+                                    aria-label="Volume"
+                                    style={{ width: '68px', accentColor: 'var(--accent)', cursor: 'pointer' }}
+                                />
+                                <Text fontSize="xs" color="var(--text-muted)" fontFamily="mono" minW="30px">
+                                    {isMuted ? 0 : volume}%
+                                </Text>
+                            </Flex>
                         </Flex>
 
                         <Flex align="center" gap={1.5} wrap="wrap">
@@ -686,6 +1163,108 @@ export function PlayerPage() {
                                     {video.watched ? 'Watched' : 'Mark Watched'}
                                 </Button>
                             )}
+
+                            <Button
+                                size="xs"
+                                variant="outline"
+                                borderColor="var(--border-color)"
+                                color="var(--text-secondary)"
+                                _hover={{ bg: 'var(--bg-hover)', color: 'var(--text-primary)' }}
+                                onClick={() => void toggleFullscreen()}
+                                title="Study Fullscreen (F)"
+                                px={2.5}
+                                gap={1.5}
+                            >
+                                <Maximize size={13} />
+                                Fullscreen
+                            </Button>
+                        </Flex>
+                    </Flex>
+
+                    {/* Enhancer-Style Study Tools: A-B Loop & Video Filters */}
+                    <Flex
+                        mt={2}
+                        p={2}
+                        bg="var(--bg-secondary)"
+                        borderWidth="1px"
+                        borderColor="var(--border-color)"
+                        borderRadius="lg"
+                        align="center"
+                        justify="space-between"
+                        gap={2}
+                        wrap="wrap"
+                    >
+                        <Flex align="center" gap={1.5} wrap="wrap">
+                            <Flex align="center" gap={1} color="var(--text-muted)" mr={1}>
+                                <Repeat size={13} />
+                                <Text fontSize="xs" fontWeight="500">A–B Loop:</Text>
+                            </Flex>
+                            <Button
+                                size="xs"
+                                variant="outline"
+                                borderColor={loopA !== null ? 'var(--accent)' : 'var(--border-color)'}
+                                color={loopA !== null ? 'var(--text-primary)' : 'var(--text-secondary)'}
+                                _hover={{ bg: 'var(--bg-hover)' }}
+                                onClick={handleSetLoopA}
+                                px={2}
+                                fontFamily="mono"
+                            >
+                                {loopA !== null ? `A: ${formatDuration(loopA)}` : 'Set A'}
+                            </Button>
+                            <Button
+                                size="xs"
+                                variant="outline"
+                                borderColor={loopB !== null ? 'var(--green)' : 'var(--border-color)'}
+                                color={loopB !== null ? 'var(--green)' : 'var(--text-secondary)'}
+                                _hover={{ bg: 'var(--bg-hover)' }}
+                                onClick={handleSetLoopB}
+                                px={2}
+                                fontFamily="mono"
+                            >
+                                {loopB !== null ? `B: ${formatDuration(loopB)}` : 'Set B'}
+                            </Button>
+                            {(loopA !== null || loopB !== null) && (
+                                <Button
+                                    size="xs"
+                                    variant="ghost"
+                                    color="var(--text-muted)"
+                                    _hover={{ color: 'var(--text-primary)', bg: 'var(--bg-hover)' }}
+                                    onClick={handleClearLoop}
+                                    px={2}
+                                >
+                                    Clear
+                                </Button>
+                            )}
+                        </Flex>
+
+                        <Flex align="center" gap={1} wrap="wrap">
+                            <Flex align="center" gap={1} color="var(--text-muted)" mr={1}>
+                                <SunMoon size={13} />
+                                <Text fontSize="xs" fontWeight="500">Filter:</Text>
+                            </Flex>
+                            {VIDEO_FILTERS.map((f) => {
+                                const active = videoFilter === f.key;
+                                return (
+                                    <Button
+                                        key={f.key}
+                                        size="xs"
+                                        borderRadius="full"
+                                        px={2.5}
+                                        h="24px"
+                                        bg={active ? 'var(--accent)' : 'var(--bg-tertiary)'}
+                                        color={active ? 'var(--bg-primary)' : 'var(--text-secondary)'}
+                                        borderWidth="1px"
+                                        borderColor={active ? 'var(--accent)' : 'var(--border-color)'}
+                                        _hover={{
+                                            bg: active ? 'var(--accent-hover)' : 'var(--bg-hover)',
+                                            color: active ? 'var(--bg-primary)' : 'var(--text-primary)',
+                                        }}
+                                        onClick={() => setVideoFilter(f.key)}
+                                    >
+                                        {f.label}
+                                    </Button>
+                                );
+                            })}
                         </Flex>
                     </Flex>
 
@@ -771,7 +1350,7 @@ export function PlayerPage() {
 
                     {/* Keyboard shortcuts hint */}
                     <Text fontSize="xs" color="var(--text-muted)" mt={3}>
-                        Shortcuts: Space/K play-pause • J/L or ←/→ seek ±10s • [/] speed
+                        Shortcuts: Space/K play-pause • J/L or ←/→ seek ±10s • ↑/↓ volume • M mute • [/] speed • F fullscreen
                     </Text>
 
                     {/* Timestamped Notes */}

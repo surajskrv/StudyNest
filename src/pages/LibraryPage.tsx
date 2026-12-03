@@ -1,13 +1,6 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { Box, Heading, Flex, Text, Input, IconButton } from '@chakra-ui/react';
 import { Library, Search, X } from 'lucide-react';
-import {
-    getVideos,
-    getPlaylists,
-    getLatestActivityByVideo,
-    type Video,
-    type Playlist,
-} from '../db/db';
 import {
     LibraryGrid,
     type LibraryFilter,
@@ -19,13 +12,12 @@ import { ContinueWatchingSection } from '../features/library/ContinueWatchingSec
 import { computeContinueWatchingItems } from '../features/library/continueWatching';
 import { FilterPills } from '../components/ui/FilterPills';
 import { useClipboardYouTubeDetection } from '../hooks/useClipboardYouTubeDetection';
+import { useLibraryData } from '../hooks/useLibraryData';
 import { addVideoByUrl, importPlaylist } from '../services/youtube';
 import { showErrorToast, showSuccessToast } from '../utils/toast';
 
 export function LibraryPage() {
-    const [videos, setVideos] = useState<Video[]>([]);
-    const [playlists, setPlaylists] = useState<Playlist[]>([]);
-    const [latestActivityByVideo, setLatestActivityByVideo] = useState<Record<string, number>>({});
+    const { videos, playlists, latestActivityByVideo, loadData, actions } = useLibraryData();
     const [searchQuery, setSearchQuery] = useState('');
     const [activeFilter, setActiveFilter] = useState<LibraryFilter>('all');
     const [isAddingFromClipboard, setIsAddingFromClipboard] = useState(false);
@@ -37,38 +29,6 @@ export function LibraryPage() {
         error: clipboardError,
         dismiss: dismissClipboard,
     } = useClipboardYouTubeDetection();
-
-    const loadData = useCallback(async () => {
-        try {
-            const [allVideos, allPlaylists, latestActivity] = await Promise.all([
-                getVideos(),
-                getPlaylists(),
-                getLatestActivityByVideo(),
-            ]);
-            setVideos(allVideos);
-            setPlaylists(allPlaylists);
-            setLatestActivityByVideo(latestActivity);
-        } catch (err) {
-            console.error('Failed to load library data:', err);
-        }
-    }, []);
-
-    useEffect(() => {
-        let cancelled = false;
-        void Promise.all([getVideos(), getPlaylists(), getLatestActivityByVideo()])
-            .then(([allVideos, allPlaylists, latestActivity]) => {
-                if (cancelled) return;
-                setVideos(allVideos);
-                setPlaylists(allPlaylists);
-                setLatestActivityByVideo(latestActivity);
-            })
-            .catch((err) => {
-                console.error('Failed to load library data:', err);
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, []);
 
     const handleClipboardDismiss = useCallback(() => {
         setClipboardAddError(null);
@@ -288,6 +248,7 @@ export function LibraryPage() {
                     hasAnyItems={hasAnyLibraryItems}
                     onResetFilters={handleResetFilters}
                     onUpdate={() => void loadData()}
+                    actions={actions}
                 />
             </Box>
 

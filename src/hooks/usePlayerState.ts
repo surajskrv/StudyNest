@@ -1,0 +1,434 @@
+import { useState, useEffect, useRef, useCallback, type RefObject } from 'react';
+import type { Video } from '../db/db';
+import type { YouTubePlayer } from '../features/player/PlayerEmbed';
+import {
+    PLAYER_STATE_ENDED,
+    PLAYER_STATE_PLAYING,
+    RESUME_SAVE_INTERVAL_MS,
+} from '../features/player/playerConstants';
+import { usePlayerKeyboard } from './usePlayerKeyboard';
+import { getSafeResumePosition } from './usePlayerVideo';
+import { formatDuration } from '../utils/duration';
+
+interface UsePlayerStateOptions {
+    videoId: string | undefined;
+    video: Video | null;
+    playerRef: RefObject<YouTubePlayer | null>;
+    playerWrapperRef: RefObject<HTMLDivElement | null>;
+    onPlaybackRateTracked: (rate: number) => void;
+    onSavePosition: (player: YouTubePlayer | null) => Promise<void>;
+    onResetPositionOnEnd: () => void;
+    onSyncSavedPosition: (seconds: number) => void;
+}
+
+export function usePlayerState({
+    videoId,
+    video,
+    playerRef,
+    playerWrapperRef,
+    onPlaybackRateTracked,
+    onSavePosition,
+    onResetPositionOnEnd,
+    onSyncSavedPosition,
+}: UsePlayerStateOptions) {
+    const [isEnded, setIsEnded] = useState(false);
+    const [isPlaying, setIsPlaying] = useState(false);
+    const [playbackRate, setPlaybackRate] = useState(1);
+    const [volume, setVolume] = useState(100);
+    const [isMuted, setIsMuted] = useState(false);
+    const [currentTime, setCurrentTime] = useState(0);
+    const [videoDuration, setVideoDuration] = useState(0);
+    const [isFullscreen, setIsFullscreen] = useState(false);
+    const [captionsEnabled, setCaptionsEnabled] = useState(false);
+    const [hudMessage, setHudMessage] = useState<string | null>(null);
+    const [hudControlsVisible, setHudControlsVisible] = useState(true);
+    const [loopA, setLoopA] = useState<number | null>(null);
+    const [loopB, setLoopB] = useState<number | null>(null);
+
+    const hudTimerRef = useRef<number | null>(null);
+    const fullscreenIdleTimerRef = useRef<number | null>(null);
+    const captionsEnforcedRef = useRef(false);
+    const captionsEnabledRef = useRef(false);
+
+    useEffect(() => {
+        captionsEnforcedRef.current = false;
+    }, [videoId]);
+
+    const applyLoadedVideoState = useCallback(
+        (loaded: Video | null, metadataDuration?: number) => {
+            if (metadataDuration !== undefined) {
+                if (metadataDuration > 0) setVideoDuration(metadataDuration);
+                return;
+            }
+            setIsEnded(false);
+            setLoopA(null);
+            setLoopB(null);
+            setCurrentTime(loaded?.lastPositionSeconds ?? 0);
+            setVideoDuration(loaded?.durationSeconds ?? 0);
+        },
+        [],
+    );
+
+    const showHudMessage = useCallback((message: string) => {
+        setHudMessage(message);
+        if (hudTimerRef.current !== null) window.clearTimeout(hudTimerRef.current);
+        hudTimerRef.current = window.setTimeout(() => {
+            setHudMessage(null);
+            hudTimerRef.current = null;
+        }, 1200);
+    }, []);
+
+    const bumpFullscreenHud = useCallback(() => {
+        setHudControlsVisible(true);
+        if (fullscreenIdleTimerRef.current !== null) {
+            window.clearTimeout(fullscreenIdleTimerRef.current);
+        }
+        fullscreenIdleTimerRef.current = window.setTimeout(() => {
+            setHudControlsVisible(false);
+            fullscreenIdleTimerRef.current = null;
+        }, 2600);
+    }, []);
+
+    const disablePlayerCaptions = useCallback((player: YouTubePlayer) => {
+        try {
+            player.setOption?.('captions', 'track', {});
+            player.setOption?.('cc', 'track', {});
+            player.unloadModule?.('captions');
+            player.unloadModule?.('cc');
+        } catch {
+            // Ignore if captions module is unavailable
+        }
+    }, []);
+
+    const handlePlayerReady = useCallback(
+        (player: YouTubePlayer) => {
+            playerRef.current = player;
+            if (!captionsEnabledRef.current) {
+                disablePlayerCaptions(player);
+            }
+
+            const initialVol = player.getVolume?.();
+            if (typeof initialVol === 'number' && !Number.isNaN(initialVol)) {
+                setVolume(Math.round(initialVol));
+            }
+            setIsMuted(Boolean(player.isMuted?.()));
+
+            const duration = Math.floor(player.getDuration?.() ?? 0);
+            if (duration > 0) setVideoDuration(duration);
+            const resumeTime = getSafeResumePosition(video?.lastPositionSeconds, duration);
+            if (resumeTime > 0) player.seekTo(resumeTime, true);
+            setCurrentTime(resumeTime);
+            onSyncSavedPosition(resumeTime);
+        },
+        [playerRef, video?.lastPositionSeconds, disablePlayerCaptions, onSyncSavedPosition],
+    );
+
+    const handleStateChange = useCallback(
+        (state: number) => {
+            if (!videoId) return;
+            const player = playerRef.current;
+            if (player) {
+                const t = player.getCurrentTime?.() ?? 0;
+                const d = player.getDuration?.() ?? 0;
+                setCurrentTime(t);
+                if (d > 0) setVideoDuration(d);
+                if (state === PLAYER_STATE_PLAYING && !captionsEnforcedRef.current) {
+                    captionsEnforcedRef.current = true;
+                    if (!captionsEnabledRef.current) {
+                        disablePlayerCaptions(player);
+                    }
+                }
+            }
+            setIsPlaying(state === PLAYER_STATE_PLAYING);
+            if (state === PLAYER_STATE_PLAYING) setIsEnded(false);
+            if (state === PLAYER_STATE_ENDED) {
+                setIsEnded(true);
+                onResetPositionOnEnd();
+                return;
+            }
+            void onSavePosition(playerRef.current);
+        },
+        [videoId, playerRef, disablePlayerCaptions, onResetPositionOnEnd, onSavePosition],
+    );
+
+    const handleTogglePlayPause = useCallback(() => {
+        const player = playerRef.current;
+        if (!player) return;
+        try {
+            if (player.getPlayerState?.() === PLAYER_STATE_PLAYING) {
+                player.pauseVideo?.();
+            } else {
+                setIsEnded(false);
+                player.playVideo?.();
+            }
+        } catch {
+            // Player not ready yet
+        }
+    }, [playerRef]);
+
+    const handleSeekRelative = useCallback(
+        (deltaSeconds: number) => {
+            const player = playerRef.current;
+            if (!player) return;
+            try {
+                const current = player.getCurrentTime?.() ?? 0;
+                const duration = player.getDuration?.() ?? current + Math.max(0, deltaSeconds);
+                const target = Math.min(duration, Math.max(0, current + deltaSeconds));
+                setIsEnded(false);
+                player.seekTo(target, true);
+                setCurrentTime(target);
+                showHudMessage(deltaSeconds > 0 ? `+${deltaSeconds}s` : `${deltaSeconds}s`);
+            } catch {
+                // Player not ready yet
+            }
+        },
+        [playerRef, showHudMessage],
+    );
+
+    const handleSeekTo = useCallback(
+        (seconds: number) => {
+            const player = playerRef.current;
+            if (!player) return;
+            const target = Math.max(0, seconds);
+            setIsEnded(false);
+            setCurrentTime(target);
+            player.seekTo(target, true);
+            player.playVideo?.();
+        },
+        [playerRef],
+    );
+
+    const handleSetSpeed = useCallback(
+        (rate: number) => {
+            const player = playerRef.current;
+            if (!player) return;
+            player.setPlaybackRate?.(rate);
+            setPlaybackRate(rate);
+            onPlaybackRateTracked(rate);
+            showHudMessage(`${rate}x`);
+        },
+        [playerRef, onPlaybackRateTracked, showHudMessage],
+    );
+
+    const handleVolumeChange = useCallback(
+        (nextVolume: number) => {
+            const clamped = Math.max(0, Math.min(100, Math.round(nextVolume)));
+            const player = playerRef.current;
+            if (player) {
+                if (clamped > 0 && player.isMuted?.()) player.unMute?.();
+                player.setVolume?.(clamped);
+                if (clamped === 0) player.mute?.();
+            }
+            setVolume(clamped);
+            setIsMuted(clamped === 0);
+            showHudMessage(clamped === 0 ? 'Muted' : `Volume: ${clamped}%`);
+        },
+        [playerRef, showHudMessage],
+    );
+
+    const handleStepVolume = useCallback(
+        (delta: number) => {
+            const player = playerRef.current;
+            const baseVolume = player?.getVolume?.() ?? volume;
+            const currentMuted = player?.isMuted?.() ?? isMuted;
+            const next =
+                currentMuted && delta > 0
+                    ? Math.min(100, delta)
+                    : Math.max(0, Math.min(100, Math.round(baseVolume + delta)));
+            handleVolumeChange(next);
+        },
+        [playerRef, volume, isMuted, handleVolumeChange],
+    );
+
+    const handleToggleMute = useCallback(() => {
+        const player = playerRef.current;
+        if (!player) return;
+        const currentlyMuted = player.isMuted?.() ?? isMuted;
+        if (currentlyMuted) {
+            player.unMute?.();
+            const restored = Math.max(10, Math.round(player.getVolume?.() ?? volume));
+            const nextVol = volume === 0 ? restored : volume;
+            if (volume === 0) {
+                player.setVolume?.(restored);
+                setVolume(restored);
+            }
+            setIsMuted(false);
+            showHudMessage(`Volume: ${nextVol}%`);
+        } else {
+            player.mute?.();
+            setIsMuted(true);
+            showHudMessage('Muted');
+        }
+    }, [playerRef, isMuted, volume, showHudMessage]);
+
+    const toggleFullscreen = useCallback(async () => {
+        const wrapper = playerWrapperRef.current;
+        if (!wrapper) return;
+        try {
+            if (document.fullscreenElement === wrapper) {
+                await document.exitFullscreen();
+            } else {
+                await wrapper.requestFullscreen();
+            }
+        } catch {
+            // Fullscreen may be blocked by browser policy
+        }
+    }, [playerWrapperRef]);
+
+    const handleSetLoopA = useCallback(() => {
+        const t = Math.floor(playerRef.current?.getCurrentTime?.() ?? 0);
+        setLoopA(t);
+        if (loopB !== null && loopB <= t) setLoopB(null);
+        showHudMessage(`Loop A: ${formatDuration(t)}`);
+    }, [playerRef, loopB, showHudMessage]);
+
+    const handleSetLoopB = useCallback(() => {
+        const t = Math.floor(playerRef.current?.getCurrentTime?.() ?? 0);
+        if (loopA !== null && t <= loopA) {
+            showHudMessage('Loop B must be after A');
+            return;
+        }
+        if (loopA === null) setLoopA(0);
+        setLoopB(t);
+        showHudMessage(`Loop B: ${formatDuration(t)}`);
+    }, [playerRef, loopA, showHudMessage]);
+
+    const handleClearLoop = useCallback(() => {
+        setLoopA(null);
+        setLoopB(null);
+        showHudMessage('Loop cleared');
+    }, [showHudMessage]);
+
+    const handleToggleCaptions = useCallback(() => {
+        const player = playerRef.current;
+        if (!player) return;
+        setCaptionsEnabled((prev) => {
+            const next = !prev;
+            captionsEnabledRef.current = next;
+            if (next) {
+                player.loadModule?.('captions');
+            } else {
+                disablePlayerCaptions(player);
+            }
+            showHudMessage(next ? 'Captions On' : 'Captions Off');
+            return next;
+        });
+    }, [playerRef, showHudMessage, disablePlayerCaptions]);
+
+    useEffect(() => {
+        if (loopA === null || loopB === null || loopB <= loopA) return;
+        const interval = window.setInterval(() => {
+            const player = playerRef.current;
+            if (!player) return;
+            try {
+                if (player.getPlayerState?.() !== PLAYER_STATE_PLAYING) return;
+                if ((player.getCurrentTime?.() ?? 0) >= loopB) player.seekTo(loopA, true);
+            } catch {
+                // Ignore mid-teardown reads
+            }
+        }, 250);
+        return () => window.clearInterval(interval);
+    }, [loopA, loopB, playerRef]);
+
+    useEffect(() => {
+        const interval = window.setInterval(() => {
+            const player = playerRef.current;
+            if (!player) return;
+            try {
+                const t = player.getCurrentTime?.() ?? 0;
+                const d = player.getDuration?.() ?? 0;
+                setCurrentTime(t);
+                if (d > 0) setVideoDuration(d);
+            } catch {
+                // Ignore mid-teardown reads
+            }
+        }, 250);
+        return () => window.clearInterval(interval);
+    }, [playerRef]);
+
+    useEffect(() => {
+        const onFsChange = () => {
+            const active = document.fullscreenElement === playerWrapperRef.current;
+            setIsFullscreen(active);
+            if (active) {
+                bumpFullscreenHud();
+                playerWrapperRef.current?.focus({ preventScroll: true });
+            } else {
+                setHudControlsVisible(true);
+                playerWrapperRef.current?.focus({ preventScroll: true });
+            }
+        };
+        document.addEventListener('fullscreenchange', onFsChange);
+        return () => document.removeEventListener('fullscreenchange', onFsChange);
+    }, [playerWrapperRef, bumpFullscreenHud]);
+
+    useEffect(() => {
+        return () => {
+            if (hudTimerRef.current !== null) window.clearTimeout(hudTimerRef.current);
+            if (fullscreenIdleTimerRef.current !== null) {
+                window.clearTimeout(fullscreenIdleTimerRef.current);
+            }
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!videoId) return;
+        const intervalId = window.setInterval(
+            () => void onSavePosition(playerRef.current),
+            RESUME_SAVE_INTERVAL_MS,
+        );
+        const handleBeforeUnload = () => void onSavePosition(playerRef.current);
+        window.addEventListener('beforeunload', handleBeforeUnload);
+        return () => {
+            clearInterval(intervalId);
+            window.removeEventListener('beforeunload', handleBeforeUnload);
+            void onSavePosition(playerRef.current);
+        };
+    }, [videoId, playerRef, onSavePosition]);
+
+    usePlayerKeyboard({
+        playerRef,
+        isFullscreen,
+        onActivity: bumpFullscreenHud,
+        onTogglePlayPause: handleTogglePlayPause,
+        onSeekRelative: handleSeekRelative,
+        onStepVolume: handleStepVolume,
+        onToggleMute: handleToggleMute,
+        onToggleFullscreen: () => void toggleFullscreen(),
+        onSetSpeed: handleSetSpeed,
+    });
+
+    return {
+        isEnded,
+        isPlaying,
+        playbackRate,
+        setPlaybackRate,
+        volume,
+        isMuted,
+        currentTime,
+        videoDuration,
+        isFullscreen,
+        captionsEnabled,
+        hudMessage,
+        hudControlsVisible,
+        setHudControlsVisible,
+        loopA,
+        loopB,
+        applyLoadedVideoState,
+        bumpFullscreenHud,
+        handlePlayerReady,
+        handleStateChange,
+        handleTogglePlayPause,
+        handleSeekRelative,
+        handleSeekTo,
+        handleSetSpeed,
+        handleVolumeChange,
+        handleStepVolume,
+        handleToggleMute,
+        toggleFullscreen,
+        handleSetLoopA,
+        handleSetLoopB,
+        handleClearLoop,
+        handleToggleCaptions,
+    };
+}

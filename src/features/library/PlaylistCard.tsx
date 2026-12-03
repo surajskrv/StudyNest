@@ -12,9 +12,19 @@ interface PlaylistCardProps {
     playlist: Playlist;
     videos: Video[];
     onUpdate: () => void;
+    onToggleFavorite?: (playlistId: string) => void | Promise<void>;
+    onToggleWatched?: (playlistId: string) => void | Promise<void>;
+    onDelete?: (playlistId: string, title: string) => void | Promise<void>;
 }
 
-export function PlaylistCard({ playlist, videos, onUpdate }: PlaylistCardProps) {
+export function PlaylistCard({
+    playlist,
+    videos,
+    onUpdate,
+    onToggleFavorite,
+    onToggleWatched,
+    onDelete,
+}: PlaylistCardProps) {
     const navigate = useNavigate();
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
@@ -25,6 +35,11 @@ export function PlaylistCard({ playlist, videos, onUpdate }: PlaylistCardProps) 
     };
 
     const handleConfirmDelete = async () => {
+        if (onDelete) {
+            setIsDeleteOpen(false);
+            await onDelete(playlist.id, playlist.title);
+            return;
+        }
         setIsDeleting(true);
         try {
             await deletePlaylistWithVideos(playlist.id);
@@ -43,12 +58,20 @@ export function PlaylistCard({ playlist, videos, onUpdate }: PlaylistCardProps) 
 
     const handleToggleFavorite = async (e: React.MouseEvent) => {
         e.stopPropagation();
+        if (onToggleFavorite) {
+            await onToggleFavorite(playlist.id);
+            return;
+        }
         await togglePlaylistFavorite(playlist.id);
         onUpdate();
     };
 
     const handleToggleWatched = async (e: React.MouseEvent) => {
         e.stopPropagation();
+        if (onToggleWatched) {
+            await onToggleWatched(playlist.id);
+            return;
+        }
         await togglePlaylistWatched(playlist.id);
         onUpdate();
     };

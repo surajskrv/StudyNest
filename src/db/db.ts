@@ -23,7 +23,6 @@ export interface Video {
     favorite: boolean;
     watched: boolean;
     lastPositionSeconds?: number;
-    customFolderId?: string | null;
     chapters?: VideoChapter[];
 }
 
@@ -35,17 +34,6 @@ export interface Playlist {
     lastSyncedAt: string; // ISO timestamp
     autoSync: boolean;
     syncIntervalMinutes: number;
-    sortOrder: number;
-    favorite: boolean;
-    watched: boolean;
-    customFolderId?: string | null;
-}
-
-interface CustomFolder {
-    id: string; // uuid
-    title: string;
-    thumbnailUrl: string; // Custom header image
-    createdAt: string; // ISO timestamp
     sortOrder: number;
     favorite: boolean;
     watched: boolean;
@@ -88,7 +76,6 @@ export interface VideoNote {
 class StudyNestDB extends Dexie {
     videos!: Table<Video, string>;
     playlists!: Table<Playlist, string>;
-    customFolders!: Table<CustomFolder, string>;
     studySessions!: Table<StudySession, string>;
     sessionEvents!: Table<SessionEvent, number>;
     videoNotes!: Table<VideoNote, string>;
@@ -185,6 +172,24 @@ class StudyNestDB extends Dexie {
             studySessions: 'id, videoId, startTime',
             sessionEvents: '++id, sessionId, eventType, timestamp',
             videoNotes: 'id, videoId, timestampSeconds, createdAt',
+        });
+
+        // v9: Remove incomplete Custom Folders feature (table & foreign-key fields).
+        // Kept historical v6-v8 definitions above for clean Dexie upgrades; folders can be re-added later if needed.
+        this.version(9).stores({
+            videos: 'id, playlistId, sortOrder, addedAt',
+            playlists: 'id, sortOrder',
+            customFolders: null,
+            studySessions: 'id, videoId, startTime',
+            sessionEvents: '++id, sessionId, eventType, timestamp',
+            videoNotes: 'id, videoId, timestampSeconds, createdAt',
+        }).upgrade(async tx => {
+            await tx.table('videos').toCollection().modify((video: Record<string, unknown>) => {
+                delete video.customFolderId;
+            });
+            await tx.table('playlists').toCollection().modify((playlist: Record<string, unknown>) => {
+                delete playlist.customFolderId;
+            });
         });
     }
 }

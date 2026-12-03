@@ -11,9 +11,18 @@ import { showErrorToast, showSuccessToast } from '../../utils/toast';
 interface VideoCardProps {
     video: Video;
     onUpdate: () => void;
+    onToggleFavorite?: (videoId: string) => void | Promise<void>;
+    onToggleWatched?: (videoId: string) => void | Promise<void>;
+    onDelete?: (videoId: string, title: string) => void | Promise<void>;
 }
 
-export function VideoCard({ video, onUpdate }: VideoCardProps) {
+export function VideoCard({
+    video,
+    onUpdate,
+    onToggleFavorite,
+    onToggleWatched,
+    onDelete,
+}: VideoCardProps) {
     const navigate = useNavigate();
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
@@ -24,6 +33,11 @@ export function VideoCard({ video, onUpdate }: VideoCardProps) {
     };
 
     const handleConfirmDelete = async () => {
+        if (onDelete) {
+            setIsDeleteOpen(false);
+            await onDelete(video.id, video.title);
+            return;
+        }
         setIsDeleting(true);
         try {
             await deleteVideo(video.id);
@@ -42,12 +56,20 @@ export function VideoCard({ video, onUpdate }: VideoCardProps) {
 
     const handleToggleFavorite = async (e: React.MouseEvent) => {
         e.stopPropagation();
+        if (onToggleFavorite) {
+            await onToggleFavorite(video.id);
+            return;
+        }
         await toggleVideoFavorite(video.id);
         onUpdate();
     };
 
     const handleToggleWatched = async (e: React.MouseEvent) => {
         e.stopPropagation();
+        if (onToggleWatched) {
+            await onToggleWatched(video.id);
+            return;
+        }
         await toggleVideoWatched(video.id);
         onUpdate();
     };

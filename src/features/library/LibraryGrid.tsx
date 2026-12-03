@@ -1,6 +1,7 @@
 import { SimpleGrid, Box, Text, Flex, Button } from '@chakra-ui/react';
 import { Library, SearchX } from 'lucide-react';
 import type { Video, Playlist } from '../../db/db';
+import type { LibraryActions } from '../../hooks/useLibraryData';
 import { VideoCard } from './VideoCard';
 import { PlaylistCard } from './PlaylistCard';
 
@@ -17,6 +18,7 @@ interface LibraryGridProps {
     hasAnyItems?: boolean;
     onResetFilters?: () => void;
     onUpdate: () => void;
+    actions?: LibraryActions;
 }
 
 function getFilteredEmptySubtext(searchQuery: string, activeFilter: LibraryFilter): string {
@@ -52,6 +54,7 @@ export function LibraryGrid({
     hasAnyItems = false,
     onResetFilters,
     onUpdate,
+    actions,
 }: LibraryGridProps) {
     if (items.length === 0) {
         const isFiltered = hasAnyItems;
@@ -138,12 +141,21 @@ export function LibraryGrid({
             {items.map((item) => (
                 <Box key={`${item.type}-${item.data.id}`} role="listitem">
                     {item.type === 'video' ? (
-                        <VideoCard video={item.data} onUpdate={onUpdate} />
+                        <VideoCard
+                            video={item.data}
+                            onUpdate={onUpdate}
+                            onToggleFavorite={actions?.toggleVideoFavorite}
+                            onToggleWatched={actions?.toggleVideoWatched}
+                            onDelete={actions?.deleteVideo}
+                        />
                     ) : (
                         <PlaylistCard
                             playlist={item.data}
                             videos={item.videos}
                             onUpdate={onUpdate}
+                            onToggleFavorite={actions?.togglePlaylistFavorite}
+                            onToggleWatched={actions?.togglePlaylistWatched}
+                            onDelete={actions?.deletePlaylist}
                         />
                     )}
                 </Box>

@@ -1,0 +1,255 @@
+import { useState, useEffect, useCallback } from 'react';
+import {
+    getVideos,
+    getPlaylists,
+    getLatestActivityByVideo,
+    toggleVideoFavorite,
+    toggleVideoWatched,
+    deleteVideo,
+    togglePlaylistFavorite,
+    togglePlaylistWatched,
+    deletePlaylistWithVideos,
+    type Video,
+    type Playlist,
+} from '../db/db';
+import { showErrorToast, showSuccessToast } from '../utils/toast';
+
+export interface LibraryActions {
+    toggleVideoFavorite: (videoId: string) => Promise<void>;
+    toggleVideoWatched: (videoId: string) => Promise<void>;
+    deleteVideo: (videoId: string, title: string) => Promise<void>;
+    togglePlaylistFavorite: (playlistId: string) => Promise<void>;
+    togglePlaylistWatched: (playlistId: string) => Promise<void>;
+    deletePlaylist: (playlistId: string, title: string) => Promise<void>;
+}
+
+export function useLibraryData() {
+    const [videos, setVideos] = useState<Video[]>([]);
+    const [playlists, setPlaylists] = useState<Playlist[]>([]);
+    const [latestActivityByVideo, setLatestActivityByVideo] = useState<Record<string, number>>({});
+
+    const loadData = useCallback(async () => {
+        try {
+            const [allVideos, allPlaylists, latestActivity] = await Promise.all([
+                getVideos(),
+                getPlaylists(),
+                getLatestActivityByVideo(),
+            ]);
+            setVideos(allVideos);
+            setPlaylists(allPlaylists);
+            setLatestActivityByVideo(latestActivity);
+        } catch (err) {
+            console.error('Failed to load library data:', err);
+        }
+    }, []);
+
+    useEffect(() => {
+        let cancelled = false;
+        void Promise.all([getVideos(), getPlaylists(), getLatestActivityByVideo()])
+            .then(([allVideos, allPlaylists, latestActivity]) => {
+                if (cancelled) return;
+                setVideos(allVideos);
+                setPlaylists(allPlaylists);
+                setLatestActivityByVideo(latestActivity);
+            })
+            .catch((err) => {
+                console.error('Failed to load library data:', err);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    const handleToggleVideoFavorite = useCallback(async (videoId: string) => {
+        let previousValue: boolean | undefined;
+        setVideos((prev) =>
+            prev.map((v) => {
+                if (v.id !== videoId) return v;
+                previousValue = v.favorite;
+                return { ...v, favorite: !v.favorite };
+            }),
+        );
+        try {
+            await toggleVideoFavorite(videoId);
+        } catch (err) {
+            if (previousValue !== undefined) {
+                const rollback = previousValue;
+                setVideos((prev) =>
+                    prev.map((v) => (v.id === videoId ? { ...v, favorite: rollback } : v)),
+                );
+            }
+            showErrorToast(
+                'Could not update favorite',
+                err instanceof Error ? err.message : 'Please try again.',
+            );
+        }
+    }, []);
+
+    const handleToggleVideoWatched = useCallback(async (videoId: string) => {
+        let previousValue: boolean | undefined;
+        setVideos((prev) =>
+            prev.map((v) => {
+                if (v.id !== videoId) return v;
+                previousValue = v.watched;
+                return { ...v, watched: !v.watched };
+            }),
+        );
+        try {
+            await toggleVideoWatched(videoId);
+        } catch (err) {
+            if (previousValue !== undefined) {
+                const rollback = previousValue;
+                setVideos((prev) =>
+                    prev.map((v) => (v.id === videoId ? { ...v, watched: rollback } : v)),
+                );
+            }
+            showErrorToast(
+                'Could not update watched status',
+                err instanceof Error ? err.message : 'Please try again.',
+            );
+        }
+    }, []);
+
+    const handleDeleteVideo = useCallback(async (videoId: string, title: string) => {
+        let deletedVideo: Video | undefined;
+        let deletedIndex = -1;
+        setVideos((prev) => {
+            deletedIndex = prev.findIndex((v) => v.id === videoId);
+            if (deletedIndex === -1) return prev;
+            deletedVideo = prev[deletedIndex];
+            return prev.filter((v) => v.id !== videoId);
+        });
+        showSuccessToast('Removed from library', title);
+
+        try {
+            await deleteVideo(videoId);
+        } catch (err) {
+            if (deletedVideo) {
+                const restore = deletedVideo;
+                const idx = deletedIndex;
+                setVideos((prev) => {
+                    if (prev.some((v) => v.id === restore.id)) return prev;
+                    const next = [...prev];
+                    next.splice(Math.min(idx, next.length), 0, restore);
+                    return next;
+                });
+            }
+            showErrorToast(
+                'Failed to delete video',
+                err instanceof Error ? err.message : 'Please try again.',
+            );
+        }
+    }, []);
+
+    const handleTogglePlaylistFavorite = useCallback(async (playlistId: string) => {
+        let previousValue: boolean | undefined;
+        setPlaylists((prev) =>
+            prev.map((p) => {
+                if (p.id !== playlistId) return p;
+                previousValue = p.favorite;
+                return { ...p, favorite: !p.favorite };
+            }),
+        );
+        try {
+            await togglePlaylistFavorite(playlistId);
+        } catch (err) {
+            if (previousValue !== undefined) {
+                const rollback = previousValue;
+                setPlaylists((prev) =>
+                    prev.map((p) => (p.id === playlistId ? { ...p, favorite: rollback } : p)),
+                );
+            }
+            showErrorToast(
+                'Could not update favorite',
+                err instanceof Error ? err.message : 'Please try again.',
+            );
+        }
+    }, []);
+
+    const handleTogglePlaylistWatched = useCallback(async (playlistId: string) => {
+        let previousValue: boolean | undefined;
+        setPlaylists((prev) =>
+            prev.map((p) => {
+                if (p.id !== playlistId) return p;
+                previousValue = p.watched;
+                return { ...p, watched: !p.watched };
+            }),
+        );
+        try {
+            await togglePlaylistWatched(playlistId);
+        } catch (err) {
+            if (previousValue !== undefined) {
+                const rollback = previousValue;
+                setPlaylists((prev) =>
+                    prev.map((p) => (p.id === playlistId ? { ...p, watched: rollback } : p)),
+                );
+            }
+            showErrorToast(
+                'Could not update watched status',
+                err instanceof Error ? err.message : 'Please try again.',
+            );
+        }
+    }, []);
+
+    const handleDeletePlaylist = useCallback(async (playlistId: string, title: string) => {
+        let deletedPlaylist: Playlist | undefined;
+        let deletedIndex = -1;
+        let deletedVideos: Video[] = [];
+
+        setPlaylists((prev) => {
+            deletedIndex = prev.findIndex((p) => p.id === playlistId);
+            if (deletedIndex === -1) return prev;
+            deletedPlaylist = prev[deletedIndex];
+            return prev.filter((p) => p.id !== playlistId);
+        });
+        setVideos((prev) => {
+            deletedVideos = prev.filter((v) => v.playlistId === playlistId);
+            return prev.filter((v) => v.playlistId !== playlistId);
+        });
+        showSuccessToast('Removed from library', title);
+
+        try {
+            await deletePlaylistWithVideos(playlistId);
+        } catch (err) {
+            if (deletedPlaylist) {
+                const restore = deletedPlaylist;
+                const idx = deletedIndex;
+                setPlaylists((prev) => {
+                    if (prev.some((p) => p.id === restore.id)) return prev;
+                    const next = [...prev];
+                    next.splice(Math.min(idx, next.length), 0, restore);
+                    return next;
+                });
+            }
+            if (deletedVideos.length > 0) {
+                const restoreVideos = deletedVideos;
+                setVideos((prev) => {
+                    const existingIds = new Set(prev.map((v) => v.id));
+                    const missing = restoreVideos.filter((v) => !existingIds.has(v.id));
+                    return missing.length > 0 ? [...prev, ...missing] : prev;
+                });
+            }
+            showErrorToast(
+                'Failed to delete playlist',
+                err instanceof Error ? err.message : 'Please try again.',
+            );
+        }
+    }, []);
+
+    const actions: LibraryActions = {
+        toggleVideoFavorite: handleToggleVideoFavorite,
+        toggleVideoWatched: handleToggleVideoWatched,
+        deleteVideo: handleDeleteVideo,
+        togglePlaylistFavorite: handleTogglePlaylistFavorite,
+        togglePlaylistWatched: handleTogglePlaylistWatched,
+        deletePlaylist: handleDeletePlaylist,
+    };
+
+    return {
+        videos,
+        playlists,
+        latestActivityByVideo,
+        loadData,
+        actions,
+    };
+}

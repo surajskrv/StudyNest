@@ -1,0 +1,195 @@
+import { useEffect, useRef, type RefObject } from 'react';
+import { Box } from '@chakra-ui/react';
+import type { VideoChapter, VideoNote } from '../../db/db';
+import { PlayerEmbed, type YouTubePlayer } from './PlayerEmbed';
+import { PlayerYouTubeBar } from './PlayerYouTubeBar';
+import { LectureCompleteOverlay, PlayerHudToast } from './PlayerOverlays';
+import { VOLUME_STEP } from './playerConstants';
+
+interface PlayerMainProps {
+    videoId: string;
+    videoTitle: string;
+    playerWrapperRef: RefObject<HTMLDivElement | null>;
+    isPlaying: boolean;
+    isEnded: boolean;
+    isFullscreen: boolean;
+    theaterMode: boolean;
+    captionsEnabled: boolean;
+    currentTime: number;
+    duration: number;
+    chapters: VideoChapter[];
+    notes: VideoNote[];
+    volume: number;
+    isMuted: boolean;
+    playbackRate: number;
+    hasPrev: boolean;
+    hasNext: boolean;
+    hudMessage: string | null;
+    hudControlsVisible: boolean;
+    onBumpHud: () => void;
+    onHideHud: () => void;
+    onPlayerReady: (player: YouTubePlayer) => void;
+    onStateChange: (state: number) => void;
+    onPlaybackRateChange: (rate: number) => void;
+    onTogglePlayPause: () => void;
+    onPrevVideo: () => void;
+    onNextVideo: () => void;
+    onSeekRelative: (deltaSeconds: number) => void;
+    onSeekTo: (seconds: number) => void;
+    onToggleMute: () => void;
+    onVolumeChange: (volume: number) => void;
+    onStepVolume: (delta: number) => void;
+    onSetSpeed: (rate: number) => void;
+    onToggleCaptions: () => void;
+    onOpenChapters: () => void;
+    onToggleTheater: () => void;
+    onToggleFullscreen: () => void;
+}
+
+export function PlayerMain({
+    videoId,
+    videoTitle,
+    playerWrapperRef,
+    isPlaying,
+    isEnded,
+    isFullscreen,
+    theaterMode,
+    captionsEnabled,
+    currentTime,
+    duration,
+    chapters,
+    notes,
+    volume,
+    isMuted,
+    playbackRate,
+    hasPrev,
+    hasNext,
+    hudMessage,
+    hudControlsVisible,
+    onBumpHud,
+    onHideHud,
+    onPlayerReady,
+    onStateChange,
+    onPlaybackRateChange,
+    onTogglePlayPause,
+    onPrevVideo,
+    onNextVideo,
+    onSeekRelative,
+    onSeekTo,
+    onToggleMute,
+    onVolumeChange,
+    onStepVolume,
+    onSetSpeed,
+    onToggleCaptions,
+    onOpenChapters,
+    onToggleTheater,
+    onToggleFullscreen,
+}: PlayerMainProps) {
+    const clickTimeoutRef = useRef<number | null>(null);
+
+    useEffect(() => {
+        return () => {
+            if (clickTimeoutRef.current !== null) {
+                window.clearTimeout(clickTimeoutRef.current);
+            }
+        };
+    }, []);
+
+    return (
+        <Box
+            ref={playerWrapperRef}
+            tabIndex={-1}
+            position="relative"
+            w="100%"
+            h={isFullscreen ? '100vh' : 'auto'}
+            bg="black"
+            borderRadius={isFullscreen ? 'none' : 'xl'}
+            overflow="hidden"
+            outline="none"
+            onMouseMove={onBumpHud}
+            onMouseLeave={() => {
+                if (isPlaying) onHideHud();
+            }}
+        >
+            <PlayerEmbed
+                videoId={videoId}
+                isFullscreen={isFullscreen}
+                onPlayerReady={onPlayerReady}
+                onStateChange={onStateChange}
+                onPlaybackRateChange={onPlaybackRateChange}
+            />
+
+            {/* Interactive video canvas: keeps focus in StudyNest for arrow/F keys & double-click fullscreen */}
+            <Box
+                position="absolute"
+                inset={0}
+                zIndex={4}
+                cursor="pointer"
+                onClick={() => {
+                    playerWrapperRef.current?.focus({ preventScroll: true });
+                    if (clickTimeoutRef.current !== null) {
+                        window.clearTimeout(clickTimeoutRef.current);
+                    }
+                    clickTimeoutRef.current = window.setTimeout(() => {
+                        clickTimeoutRef.current = null;
+                        onTogglePlayPause();
+                    }, 200);
+                }}
+                onDoubleClick={(e) => {
+                    e.preventDefault();
+                    if (clickTimeoutRef.current !== null) {
+                        window.clearTimeout(clickTimeoutRef.current);
+                        clickTimeoutRef.current = null;
+                    }
+                    playerWrapperRef.current?.focus({ preventScroll: true });
+                    onToggleFullscreen();
+                }}
+                onWheel={(e) => {
+                    if (!isFullscreen && !e.shiftKey) return;
+                    onStepVolume(e.deltaY < 0 ? VOLUME_STEP : -VOLUME_STEP);
+                }}
+            />
+
+            {hudMessage && <PlayerHudToast message={hudMessage} />}
+
+            <PlayerYouTubeBar
+                visible={!isPlaying || hudControlsVisible}
+                isPlaying={isPlaying}
+                isFullscreen={isFullscreen}
+                theaterMode={theaterMode}
+                captionsEnabled={captionsEnabled}
+                currentTime={currentTime}
+                duration={duration}
+                chapters={chapters}
+                notes={notes}
+                volume={volume}
+                isMuted={isMuted}
+                playbackRate={playbackRate}
+                hasPrev={hasPrev}
+                hasNext={hasNext}
+                onTogglePlayPause={onTogglePlayPause}
+                onPrevVideo={onPrevVideo}
+                onNextVideo={onNextVideo}
+                onSeekRelative={onSeekRelative}
+                onSeekTo={onSeekTo}
+                onToggleMute={onToggleMute}
+                onVolumeChange={onVolumeChange}
+                onSetSpeed={onSetSpeed}
+                onToggleCaptions={onToggleCaptions}
+                onOpenChapters={onOpenChapters}
+                onToggleTheater={onToggleTheater}
+                onToggleFullscreen={onToggleFullscreen}
+            />
+
+            {isEnded && (
+                <LectureCompleteOverlay
+                    title={videoTitle}
+                    isFullscreen={isFullscreen}
+                    hasNext={hasNext}
+                    onReplay={() => onSeekTo(0)}
+                    onNext={onNextVideo}
+                />
+            )}
+        </Box>
+    );
+}

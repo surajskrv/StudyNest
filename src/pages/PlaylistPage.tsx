@@ -6,11 +6,15 @@ import {
     getPlaylistById,
     getVideosByPlaylist,
     deletePlaylistWithVideos,
+    deleteVideo,
     togglePlaylistFavorite,
     togglePlaylistWatched,
+    toggleVideoFavorite,
+    toggleVideoWatched,
     type Playlist,
     type Video,
 } from '../db/db';
+import { showErrorToast, showSuccessToast } from '../utils/toast';
 import { VideoCard } from '../features/library/VideoCard';
 import { SkeletonCard } from '../features/library/SkeletonCard';
 import { PlaylistHeader } from '../features/library/PlaylistHeader';
@@ -74,6 +78,76 @@ export function PlaylistPage() {
         await togglePlaylistWatched(playlistId);
         void loadData();
     };
+
+    const handleToggleVideoFavorite = useCallback(async (id: string) => {
+        let prevVal: boolean | undefined;
+        setVideos((prev) =>
+            prev.map((v) => {
+                if (v.id !== id) return v;
+                prevVal = v.favorite;
+                return { ...v, favorite: !v.favorite };
+            }),
+        );
+        try {
+            await toggleVideoFavorite(id);
+        } catch {
+            if (prevVal !== undefined) {
+                const rollback = prevVal;
+                setVideos((prev) =>
+                    prev.map((v) => (v.id === id ? { ...v, favorite: rollback } : v)),
+                );
+            }
+            showErrorToast('Could not update favorite');
+        }
+    }, []);
+
+    const handleToggleVideoWatched = useCallback(async (id: string) => {
+        let prevVal: boolean | undefined;
+        setVideos((prev) =>
+            prev.map((v) => {
+                if (v.id !== id) return v;
+                prevVal = v.watched;
+                return { ...v, watched: !v.watched };
+            }),
+        );
+        try {
+            await toggleVideoWatched(id);
+        } catch {
+            if (prevVal !== undefined) {
+                const rollback = prevVal;
+                setVideos((prev) =>
+                    prev.map((v) => (v.id === id ? { ...v, watched: rollback } : v)),
+                );
+            }
+            showErrorToast('Could not update watched status');
+        }
+    }, []);
+
+    const handleDeleteVideo = useCallback(async (id: string, title: string) => {
+        let deleted: Video | undefined;
+        let idx = -1;
+        setVideos((prev) => {
+            idx = prev.findIndex((v) => v.id === id);
+            if (idx === -1) return prev;
+            deleted = prev[idx];
+            return prev.filter((v) => v.id !== id);
+        });
+        showSuccessToast('Removed from library', title);
+        try {
+            await deleteVideo(id);
+        } catch {
+            if (deleted) {
+                const restore = deleted;
+                setVideos((prev) => {
+                    if (prev.some((v) => v.id === restore.id)) return prev;
+                    const next = [...prev];
+                    next.splice(Math.min(idx, next.length), 0, restore);
+                    return next;
+                });
+            }
+            showErrorToast('Failed to delete video');
+        }
+    }, []);
 
     if (isLoading) {
         return (
@@ -144,7 +218,13 @@ export function PlaylistPage() {
                 >
                     {sortedVideos.map((video) => (
                         <Box key={video.id} role="listitem">
-                            <VideoCard video={video} onUpdate={() => void loadData()} />
+                            <VideoCard
+                                video={video}
+                                onUpdate={() => void loadData()}
+                                onToggleFavorite={handleToggleVideoFavorite}
+                                onToggleWatched={handleToggleVideoWatched}
+                                onDelete={handleDeleteVideo}
+                            />
                         </Box>
                     ))}
                 </SimpleGrid>

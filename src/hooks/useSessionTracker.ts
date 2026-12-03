@@ -185,9 +185,12 @@ export function useSessionTracker(
         };
     }, [videoId, tick, onVisibilityChange, onFocus, onBlur, saveSession]);
 
+    const getFocusedSeconds = useCallback(() => stateRef.current?.focusedSeconds ?? 0, []);
+    const isActive = useCallback(() => stateRef.current?.isActive ?? false, []);
+
     return {
         onPlaybackRateChange,
-        getFocusedSeconds: () => stateRef.current?.focusedSeconds ?? 0,
-        isActive: () => stateRef.current?.isActive ?? false,
+        getFocusedSeconds,
+        isActive,
     };
 }

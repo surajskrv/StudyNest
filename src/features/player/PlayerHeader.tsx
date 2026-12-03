@@ -1,0 +1,171 @@
+import { Link as RouterLink } from 'react-router-dom';
+import { Button, Flex, IconButton, Text } from '@chakra-ui/react';
+import {
+    ArrowLeft,
+    ChevronLeft,
+    ChevronRight,
+    ListOrdered,
+    Maximize2,
+    Minimize2,
+    ShieldCheck,
+} from 'lucide-react';
+import type { Video } from '../../db/db';
+
+interface PlayerHeaderProps {
+    playlistId: string | null | undefined;
+    hasSideContent: boolean;
+    sidePanelOpen: boolean;
+    strictFocus: boolean;
+    theaterMode: boolean;
+    siblingCount: number;
+    currentIndex: number;
+    prevVideo: Video | null;
+    nextVideo: Video | null;
+    onOpenSidePanel: () => void;
+    onToggleStrictFocus: () => void;
+    onToggleTheaterMode: () => void;
+    onNavigateSibling: (videoId: string) => void;
+}
+
+export function PlayerHeader({
+    playlistId,
+    hasSideContent,
+    sidePanelOpen,
+    strictFocus,
+    theaterMode,
+    siblingCount,
+    currentIndex,
+    prevVideo,
+    nextVideo,
+    onOpenSidePanel,
+    onToggleStrictFocus,
+    onToggleTheaterMode,
+    onNavigateSibling,
+}: PlayerHeaderProps) {
+    return (
+        <Flex align="center" justify="space-between" mb={3} gap={2} wrap="wrap">
+            <RouterLink to={playlistId ? `/playlist/${playlistId}` : '/'}>
+                <Flex
+                    align="center"
+                    gap={1.5}
+                    color="var(--text-secondary)"
+                    _hover={{ color: 'var(--text-primary)' }}
+                >
+                    <ArrowLeft size={16} />
+                    <Text fontSize="sm" fontWeight="500">
+                        {playlistId ? 'Back to Playlist' : 'Back to Library'}
+                    </Text>
+                </Flex>
+            </RouterLink>
+
+            <Flex align="center" gap={2} wrap="wrap">
+                {hasSideContent && !sidePanelOpen && (
+                    <Button
+                        size="xs"
+                        variant="outline"
+                        bg="var(--bg-secondary)"
+                        color="var(--text-secondary)"
+                        borderColor="var(--border-color)"
+                        _hover={{ bg: 'var(--bg-hover)', color: 'var(--text-primary)' }}
+                        onClick={onOpenSidePanel}
+                        px={2.5}
+                        gap={1.5}
+                    >
+                        <ListOrdered size={13} />
+                        <Text fontSize="xs">In this video</Text>
+                    </Button>
+                )}
+
+                <Button
+                    size="xs"
+                    variant={strictFocus ? 'solid' : 'outline'}
+                    bg={strictFocus ? 'var(--accent)' : 'var(--bg-secondary)'}
+                    color={strictFocus ? 'var(--bg-primary)' : 'var(--text-secondary)'}
+                    borderColor="var(--border-color)"
+                    _hover={{
+                        bg: strictFocus ? 'var(--accent-hover)' : 'var(--bg-hover)',
+                        color: strictFocus ? 'var(--bg-primary)' : 'var(--text-primary)',
+                    }}
+                    onClick={onToggleStrictFocus}
+                    title="Pause video automatically if you switch tabs"
+                    px={2.5}
+                    gap={1.5}
+                >
+                    <ShieldCheck size={14} />
+                    <Text fontSize="xs">Strict Focus</Text>
+                </Button>
+
+                <Button
+                    size="xs"
+                    variant={theaterMode ? 'solid' : 'outline'}
+                    bg={theaterMode ? 'var(--accent)' : 'var(--bg-secondary)'}
+                    color={theaterMode ? 'var(--bg-primary)' : 'var(--text-secondary)'}
+                    borderColor="var(--border-color)"
+                    _hover={{
+                        bg: theaterMode ? 'var(--accent-hover)' : 'var(--bg-hover)',
+                        color: theaterMode ? 'var(--bg-primary)' : 'var(--text-primary)',
+                    }}
+                    onClick={onToggleTheaterMode}
+                    display={{ base: 'none', md: 'inline-flex' }}
+                    px={2.5}
+                    gap={1.5}
+                >
+                    {theaterMode ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+                    <Text fontSize="xs">{theaterMode ? 'Default View' : 'Theater'}</Text>
+                </Button>
+
+                {siblingCount > 1 && (
+                    <Flex
+                        align="center"
+                        gap={1}
+                        bg="var(--bg-secondary)"
+                        borderWidth="1px"
+                        borderColor="var(--border-color)"
+                        borderRadius="md"
+                        px={1}
+                    >
+                        <IconButton
+                            aria-label="Previous video"
+                            size="xs"
+                            variant="ghost"
+                            color={prevVideo ? 'var(--text-secondary)' : 'var(--text-muted)'}
+                            _hover={
+                                prevVideo
+                                    ? { bg: 'var(--bg-hover)', color: 'var(--text-primary)' }
+                                    : {}
+                            }
+                            disabled={!prevVideo}
+                            onClick={() => prevVideo && onNavigateSibling(prevVideo.id)}
+                        >
+                            <ChevronLeft size={16} />
+                        </IconButton>
+                        <Text
+                            fontSize="xs"
+                            color="var(--text-secondary)"
+                            minW="46px"
+                            textAlign="center"
+                            fontFamily="mono"
+                        >
+                            {currentIndex + 1}/{siblingCount}
+                        </Text>
+                        <IconButton
+                            aria-label="Next video"
+                            size="xs"
+                            variant="ghost"
+                            color={nextVideo ? 'var(--text-secondary)' : 'var(--text-muted)'}
+                            _hover={
+                                nextVideo
+                                    ? { bg: 'var(--bg-hover)', color: 'var(--text-primary)' }
+                                    : {}
+                            }
+                            disabled={!nextVideo}
+                            onClick={() => nextVideo && onNavigateSibling(nextVideo.id)}
+                        >
+                            <ChevronRight size={16} />
+                        </IconButton>
+                    </Flex>
+                )}
+            </Flex>
+        </Flex>
+    );
+}

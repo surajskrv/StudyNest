@@ -1,8 +1,10 @@
-import { SimpleGrid, Box, Text, Flex } from '@chakra-ui/react';
-import { Library } from 'lucide-react';
+import { SimpleGrid, Box, Text, Flex, Button } from '@chakra-ui/react';
+import { Library, SearchX } from 'lucide-react';
 import type { Video, Playlist } from '../../db/db';
 import { VideoCard } from './VideoCard';
 import { PlaylistCard } from './PlaylistCard';
+
+export type LibraryFilter = 'all' | 'unwatched' | 'favorites' | 'playlists';
 
 export type LibraryGridItem =
     | { type: 'video'; data: Video }
@@ -11,35 +13,116 @@ export type LibraryGridItem =
 interface LibraryGridProps {
     items: LibraryGridItem[];
     searchQuery: string;
+    activeFilter?: LibraryFilter;
+    hasAnyItems?: boolean;
+    onResetFilters?: () => void;
     onUpdate: () => void;
 }
 
-export function LibraryGrid({ items, searchQuery, onUpdate }: LibraryGridProps) {
+function getFilteredEmptySubtext(searchQuery: string, activeFilter: LibraryFilter): string {
+    const filterNames: Record<LibraryFilter, string> = {
+        all: 'Library',
+        unwatched: 'Unwatched',
+        favorites: 'Favorites',
+        playlists: 'Playlists',
+    };
+
+    if (searchQuery) {
+        return activeFilter !== 'all'
+            ? `Nothing matches "${searchQuery}" in ${filterNames[activeFilter]}.`
+            : `No videos or playlists match "${searchQuery}".`;
+    }
+
+    switch (activeFilter) {
+        case 'unwatched':
+            return "You're all caught up — there are no unwatched videos or playlists.";
+        case 'favorites':
+            return 'No favorites yet. Click the star icon on any video or playlist to pin it here.';
+        case 'playlists':
+            return 'No playlists in your library yet. Paste a YouTube playlist URL above to import one.';
+        default:
+            return 'Try adjusting your search or active filter.';
+    }
+}
+
+export function LibraryGrid({
+    items,
+    searchQuery,
+    activeFilter = 'all',
+    hasAnyItems = false,
+    onResetFilters,
+    onUpdate,
+}: LibraryGridProps) {
     if (items.length === 0) {
+        const isFiltered = hasAnyItems;
+
         return (
             <Flex
                 direction="column"
                 align="center"
                 justify="center"
-                py={12}
-                px={4}
+                py={{ base: 12, md: 16 }}
+                px={6}
                 bg="var(--bg-secondary)"
                 borderWidth="1px"
                 borderColor="var(--border-color)"
                 borderRadius="xl"
                 textAlign="center"
-                gap={2}
+                gap={3}
             >
-                <Library size={24} color="var(--text-muted)" />
-                <Text color="var(--text-primary)" fontSize="sm" fontWeight="500">
-                    {searchQuery
-                        ? `No videos or playlists match "${searchQuery}".`
-                        : 'No videos or playlists yet.'}
+                <Flex
+                    align="center"
+                    justify="center"
+                    w={12}
+                    h={12}
+                    borderRadius="full"
+                    bg="var(--bg-tertiary)"
+                    borderWidth="1px"
+                    borderColor="var(--border-color)"
+                    color="var(--text-muted)"
+                    mb={1}
+                >
+                    {isFiltered ? <SearchX size={22} /> : <Library size={22} />}
+                </Flex>
+
+                <Text color="var(--text-primary)" fontSize="md" fontWeight="600">
+                    {isFiltered ? 'No matching items' : 'Your library is empty'}
                 </Text>
-                {!searchQuery && (
-                    <Text color="var(--text-muted)" fontSize="xs">
-                        Paste a YouTube link above or use Study Search to add your first lecture.
-                    </Text>
+
+                {isFiltered ? (
+                    <>
+                        <Text color="var(--text-secondary)" fontSize="sm" maxW="420px">
+                            {getFilteredEmptySubtext(searchQuery, activeFilter)}
+                        </Text>
+                        {onResetFilters && (searchQuery || activeFilter !== 'all') && (
+                            <Button
+                                type="button"
+                                size="xs"
+                                mt={1}
+                                variant="outline"
+                                borderColor="var(--border-color)"
+                                color="var(--text-secondary)"
+                                _hover={{
+                                    bg: 'var(--bg-hover)',
+                                    color: 'var(--text-primary)',
+                                    borderColor: 'var(--border-hover)',
+                                }}
+                                onClick={onResetFilters}
+                                px={3.5}
+                            >
+                                Clear filters
+                            </Button>
+                        )}
+                    </>
+                ) : (
+                    <>
+                        <Text color="var(--text-secondary)" fontSize="sm" maxW="420px">
+                            Save YouTube lectures and playlists in a clean, distraction-free study space.
+                        </Text>
+                        <Text color="var(--text-muted)" fontSize="xs" maxW="420px">
+                            Paste a YouTube playlist or video URL above to get started.
+                        </Text>
+                    </>
                 )}
             </Flex>
         );

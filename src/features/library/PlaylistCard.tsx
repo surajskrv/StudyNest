@@ -1,8 +1,12 @@
+import { useState } from 'react';
 import { Box, Text, Image, IconButton, Flex } from '@chakra-ui/react';
 import { Trash2, Star, CheckCircle, ListVideo, ChevronRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { Playlist, Video } from '../../db/db';
 import { deletePlaylistWithVideos, togglePlaylistFavorite, togglePlaylistWatched } from '../../db/db';
+import { formatDurationHuman } from '../../utils/duration';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { showErrorToast, showSuccessToast } from '../../utils/toast';
 
 interface PlaylistCardProps {
     playlist: Playlist;
@@ -12,11 +16,29 @@ interface PlaylistCardProps {
 
 export function PlaylistCard({ playlist, videos, onUpdate }: PlaylistCardProps) {
     const navigate = useNavigate();
+    const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+    const [isDeleting, setIsDeleting] = useState(false);
 
-    const handleDelete = async (e: React.MouseEvent) => {
+    const handleDeleteClick = (e: React.MouseEvent) => {
         e.stopPropagation();
-        await deletePlaylistWithVideos(playlist.id);
-        onUpdate();
+        setIsDeleteOpen(true);
+    };
+
+    const handleConfirmDelete = async () => {
+        setIsDeleting(true);
+        try {
+            await deletePlaylistWithVideos(playlist.id);
+            setIsDeleteOpen(false);
+            showSuccessToast('Removed from library', playlist.title);
+            onUpdate();
+        } catch (err) {
+            showErrorToast(
+                'Failed to delete playlist',
+                err instanceof Error ? err.message : 'Please try again.',
+            );
+        } finally {
+            setIsDeleting(false);
+        }
     };
 
     const handleToggleFavorite = async (e: React.MouseEvent) => {
@@ -37,177 +59,251 @@ export function PlaylistCard({ playlist, videos, onUpdate }: PlaylistCardProps) 
 
     const watchedCount = videos.filter((v) => v.watched).length;
     const progressPercent = videos.length > 0 ? Math.round((watchedCount / videos.length) * 100) : 0;
+    const totalDurationSeconds = videos.reduce((sum, v) => sum + (v.durationSeconds || 0), 0);
 
     return (
-        <Box
-            bg="var(--bg-secondary)"
-            borderWidth="1px"
-            borderColor="var(--border-color)"
-            borderRadius="lg"
-            overflow="hidden"
-            opacity={playlist.watched ? 0.55 : 1}
-            transition="all 0.2s"
-            cursor="pointer"
-            _hover={{
-                transform: 'translateY(-2px)',
-                borderColor: 'var(--border-hover)',
-                boxShadow: 'lg',
-                '& .card-overlay': { opacity: 1 },
-            }}
-            onClick={openPlaylist}
-            role="article"
-            aria-label={playlist.title}
-        >
-            {/* Thumbnail container */}
-            <Box position="relative" paddingTop="56.25%">
-                {playlist.thumbnailUrl ? (
-                    <Image
-                        src={playlist.thumbnailUrl}
-                        alt={playlist.title}
-                        position="absolute"
-                        top={0}
-                        left={0}
-                        w="100%"
-                        h="100%"
-                        objectFit="cover"
-                    />
-                ) : (
-                    <Flex
-                        position="absolute"
-                        top={0}
-                        left={0}
-                        w="100%"
-                        h="100%"
-                        bg="var(--bg-tertiary)"
-                        align="center"
-                        justify="center"
-                    >
-                        <ListVideo size={48} color="var(--text-muted)" />
-                    </Flex>
-                )}
+        <>
+            <Box
+                bg="var(--bg-secondary)"
+                borderWidth="1px"
+                borderColor="var(--border-color)"
+                borderRadius="lg"
+                overflow="hidden"
+                opacity={playlist.watched ? 0.75 : 1}
+                transition="all 0.2s"
+                cursor="pointer"
+                display="flex"
+                flexDirection="column"
+                h="100%"
+                _hover={{
+                    transform: 'translateY(-2px)',
+                    borderColor: 'var(--border-hover)',
+                    boxShadow: 'lg',
+                    opacity: 1,
+                    '& .card-overlay': { opacity: 1 },
+                    '& .card-open-btn': { transform: 'scale(1)' },
+                }}
+                onClick={openPlaylist}
+                role="article"
+                aria-label={playlist.title}
+            >
+                {/* Thumbnail container */}
+                <Box position="relative" paddingTop="56.25%" bg="var(--bg-tertiary)">
+                    {playlist.thumbnailUrl ? (
+                        <Image
+                            src={playlist.thumbnailUrl}
+                            alt={playlist.title}
+                            position="absolute"
+                            top={0}
+                            left={0}
+                            w="100%"
+                            h="100%"
+                            objectFit="cover"
+                        />
+                    ) : (
+                        <Flex
+                            position="absolute"
+                            top={0}
+                            left={0}
+                            w="100%"
+                            h="100%"
+                            bg="var(--bg-tertiary)"
+                            align="center"
+                            justify="center"
+                        >
+                            <ListVideo size={48} color="var(--text-muted)" />
+                        </Flex>
+                    )}
 
-                {/* Video count badge */}
-                <Box
-                    position="absolute"
-                    bottom={2}
-                    right={2}
-                    bg="blackAlpha.800"
-                    color="white"
-                    fontSize="xs"
-                    fontWeight="600"
-                    px={2}
-                    py={0.5}
-                    borderRadius="sm"
-                    display="flex"
-                    alignItems="center"
-                    gap={1}
-                >
-                    <ListVideo size={12} />
-                    {videos.length} videos
-                </Box>
-
-                {/* Hover overlay */}
-                <Flex
-                    className="card-overlay"
-                    position="absolute"
-                    top={0}
-                    left={0}
-                    right={0}
-                    bottom={0}
-                    bg="blackAlpha.500"
-                    opacity={0}
-                    transition="opacity 0.2s"
-                    align="center"
-                    justify="center"
-                >
-                    <Box bg="whiteAlpha.900" borderRadius="full" p={3}>
-                        <ChevronRight size={24} color="#000" />
-                    </Box>
-                </Flex>
-
-                {/* Favorite indicator */}
-                {playlist.favorite && (
-                    <Box position="absolute" top={2} left={2}>
-                        <Star size={18} color="#facc15" fill="#facc15" />
-                    </Box>
-                )}
-
-                {/* Watched indicator */}
-                {playlist.watched && (
-                    <Box position="absolute" top={2} right={2}>
-                        <CheckCircle size={18} color="#22c55e" fill="#22c55e" />
-                    </Box>
-                )}
-
-                {/* Playlist completion progress bar */}
-                {videos.length > 0 && (watchedCount > 0 || playlist.watched) && (
+                    {/* Video count badge */}
                     <Box
                         position="absolute"
-                        bottom={0}
+                        bottom={2.5}
+                        right={2}
+                        bg="rgba(0, 0, 0, 0.82)"
+                        color="white"
+                        fontSize="xs"
+                        fontWeight="600"
+                        px={2}
+                        py={0.5}
+                        borderRadius="sm"
+                        display="flex"
+                        alignItems="center"
+                        gap={1}
+                        zIndex={1}
+                    >
+                        <ListVideo size={12} />
+                        {videos.length} {videos.length === 1 ? 'video' : 'videos'}
+                    </Box>
+
+                    {/* Hover overlay */}
+                    <Flex
+                        className="card-overlay"
+                        position="absolute"
+                        top={0}
                         left={0}
                         right={0}
-                        h="3px"
+                        bottom={0}
                         bg="blackAlpha.600"
+                        opacity={0}
+                        transition="opacity 0.2s"
+                        align="center"
+                        justify="center"
+                        zIndex={2}
                     >
+                        <Flex
+                            className="card-open-btn"
+                            bg="white"
+                            borderRadius="full"
+                            p={3.5}
+                            align="center"
+                            justify="center"
+                            boxShadow="0 4px 18px rgba(0, 0, 0, 0.45)"
+                            transform="scale(0.9)"
+                            transition="transform 0.2s"
+                        >
+                            <ChevronRight size={28} color="#000" strokeWidth={2.5} />
+                        </Flex>
+                    </Flex>
+
+                    {/* Favorite indicator */}
+                    {playlist.favorite && (
+                        <Flex
+                            position="absolute"
+                            top={2}
+                            left={2}
+                            bg="rgba(0, 0, 0, 0.72)"
+                            p={1}
+                            borderRadius="full"
+                            zIndex={3}
+                        >
+                            <Star size={14} color="#facc15" fill="#facc15" />
+                        </Flex>
+                    )}
+
+                    {/* Watched badge */}
+                    {playlist.watched && (
+                        <Flex
+                            position="absolute"
+                            top={2}
+                            right={2}
+                            bg="rgba(0, 0, 0, 0.78)"
+                            borderWidth="1px"
+                            borderColor="rgba(34, 197, 94, 0.45)"
+                            px={2}
+                            py={0.5}
+                            borderRadius="full"
+                            align="center"
+                            gap={1}
+                            zIndex={3}
+                        >
+                            <CheckCircle size={12} color="#22c55e" />
+                            <Text fontSize="2xs" fontWeight="600" color="#4ade80">
+                                Watched
+                            </Text>
+                        </Flex>
+                    )}
+
+                    {/* Playlist completion progress bar */}
+                    {videos.length > 0 && (watchedCount > 0 || playlist.watched) && (
                         <Box
-                            h="100%"
-                            bg={playlist.watched || progressPercent === 100 ? '#22c55e' : 'var(--accent)'}
-                            w={`${playlist.watched ? 100 : progressPercent}%`}
-                            transition="width 0.2s"
-                        />
+                            position="absolute"
+                            bottom={0}
+                            left={0}
+                            right={0}
+                            h="3px"
+                            bg="blackAlpha.700"
+                            zIndex={3}
+                        >
+                            <Box
+                                h="100%"
+                                bg={playlist.watched || progressPercent === 100 ? 'var(--green)' : 'var(--accent)'}
+                                w={`${playlist.watched ? 100 : progressPercent}%`}
+                                transition="width 0.2s"
+                            />
+                        </Box>
+                    )}
+                </Box>
+
+                {/* Card content */}
+                <Flex p={3.5} direction="column" flex={1} justify="space-between">
+                    <Box>
+                        <Text
+                            fontSize="sm"
+                            fontWeight="600"
+                            color="var(--text-primary)"
+                            lineClamp={2}
+                            minH="2.5em"
+                        >
+                            {playlist.title}
+                        </Text>
+                        <Text fontSize="xs" color="var(--text-secondary)" mt={1} lineClamp={1}>
+                            {playlist.channelName}
+                        </Text>
+                        <Text
+                            fontSize="xs"
+                            color="var(--text-muted)"
+                            mt={0.5}
+                            lineClamp={1}
+                            fontVariantNumeric="tabular-nums"
+                        >
+                            {videos.length > 0
+                                ? `${watchedCount} of ${videos.length} watched · ${progressPercent}%`
+                                : 'No videos'}
+                            {totalDurationSeconds > 0 ? ` · ${formatDurationHuman(totalDurationSeconds)}` : ''}
+                        </Text>
                     </Box>
-                )}
-            </Box>
 
-            {/* Card content */}
-            <Box p={3}>
-                <Text
-                    fontSize="sm"
-                    fontWeight="600"
-                    color="var(--text-primary)"
-                    lineClamp={2}
-                    minH="2.5em"
-                >
-                    {playlist.title}
-                </Text>
-                <Text fontSize="xs" color="var(--text-secondary)" mt={1}>
-                    {playlist.channelName}
-                </Text>
-
-                {/* Action buttons */}
-                <Flex mt={2} gap={1} justify="flex-end">
-                    <IconButton
-                        aria-label={playlist.favorite ? 'Unpin from favorites' : 'Pin to favorites'}
-                        size="xs"
-                        variant="ghost"
-                        color={playlist.favorite ? '#facc15' : 'var(--text-muted)'}
-                        _hover={{ bg: 'rgba(250,204,21,0.15)', color: '#facc15' }}
-                        onClick={handleToggleFavorite}
-                    >
-                        <Star size={14} fill={playlist.favorite ? '#facc15' : 'none'} />
-                    </IconButton>
-                    <IconButton
-                        aria-label={playlist.watched ? 'Mark as unwatched' : 'Mark as watched'}
-                        size="xs"
-                        variant="ghost"
-                        color={playlist.watched ? '#22c55e' : 'var(--text-muted)'}
-                        _hover={{ bg: 'rgba(34,197,94,0.15)', color: '#22c55e' }}
-                        onClick={handleToggleWatched}
-                    >
-                        <CheckCircle size={14} fill={playlist.watched ? '#22c55e' : 'none'} stroke={playlist.watched ? 'var(--bg-secondary)' : 'currentColor'} />
-                    </IconButton>
-                    <IconButton
-                        aria-label="Delete playlist"
-                        size="xs"
-                        variant="ghost"
-                        color="var(--text-muted)"
-                        _hover={{ bg: 'rgba(239,68,68,0.15)', color: '#ef4444' }}
-                        onClick={handleDelete}
-                    >
-                        <Trash2 size={14} />
-                    </IconButton>
+                    {/* Action buttons */}
+                    <Flex mt={2.5} gap={1} justify="flex-end">
+                        <IconButton
+                            aria-label={playlist.favorite ? 'Unpin from favorites' : 'Pin to favorites'}
+                            size="sm"
+                            variant="ghost"
+                            color={playlist.favorite ? '#facc15' : 'var(--text-muted)'}
+                            _hover={{ bg: 'rgba(250,204,21,0.15)', color: '#facc15' }}
+                            onClick={handleToggleFavorite}
+                        >
+                            <Star size={15} fill={playlist.favorite ? '#facc15' : 'none'} />
+                        </IconButton>
+                        <IconButton
+                            aria-label={playlist.watched ? 'Mark as unwatched' : 'Mark as watched'}
+                            size="sm"
+                            variant="ghost"
+                            color={playlist.watched ? '#22c55e' : 'var(--text-muted)'}
+                            _hover={{ bg: 'rgba(34,197,94,0.15)', color: '#22c55e' }}
+                            onClick={handleToggleWatched}
+                        >
+                            <CheckCircle
+                                size={15}
+                                fill={playlist.watched ? '#22c55e' : 'none'}
+                                stroke={playlist.watched ? 'var(--bg-secondary)' : 'currentColor'}
+                            />
+                        </IconButton>
+                        <IconButton
+                            aria-label="Delete playlist"
+                            size="sm"
+                            variant="ghost"
+                            color="var(--text-muted)"
+                            _hover={{ bg: 'rgba(239,68,68,0.15)', color: '#ef4444' }}
+                            onClick={handleDeleteClick}
+                        >
+                            <Trash2 size={15} />
+                        </IconButton>
+                    </Flex>
                 </Flex>
             </Box>
-        </Box>
+
+            <ConfirmDialog
+                open={isDeleteOpen}
+                title="Delete this playlist?"
+                description="This will remove the playlist and all its videos from your library. This action cannot be undone."
+                confirmLabel="Delete"
+                destructive
+                isLoading={isDeleting}
+                onConfirm={handleConfirmDelete}
+                onCancel={() => setIsDeleteOpen(false)}
+            />
+        </>
     );
 }

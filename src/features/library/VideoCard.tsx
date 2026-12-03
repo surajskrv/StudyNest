@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { Box, Text, Image, IconButton, Flex } from '@chakra-ui/react';
 import { Trash2, Play, Star, CheckCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { Video } from '../../db/db';
 import { deleteVideo, toggleVideoFavorite, toggleVideoWatched } from '../../db/db';
 import { formatDuration } from '../../utils/duration';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { showErrorToast, showSuccessToast } from '../../utils/toast';
 
 interface VideoCardProps {
     video: Video;
@@ -12,11 +15,29 @@ interface VideoCardProps {
 
 export function VideoCard({ video, onUpdate }: VideoCardProps) {
     const navigate = useNavigate();
+    const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+    const [isDeleting, setIsDeleting] = useState(false);
 
-    const handleDelete = async (e: React.MouseEvent) => {
+    const handleDeleteClick = (e: React.MouseEvent) => {
         e.stopPropagation();
-        await deleteVideo(video.id);
-        onUpdate();
+        setIsDeleteOpen(true);
+    };
+
+    const handleConfirmDelete = async () => {
+        setIsDeleting(true);
+        try {
+            await deleteVideo(video.id);
+            setIsDeleteOpen(false);
+            showSuccessToast('Removed from library', video.title);
+            onUpdate();
+        } catch (err) {
+            showErrorToast(
+                'Failed to delete video',
+                err instanceof Error ? err.message : 'Please try again.',
+            );
+        } finally {
+            setIsDeleting(false);
+        }
     };
 
     const handleToggleFavorite = async (e: React.MouseEvent) => {
@@ -35,163 +56,242 @@ export function VideoCard({ video, onUpdate }: VideoCardProps) {
         navigate(`/watch/${video.id}`);
     };
 
+    const lastPosition = video.lastPositionSeconds ?? 0;
+    const hasProgress = !video.watched && lastPosition > 0;
+    const progressPercent =
+        video.watched
+            ? 100
+            : video.durationSeconds > 0
+              ? Math.min(100, Math.round((lastPosition / video.durationSeconds) * 100))
+              : hasProgress
+                ? 10
+                : 0;
+
     return (
-        <Box
-            bg="var(--bg-secondary)"
-            borderWidth="1px"
-            borderColor="var(--border-color)"
-            borderRadius="lg"
-            overflow="hidden"
-            cursor="pointer"
-            opacity={video.watched ? 0.55 : 1}
-            transition="all 0.2s"
-            _hover={{
-                transform: 'translateY(-2px)',
-                borderColor: 'var(--border-hover)',
-                boxShadow: 'lg',
-                '& .card-overlay': { opacity: 1 },
-            }}
-            onClick={handlePlay}
-            role="article"
-            aria-label={video.title}
-        >
-            {/* Thumbnail container */}
-            <Box position="relative" paddingTop="56.25%">
-                <Image
-                    src={video.thumbnailUrl}
-                    alt={video.title}
-                    position="absolute"
-                    top={0}
-                    left={0}
-                    w="100%"
-                    h="100%"
-                    objectFit="cover"
-                />
-
-                {/* Duration badge */}
-                {video.durationSeconds > 0 && (
-                    <Box
+        <>
+            <Box
+                bg="var(--bg-secondary)"
+                borderWidth="1px"
+                borderColor="var(--border-color)"
+                borderRadius="lg"
+                overflow="hidden"
+                cursor="pointer"
+                opacity={video.watched ? 0.75 : 1}
+                transition="all 0.2s"
+                display="flex"
+                flexDirection="column"
+                h="100%"
+                _hover={{
+                    transform: 'translateY(-2px)',
+                    borderColor: 'var(--border-hover)',
+                    boxShadow: 'lg',
+                    opacity: 1,
+                    '& .card-overlay': { opacity: 1 },
+                    '& .card-play-btn': { transform: 'scale(1)' },
+                }}
+                onClick={handlePlay}
+                role="article"
+                aria-label={video.title}
+            >
+                {/* Thumbnail container */}
+                <Box position="relative" paddingTop="56.25%" bg="var(--bg-tertiary)">
+                    <Image
+                        src={video.thumbnailUrl}
+                        alt={video.title}
                         position="absolute"
-                        bottom={2}
-                        right={2}
-                        bg="blackAlpha.800"
-                        color="white"
-                        fontSize="xs"
-                        fontWeight="600"
-                        px={1.5}
-                        py={0.5}
-                        borderRadius="sm"
-                    >
-                        {formatDuration(video.durationSeconds)}
-                    </Box>
-                )}
+                        top={0}
+                        left={0}
+                        w="100%"
+                        h="100%"
+                        objectFit="cover"
+                    />
 
-                {/* Hover overlay with play button */}
-                <Flex
-                    className="card-overlay"
-                    position="absolute"
-                    top={0}
-                    left={0}
-                    right={0}
-                    bottom={0}
-                    bg="blackAlpha.500"
-                    opacity={0}
-                    transition="opacity 0.2s"
-                    align="center"
-                    justify="center"
-                >
-                    <Box
-                        bg="whiteAlpha.900"
-                        borderRadius="full"
-                        p={3}
-                    >
-                        <Play size={24} color="#000" fill="#000" />
-                    </Box>
-                </Flex>
+                    {/* Duration badge */}
+                    {video.durationSeconds > 0 && (
+                        <Box
+                            position="absolute"
+                            bottom={2.5}
+                            right={2}
+                            bg="rgba(0, 0, 0, 0.82)"
+                            color="white"
+                            fontSize="xs"
+                            fontWeight="600"
+                            fontVariantNumeric="tabular-nums"
+                            px={1.5}
+                            py={0.5}
+                            borderRadius="sm"
+                            zIndex={1}
+                        >
+                            {formatDuration(video.durationSeconds)}
+                        </Box>
+                    )}
 
-                {/* Favorite indicator */}
-                {video.favorite && (
-                    <Box position="absolute" top={2} left={2}>
-                        <Star size={18} color="#facc15" fill="#facc15" />
-                    </Box>
-                )}
-
-                {/* Watched indicator */}
-                {video.watched && (
-                    <Box position="absolute" top={2} right={2}>
-                        <CheckCircle size={18} color="#22c55e" fill="#22c55e" />
-                    </Box>
-                )}
-
-                {/* Progress bar */}
-                {video.durationSeconds > 0 && (video.watched || (video.lastPositionSeconds ?? 0) > 0) && (
-                    <Box
+                    {/* Hover overlay with prominent play button */}
+                    <Flex
+                        className="card-overlay"
                         position="absolute"
-                        bottom={0}
+                        top={0}
                         left={0}
                         right={0}
-                        h="3px"
+                        bottom={0}
                         bg="blackAlpha.600"
+                        opacity={0}
+                        transition="opacity 0.2s"
+                        align="center"
+                        justify="center"
+                        zIndex={2}
                     >
+                        <Flex
+                            className="card-play-btn"
+                            bg="white"
+                            borderRadius="full"
+                            p={3.5}
+                            align="center"
+                            justify="center"
+                            boxShadow="0 4px 18px rgba(0, 0, 0, 0.45)"
+                            transform="scale(0.9)"
+                            transition="transform 0.2s"
+                        >
+                            <Play size={24} color="#000" fill="#000" style={{ marginLeft: '2px' }} />
+                        </Flex>
+                    </Flex>
+
+                    {/* Favorite indicator */}
+                    {video.favorite && (
+                        <Flex
+                            position="absolute"
+                            top={2}
+                            left={2}
+                            bg="rgba(0, 0, 0, 0.72)"
+                            p={1}
+                            borderRadius="full"
+                            zIndex={3}
+                        >
+                            <Star size={14} color="#facc15" fill="#facc15" />
+                        </Flex>
+                    )}
+
+                    {/* Watched badge */}
+                    {video.watched && (
+                        <Flex
+                            position="absolute"
+                            top={2}
+                            right={2}
+                            bg="rgba(0, 0, 0, 0.78)"
+                            borderWidth="1px"
+                            borderColor="rgba(34, 197, 94, 0.45)"
+                            px={2}
+                            py={0.5}
+                            borderRadius="full"
+                            align="center"
+                            gap={1}
+                            zIndex={3}
+                        >
+                            <CheckCircle size={12} color="#22c55e" />
+                            <Text fontSize="2xs" fontWeight="600" color="#4ade80">
+                                Watched
+                            </Text>
+                        </Flex>
+                    )}
+
+                    {/* Progress bar */}
+                    {(video.watched || (video.durationSeconds > 0 && lastPosition > 0) || hasProgress) && (
                         <Box
-                            h="100%"
-                            bg={video.watched ? '#22c55e' : 'var(--accent)'}
-                            w={`${video.watched ? 100 : Math.min(100, Math.round(((video.lastPositionSeconds ?? 0) / video.durationSeconds) * 100))}%`}
-                            transition="width 0.2s"
-                        />
+                            position="absolute"
+                            bottom={0}
+                            left={0}
+                            right={0}
+                            h="3px"
+                            bg="blackAlpha.700"
+                            zIndex={3}
+                        >
+                            <Box
+                                h="100%"
+                                bg={video.watched ? 'var(--green)' : 'var(--accent)'}
+                                w={`${progressPercent}%`}
+                                transition="width 0.2s"
+                            />
+                        </Box>
+                    )}
+                </Box>
+
+                {/* Card content */}
+                <Flex p={3.5} direction="column" flex={1} justify="space-between">
+                    <Box>
+                        <Text
+                            fontSize="sm"
+                            fontWeight="600"
+                            color="var(--text-primary)"
+                            lineClamp={2}
+                            minH="2.5em"
+                        >
+                            {video.title}
+                        </Text>
+                        <Text fontSize="xs" color="var(--text-secondary)" mt={1} lineClamp={1}>
+                            {video.channelName}
+                        </Text>
+                        {hasProgress && (
+                            <Text
+                                fontSize="xs"
+                                color="var(--text-muted)"
+                                mt={0.5}
+                                fontVariantNumeric="tabular-nums"
+                            >
+                                Resume at {formatDuration(lastPosition)}
+                            </Text>
+                        )}
                     </Box>
-                )}
-            </Box>
 
-            {/* Card content */}
-            <Box p={3}>
-                <Text
-                    fontSize="sm"
-                    fontWeight="600"
-                    color="var(--text-primary)"
-                    lineClamp={2}
-                    minH="2.5em"
-                >
-                    {video.title}
-                </Text>
-                <Text fontSize="xs" color="var(--text-secondary)" mt={1}>
-                    {video.channelName}
-                </Text>
-
-                {/* Action buttons */}
-                <Flex mt={2} gap={1} justify="flex-end">
-                    <IconButton
-                        aria-label={video.favorite ? 'Unpin from favorites' : 'Pin to favorites'}
-                        size="xs"
-                        variant="ghost"
-                        color={video.favorite ? '#facc15' : 'var(--text-muted)'}
-                        _hover={{ bg: 'rgba(250,204,21,0.15)', color: '#facc15' }}
-                        onClick={handleToggleFavorite}
-                    >
-                        <Star size={14} fill={video.favorite ? '#facc15' : 'none'} />
-                    </IconButton>
-                    <IconButton
-                        aria-label={video.watched ? 'Mark as unwatched' : 'Mark as watched'}
-                        size="xs"
-                        variant="ghost"
-                        color={video.watched ? '#22c55e' : 'var(--text-muted)'}
-                        _hover={{ bg: 'rgba(34,197,94,0.15)', color: '#22c55e' }}
-                        onClick={handleToggleWatched}
-                    >
-                        <CheckCircle size={14} fill={video.watched ? '#22c55e' : 'none'} stroke={video.watched ? 'var(--bg-secondary)' : 'currentColor'} />
-                    </IconButton>
-                    <IconButton
-                        aria-label="Delete video"
-                        size="xs"
-                        variant="ghost"
-                        color="var(--text-muted)"
-                        _hover={{ bg: 'rgba(239,68,68,0.15)', color: '#ef4444' }}
-                        onClick={handleDelete}
-                    >
-                        <Trash2 size={14} />
-                    </IconButton>
+                    {/* Action buttons */}
+                    <Flex mt={2.5} gap={1} justify="flex-end">
+                        <IconButton
+                            aria-label={video.favorite ? 'Unpin from favorites' : 'Pin to favorites'}
+                            size="sm"
+                            variant="ghost"
+                            color={video.favorite ? '#facc15' : 'var(--text-muted)'}
+                            _hover={{ bg: 'rgba(250,204,21,0.15)', color: '#facc15' }}
+                            onClick={handleToggleFavorite}
+                        >
+                            <Star size={15} fill={video.favorite ? '#facc15' : 'none'} />
+                        </IconButton>
+                        <IconButton
+                            aria-label={video.watched ? 'Mark as unwatched' : 'Mark as watched'}
+                            size="sm"
+                            variant="ghost"
+                            color={video.watched ? '#22c55e' : 'var(--text-muted)'}
+                            _hover={{ bg: 'rgba(34,197,94,0.15)', color: '#22c55e' }}
+                            onClick={handleToggleWatched}
+                        >
+                            <CheckCircle
+                                size={15}
+                                fill={video.watched ? '#22c55e' : 'none'}
+                                stroke={video.watched ? 'var(--bg-secondary)' : 'currentColor'}
+                            />
+                        </IconButton>
+                        <IconButton
+                            aria-label="Delete video"
+                            size="sm"
+                            variant="ghost"
+                            color="var(--text-muted)"
+                            _hover={{ bg: 'rgba(239,68,68,0.15)', color: '#ef4444' }}
+                            onClick={handleDeleteClick}
+                        >
+                            <Trash2 size={15} />
+                        </IconButton>
+                    </Flex>
                 </Flex>
             </Box>
-        </Box>
+
+            <ConfirmDialog
+                open={isDeleteOpen}
+                title="Delete this video?"
+                description={`This will remove "${video.title}" and its study progress from your library. This action cannot be undone.`}
+                confirmLabel="Delete"
+                destructive
+                isLoading={isDeleting}
+                onConfirm={handleConfirmDelete}
+                onCancel={() => setIsDeleteOpen(false)}
+            />
+        </>
     );
 }

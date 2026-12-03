@@ -47,6 +47,7 @@ export interface YouTubePlayer {
     isMuted(): boolean;
     loadModule?(moduleName: string): void;
     unloadModule?(moduleName: string): void;
+    setOption?(moduleName: string, option: string, value: unknown): void;
 }
 
 type PlayerError =

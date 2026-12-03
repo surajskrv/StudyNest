@@ -94,6 +94,8 @@ export function PlayerPage() {
     const clickTimeoutRef = useRef<number | null>(null);
     const lastSavedPositionRef = useRef(0);
     const autoWatchedRef = useRef(false);
+    const captionsEnforcedRef = useRef(false);
+    const captionsEnabledRef = useRef(false);
 
     const { onPlaybackRateChange, getFocusedSeconds, isActive } = useSessionTracker(
         videoId ?? null,
@@ -117,6 +119,7 @@ export function PlayerPage() {
     useEffect(() => {
         lastSavedPositionRef.current = 0;
         autoWatchedRef.current = false;
+        captionsEnforcedRef.current = false;
     }, [videoId]);
 
     useEffect(() => {
@@ -238,9 +241,24 @@ export function PlayerPage() {
         [videoId, activeTag],
     );
 
+    const disablePlayerCaptions = useCallback((player: YouTubePlayer) => {
+        try {
+            player.setOption?.('captions', 'track', {});
+            player.setOption?.('cc', 'track', {});
+            player.unloadModule?.('captions');
+            player.unloadModule?.('cc');
+        } catch {
+            // Ignore if captions module is unavailable
+        }
+    }, []);
+
     const handlePlayerReady = useCallback(
         (player: YouTubePlayer) => {
             playerRef.current = player;
+            if (!captionsEnabledRef.current) {
+                disablePlayerCaptions(player);
+            }
+
             const initialVol = player.getVolume?.();
             if (typeof initialVol === 'number' && !Number.isNaN(initialVol)) {
                 setVolume(Math.round(initialVol));
@@ -254,7 +272,7 @@ export function PlayerPage() {
             setCurrentTime(resumeTime);
             lastSavedPositionRef.current = resumeTime;
         },
-        [video?.lastPositionSeconds, getSafeResumePosition],
+        [video?.lastPositionSeconds, getSafeResumePosition, disablePlayerCaptions],
     );
 
     const handleStateChange = useCallback(
@@ -266,6 +284,12 @@ export function PlayerPage() {
                 const d = player.getDuration?.() ?? 0;
                 setCurrentTime(t);
                 if (d > 0) setVideoDuration(d);
+                if (state === PLAYER_STATE_PLAYING && !captionsEnforcedRef.current) {
+                    captionsEnforcedRef.current = true;
+                    if (!captionsEnabledRef.current) {
+                        disablePlayerCaptions(player);
+                    }
+                }
             }
             setIsPlaying(state === PLAYER_STATE_PLAYING);
             if (state === PLAYER_STATE_PLAYING) setIsEnded(false);
@@ -278,7 +302,7 @@ export function PlayerPage() {
             }
             void saveCurrentPosition();
         },
-        [saveCurrentPosition, markWatchedIfNeeded, videoId],
+        [saveCurrentPosition, markWatchedIfNeeded, videoId, disablePlayerCaptions],
     );
 
     const handleTogglePlayPause = useCallback(() => {
@@ -466,15 +490,16 @@ export function PlayerPage() {
         if (!player) return;
         setCaptionsEnabled((prev) => {
             const next = !prev;
+            captionsEnabledRef.current = next;
             if (next) {
                 player.loadModule?.('captions');
             } else {
-                player.unloadModule?.('captions');
+                disablePlayerCaptions(player);
             }
             showHudMessage(next ? 'Captions On' : 'Captions Off');
             return next;
         });
-    }, [showHudMessage]);
+    }, [showHudMessage, disablePlayerCaptions]);
 
     useEffect(() => {
         if (loopA === null || loopB === null || loopB <= loopA) return;

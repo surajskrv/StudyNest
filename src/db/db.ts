@@ -295,6 +295,19 @@ export async function getSessionsByVideoId(videoId: string): Promise<StudySessio
     return db.studySessions.where('videoId').equals(videoId).toArray();
 }
 
+/** Latest study session timestamp (ms) keyed by videoId */
+export async function getLatestActivityByVideo(): Promise<Record<string, number>> {
+    const sessions = await db.studySessions.toArray();
+    const latest: Record<string, number> = {};
+    for (const session of sessions) {
+        const ts = Date.parse(session.endTime || session.startTime);
+        if (!Number.isNaN(ts) && ts > (latest[session.videoId] ?? 0)) {
+            latest[session.videoId] = ts;
+        }
+    }
+    return latest;
+}
+
 /** Aggregate study minutes per day for heatmap */
 export async function getDailyStudyMinutes(): Promise<{ date: string; totalMinutes: number }[]> {
     const sessions = await db.studySessions.toArray();

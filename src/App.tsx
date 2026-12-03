@@ -12,6 +12,7 @@ import { PlaylistPage } from './pages/PlaylistPage';
 import { SearchPage } from './pages/SearchPage';
 import { useInstallPrompt } from './hooks/useInstallPrompt';
 import { initializeVideoLogSync } from './services/videoLogSync';
+import { AppToaster } from './components/ui/Toaster';
 
 function InstallBanner() {
     const { canPrompt, promptInstall, dismiss } = useInstallPrompt();
@@ -83,6 +84,7 @@ export default function App() {
             <ErrorBoundary>
                 <BrowserRouter>
                     <AppContent />
+                    <AppToaster />
                     <Analytics />
                 </BrowserRouter>
             </ErrorBoundary>

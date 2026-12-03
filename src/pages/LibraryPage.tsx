@@ -1,19 +1,31 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Box, Heading, Flex, Text, Input } from '@chakra-ui/react';
-import { Library, Search } from 'lucide-react';
-import { getVideos, getPlaylists, type Video, type Playlist } from '../db/db';
-import { LibraryGrid, type LibraryGridItem } from '../features/library/LibraryGrid';
+import { Box, Heading, Flex, Text, Input, IconButton } from '@chakra-ui/react';
+import { Library, Search, X } from 'lucide-react';
+import {
+    getVideos,
+    getPlaylists,
+    getLatestActivityByVideo,
+    type Video,
+    type Playlist,
+} from '../db/db';
+import {
+    LibraryGrid,
+    type LibraryFilter,
+    type LibraryGridItem,
+} from '../features/library/LibraryGrid';
 import { AddVideoForm } from '../features/library/AddVideoForm';
 import { ClipboardAddDialog } from '../features/library/ClipboardAddDialog';
+import { ContinueWatchingSection } from '../features/library/ContinueWatchingSection';
+import { computeContinueWatchingItems } from '../features/library/continueWatching';
 import { FilterPills } from '../components/ui/FilterPills';
 import { useClipboardYouTubeDetection } from '../hooks/useClipboardYouTubeDetection';
 import { addVideoByUrl, importPlaylist } from '../services/youtube';
-
-type LibraryFilter = 'all' | 'unwatched' | 'favorites' | 'playlists';
+import { showErrorToast, showSuccessToast } from '../utils/toast';
 
 export function LibraryPage() {
     const [videos, setVideos] = useState<Video[]>([]);
     const [playlists, setPlaylists] = useState<Playlist[]>([]);
+    const [latestActivityByVideo, setLatestActivityByVideo] = useState<Record<string, number>>({});
     const [searchQuery, setSearchQuery] = useState('');
     const [activeFilter, setActiveFilter] = useState<LibraryFilter>('all');
     const [isAddingFromClipboard, setIsAddingFromClipboard] = useState(false);
@@ -28,9 +40,14 @@ export function LibraryPage() {
 
     const loadData = useCallback(async () => {
         try {
-            const [allVideos, allPlaylists] = await Promise.all([getVideos(), getPlaylists()]);
+            const [allVideos, allPlaylists, latestActivity] = await Promise.all([
+                getVideos(),
+                getPlaylists(),
+                getLatestActivityByVideo(),
+            ]);
             setVideos(allVideos);
             setPlaylists(allPlaylists);
+            setLatestActivityByVideo(latestActivity);
         } catch (err) {
             console.error('Failed to load library data:', err);
         }
@@ -38,11 +55,12 @@ export function LibraryPage() {
 
     useEffect(() => {
         let cancelled = false;
-        void Promise.all([getVideos(), getPlaylists()])
-            .then(([allVideos, allPlaylists]) => {
+        void Promise.all([getVideos(), getPlaylists(), getLatestActivityByVideo()])
+            .then(([allVideos, allPlaylists, latestActivity]) => {
                 if (cancelled) return;
                 setVideos(allVideos);
                 setPlaylists(allPlaylists);
+                setLatestActivityByVideo(latestActivity);
             })
             .catch((err) => {
                 console.error('Failed to load library data:', err);
@@ -62,21 +80,35 @@ export function LibraryPage() {
         setIsAddingFromClipboard(true);
         setClipboardAddError(null);
         try {
-            if (detectedContent.type === 'video') {
-                await addVideoByUrl(detectedContent.url);
-            } else {
-                await importPlaylist(detectedContent.url);
-            }
+            const added =
+                detectedContent.type === 'video'
+                    ? await addVideoByUrl(detectedContent.url)
+                    : await importPlaylist(detectedContent.url);
             dismissClipboard();
+            showSuccessToast('Added to library', added.title);
             void loadData();
         } catch (err) {
-            setClipboardAddError(err instanceof Error ? err.message : 'Failed to add from clipboard');
+            const msg = err instanceof Error ? err.message : 'Failed to add from clipboard';
+            setClipboardAddError(msg);
+            showErrorToast('Could not add to library', msg);
         } finally {
             setIsAddingFromClipboard(false);
         }
     }, [detectedContent, dismissClipboard, loadData]);
 
     const query = searchQuery.toLowerCase().trim();
+
+    const hasAnyLibraryItems = useMemo(
+        () =>
+            playlists.length > 0 ||
+            videos.some((v) => v.sourceType === 'manual' || !v.playlistId),
+        [videos, playlists],
+    );
+
+    const continueWatchingItems = useMemo(
+        () => computeContinueWatchingItems(videos, playlists, latestActivityByVideo, 6),
+        [videos, playlists, latestActivityByVideo],
+    );
 
     const allSortedItems = useMemo(() => {
         const standalone = videos.filter((v) => v.sourceType === 'manual' || !v.playlistId);
@@ -151,24 +183,50 @@ export function LibraryPage() {
         return allSortedItems;
     }, [allSortedItems, activeFilter]);
 
+    const handleResetFilters = useCallback(() => {
+        setSearchQuery('');
+        setActiveFilter('all');
+    }, []);
+
     return (
-        <Box w="100%" py={{ base: 5, md: 7 }} px={{ base: 3, md: 6 }}>
+        <Box w="100%" py={{ base: 6, md: 8 }} px={{ base: 3, md: 6 }}>
             <Box maxW="1280px" mx="auto">
-                <Flex direction="column" align="center" mb={6}>
-                    <Flex align="center" gap={2} mb={2}>
+                {/* Header & Controls */}
+                <Flex direction="column" align="center" mb={{ base: 6, md: 8 }}>
+                    <Flex align="center" gap={2.5} mb={2}>
                         <Library size={24} color="var(--text-primary)" />
-                        <Heading size="lg" color="var(--text-primary)">Library</Heading>
+                        <Heading size="lg" color="var(--text-primary)">
+                            Library
+                        </Heading>
                     </Flex>
 
-                    <Text color="var(--text-secondary)" fontSize="sm" mb={5} textAlign="center">
+                    <Text color="var(--text-secondary)" fontSize="sm" mb={6} textAlign="center">
                         Add YouTube videos or playlists to study without distractions.
                     </Text>
 
-                    <Flex direction="column" gap={3} w="100%" maxW="640px">
-                        <AddVideoForm onAdded={() => void loadData()} />
+                    <Flex direction="column" gap={3.5} w="100%" maxW="660px">
+                        {/* Elevated Add Form */}
+                        <Box
+                            bg="var(--bg-secondary)"
+                            borderWidth="1px"
+                            borderColor="var(--border-color)"
+                            borderRadius="xl"
+                            p={{ base: 3, sm: 3.5 }}
+                            boxShadow="0 4px 20px rgba(0, 0, 0, 0.25)"
+                        >
+                            <AddVideoForm onAdded={() => void loadData()} />
+                        </Box>
 
+                        {/* Search input */}
                         <Box position="relative" w="100%">
-                            <Box position="absolute" left={3} top="50%" transform="translateY(-50%)" zIndex={1}>
+                            <Box
+                                position="absolute"
+                                left={3}
+                                top="50%"
+                                transform="translateY(-50%)"
+                                zIndex={1}
+                                pointerEvents="none"
+                            >
                                 <Search size={16} color="var(--text-muted)" />
                             </Box>
                             <Input
@@ -176,29 +234,61 @@ export function LibraryPage() {
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder="Filter your library by title or channel..."
                                 pl={10}
+                                pr={searchQuery ? 9 : 3}
                                 size="md"
                                 bg="var(--bg-secondary)"
                                 borderColor="var(--border-color)"
                                 color="var(--text-primary)"
                                 _placeholder={{ color: 'var(--text-muted)' }}
-                                _focus={{ borderColor: 'var(--text-secondary)', boxShadow: '0 0 0 1px var(--text-secondary)' }}
+                                _focus={{
+                                    borderColor: 'var(--text-secondary)',
+                                    boxShadow: '0 0 0 1px var(--text-secondary)',
+                                }}
                                 _hover={{ borderColor: 'var(--border-hover)' }}
-                                borderRadius="md"
+                                borderRadius="lg"
                             />
+                            {searchQuery && (
+                                <IconButton
+                                    aria-label="Clear search"
+                                    size="xs"
+                                    variant="ghost"
+                                    position="absolute"
+                                    right={2}
+                                    top="50%"
+                                    transform="translateY(-50%)"
+                                    color="var(--text-muted)"
+                                    _hover={{ color: 'var(--text-primary)', bg: 'var(--bg-hover)' }}
+                                    onClick={() => setSearchQuery('')}
+                                >
+                                    <X size={14} />
+                                </IconButton>
+                            )}
                         </Box>
                     </Flex>
-
-                    <Box mt={4}>
-                        <FilterPills
-                            options={filterOptions}
-                            value={activeFilter}
-                            onChange={setActiveFilter}
-                            justify="center"
-                        />
-                    </Box>
                 </Flex>
 
-                <LibraryGrid items={orderedItems} searchQuery={query} onUpdate={() => void loadData()} />
+                {/* Continue Watching Section */}
+                <ContinueWatchingSection items={continueWatchingItems} />
+
+                {/* Filter Pills */}
+                <Box mb={5}>
+                    <FilterPills
+                        options={filterOptions}
+                        value={activeFilter}
+                        onChange={setActiveFilter}
+                        justify="center"
+                    />
+                </Box>
+
+                {/* Main Library Grid */}
+                <LibraryGrid
+                    items={orderedItems}
+                    searchQuery={query}
+                    activeFilter={activeFilter}
+                    hasAnyItems={hasAnyLibraryItems}
+                    onResetFilters={handleResetFilters}
+                    onUpdate={() => void loadData()}
+                />
             </Box>
 
             <ClipboardAddDialog

@@ -74,16 +74,21 @@ export function NavBar() {
             <Flex
                 maxW="1280px"
                 mx="auto"
-                px={{ base: 3, md: 6 }}
+                px={{ base: 2.5, md: 6 }}
                 h="56px"
                 align="center"
                 justify="space-between"
-                gap={2}
+                gap={1.5}
             >
                 <RouterLink to="/">
-                    <Flex align="center" gap={2}>
+                    <Flex align="center" gap={2} flexShrink={0}>
                         <Play size={18} fill="white" color="white" />
-                        <Text fontWeight="700" fontSize="md" color="var(--text-primary)" letterSpacing="-0.01em">
+                        <Text
+                            fontWeight="700"
+                            fontSize={{ base: 'sm', sm: 'md' }}
+                            color="var(--text-primary)"
+                            letterSpacing="-0.01em"
+                        >
                             StudyNest
                         </Text>
                     </Flex>
@@ -175,7 +180,7 @@ export function NavBar() {
                         h="32px"
                         w="32px"
                         minW="32px"
-                        marginRight="5px"
+                        mr={{ base: 0.5, sm: '5px' }}
                         p={0}
                         bg="var(--accent)"
                         color="var(--bg-primary)"
@@ -202,6 +207,7 @@ export function NavBar() {
                     </IconButton>
 
                     <Flex
+                        display={{ base: 'none', sm: 'flex' }}
                         align="center"
                         justify="center"
                         h="32px"
@@ -235,7 +241,7 @@ export function NavBar() {
                                 <Flex
                                     align="center"
                                     gap={1.5}
-                                    px={3}
+                                    px={{ base: 2.5, sm: 3 }}
                                     py={1.5}
                                     borderRadius="md"
                                     bg={isActive ? 'var(--bg-active)' : 'transparent'}

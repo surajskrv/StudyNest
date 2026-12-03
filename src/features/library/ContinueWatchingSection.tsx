@@ -1,5 +1,6 @@
-import { Box, Flex, Heading, Image, SimpleGrid, Text } from '@chakra-ui/react';
-import { History, ListVideo, Play } from 'lucide-react';
+import { useState } from 'react';
+import { Box, Flex, Heading, Image, Text } from '@chakra-ui/react';
+import { History, ListVideo, Play, Video as VideoIcon } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { formatDuration } from '../../utils/duration';
 import type { ContinueWatchingItem } from './continueWatching';
@@ -10,8 +11,18 @@ interface ContinueWatchingSectionProps {
 
 export function ContinueWatchingSection({ items }: ContinueWatchingSectionProps) {
     const navigate = useNavigate();
+    const [failedUrls, setFailedUrls] = useState<Set<string>>(() => new Set());
 
     if (items.length === 0) return null;
+
+    const handleImageError = (url: string) => {
+        setFailedUrls((prev) => {
+            if (prev.has(url)) return prev;
+            const next = new Set(prev);
+            next.add(url);
+            return next;
+        });
+    };
 
     return (
         <Box mb={7}>
@@ -27,7 +38,21 @@ export function ContinueWatchingSection({ items }: ContinueWatchingSectionProps)
                 </Text>
             </Flex>
 
-            <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} gap={3}>
+            <Box
+                display={{ base: 'flex', md: 'grid' }}
+                gridTemplateColumns={{
+                    md: 'repeat(2, minmax(0, 1fr))',
+                    lg: 'repeat(3, minmax(0, 1fr))',
+                }}
+                gap={3}
+                overflowX={{ base: 'auto', md: 'visible' }}
+                pb={{ base: 2, md: 0 }}
+                css={{
+                    scrollSnapType: 'x mandatory',
+                    '&::-webkit-scrollbar': { display: 'none' },
+                    scrollbarWidth: 'none',
+                }}
+            >
                 {items.map((item) => {
                     const isVideo = item.kind === 'video';
                     const id = isVideo ? item.video.id : item.playlist.id;
@@ -35,6 +60,7 @@ export function ContinueWatchingSection({ items }: ContinueWatchingSectionProps)
                     const thumbnailUrl = isVideo
                         ? item.video.thumbnailUrl
                         : item.playlist.thumbnailUrl;
+                    const showFallback = !thumbnailUrl || failedUrls.has(thumbnailUrl);
 
                     const subtitle = isVideo
                         ? item.video.durationSeconds > 0
@@ -49,6 +75,8 @@ export function ContinueWatchingSection({ items }: ContinueWatchingSectionProps)
                     return (
                         <Flex
                             key={`${item.kind}-${id}`}
+                            minW={{ base: '84%', sm: '320px', md: '0' }}
+                            flexShrink={{ base: 0, md: 1 }}
                             bg="var(--bg-secondary)"
                             borderWidth="1px"
                             borderColor="var(--border-color)"
@@ -58,6 +86,7 @@ export function ContinueWatchingSection({ items }: ContinueWatchingSectionProps)
                             align="center"
                             cursor="pointer"
                             transition="all 0.18s"
+                            css={{ scrollSnapAlign: 'start' }}
                             _hover={{
                                 borderColor: 'var(--border-hover)',
                                 bg: 'var(--bg-tertiary)',
@@ -81,25 +110,32 @@ export function ContinueWatchingSection({ items }: ContinueWatchingSectionProps)
                             {/* Thumbnail */}
                             <Box
                                 position="relative"
-                                w={{ base: '108px', sm: '120px' }}
-                                h={{ base: '61px', sm: '68px' }}
+                                w={{ base: '104px', sm: '120px' }}
+                                h={{ base: '59px', sm: '68px' }}
                                 borderRadius="md"
                                 overflow="hidden"
                                 bg="var(--bg-tertiary)"
                                 flexShrink={0}
                             >
-                                {thumbnailUrl ? (
+                                {showFallback ? (
+                                    <Flex w="100%" h="100%" align="center" justify="center">
+                                        {isVideo ? (
+                                            <VideoIcon size={20} color="var(--text-muted)" />
+                                        ) : (
+                                            <ListVideo size={22} color="var(--text-muted)" />
+                                        )}
+                                    </Flex>
+                                ) : (
                                     <Image
                                         src={thumbnailUrl}
                                         alt={title}
+                                        loading="lazy"
+                                        decoding="async"
+                                        onError={() => handleImageError(thumbnailUrl)}
                                         w="100%"
                                         h="100%"
                                         objectFit="cover"
                                     />
-                                ) : (
-                                    <Flex w="100%" h="100%" align="center" justify="center">
-                                        <ListVideo size={22} color="var(--text-muted)" />
-                                    </Flex>
                                 )}
 
                                 {!isVideo && (
@@ -139,12 +175,13 @@ export function ContinueWatchingSection({ items }: ContinueWatchingSectionProps)
 
                             {/* Info + Continue action */}
                             <Flex direction="column" flex={1} minW={0} justify="space-between" gap={1.5}>
-                                <Box>
+                                <Box minW={0}>
                                     <Text
                                         fontSize="sm"
                                         fontWeight="600"
                                         color="var(--text-primary)"
                                         lineClamp={1}
+                                        overflowWrap="anywhere"
                                     >
                                         {title}
                                     </Text>
@@ -195,7 +232,7 @@ export function ContinueWatchingSection({ items }: ContinueWatchingSectionProps)
                         </Flex>
                     );
                 })}
-            </SimpleGrid>
+            </Box>
         </Box>
     );
 }

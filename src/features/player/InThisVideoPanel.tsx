@@ -12,6 +12,7 @@ interface InThisVideoPanelProps {
     duration: number;
     playlistVideos: Video[];
     fullWidth?: boolean;
+    inBottomSheet?: boolean;
     onSeek: (seconds: number) => void;
     onSelectLecture: (videoId: string) => void;
     onClose?: () => void;
@@ -41,6 +42,7 @@ export function InThisVideoPanel({
     duration,
     playlistVideos,
     fullWidth = false,
+    inBottomSheet = false,
     onSeek,
     onSelectLecture,
     onClose,
@@ -68,41 +70,49 @@ export function InThisVideoPanel({
 
     return (
         <Box
-            w={{ base: '100%', lg: fullWidth ? '100%' : '360px' }}
+            w={inBottomSheet ? '100%' : { base: '100%', lg: fullWidth ? '100%' : '360px' }}
             flexShrink={0}
-            bg="var(--bg-secondary)"
-            borderWidth="1px"
+            bg={inBottomSheet ? 'transparent' : 'var(--bg-secondary)'}
+            borderWidth={inBottomSheet ? '0' : '1px'}
             borderColor="var(--border-color)"
-            borderRadius="xl"
+            borderRadius={inBottomSheet ? 'none' : 'xl'}
             overflow="hidden"
         >
             {/* Header matching YouTube's "In this video" */}
-            <Flex
-                align="center"
-                justify="space-between"
-                px={4}
-                pt={3.5}
-                pb={2}
-            >
-                <Text fontSize="md" fontWeight="700" color="var(--text-primary)">
-                    In this video
-                </Text>
-                {onClose && (
-                    <IconButton
-                        aria-label="Close panel"
-                        size="xs"
-                        variant="ghost"
-                        color="var(--text-secondary)"
-                        _hover={{ bg: 'var(--bg-hover)', color: 'var(--text-primary)' }}
-                        onClick={onClose}
-                    >
-                        <X size={16} />
-                    </IconButton>
-                )}
-            </Flex>
+            {!inBottomSheet && (
+                <Flex
+                    align="center"
+                    justify="space-between"
+                    px={4}
+                    pt={3.5}
+                    pb={2}
+                >
+                    <Text fontSize="md" fontWeight="700" color="var(--text-primary)">
+                        In this video
+                    </Text>
+                    {onClose && (
+                        <IconButton
+                            aria-label="Close panel"
+                            size="xs"
+                            variant="ghost"
+                            color="var(--text-secondary)"
+                            _hover={{ bg: 'var(--bg-hover)', color: 'var(--text-primary)' }}
+                            onClick={onClose}
+                        >
+                            <X size={16} />
+                        </IconButton>
+                    )}
+                </Flex>
+            )}
 
             {/* Tabs */}
-            <Flex gap={2} px={4} pb={3} borderBottomWidth="1px" borderColor="var(--border-color)">
+            <Flex
+                gap={2}
+                px={inBottomSheet ? 1 : 4}
+                pb={3}
+                borderBottomWidth="1px"
+                borderColor="var(--border-color)"
+            >
                 {hasChapters && (
                     <Button
                         size="xs"
@@ -138,7 +148,12 @@ export function InThisVideoPanel({
             </Flex>
 
             {/* Content list */}
-            <Box maxH={{ base: '340px', lg: '540px' }} overflowY="auto" p={2}>
+            <Box
+                maxH={inBottomSheet ? 'none' : { base: '340px', lg: '540px' }}
+                overflowY={inBottomSheet ? 'visible' : 'auto'}
+                p={inBottomSheet ? 1 : 2}
+                pt={2}
+            >
                 {activeTab === 'chapters' ? (
                     <Flex direction="column" gap={1}>
                         {chapters.map((ch, idx) => {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Box, Text, Image, IconButton, Flex } from '@chakra-ui/react';
 import { Trash2, Star, CheckCircle, ListVideo, ChevronRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -17,7 +17,7 @@ interface PlaylistCardProps {
     onDelete?: (playlistId: string, title: string) => void | Promise<void>;
 }
 
-export function PlaylistCard({
+export const PlaylistCard = memo(function PlaylistCard({
     playlist,
     videos,
     onUpdate,
@@ -28,6 +28,9 @@ export function PlaylistCard({
     const navigate = useNavigate();
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
+    const [failedThumbnailUrl, setFailedThumbnailUrl] = useState<string | null>(null);
+    const showFallbackThumbnail =
+        !playlist.thumbnailUrl || failedThumbnailUrl === playlist.thumbnailUrl;
 
     const handleDeleteClick = (e: React.MouseEvent) => {
         e.stopPropagation();
@@ -112,18 +115,7 @@ export function PlaylistCard({
             >
                 {/* Thumbnail container */}
                 <Box position="relative" paddingTop="56.25%" bg="var(--bg-tertiary)">
-                    {playlist.thumbnailUrl ? (
-                        <Image
-                            src={playlist.thumbnailUrl}
-                            alt={playlist.title}
-                            position="absolute"
-                            top={0}
-                            left={0}
-                            w="100%"
-                            h="100%"
-                            objectFit="cover"
-                        />
-                    ) : (
+                    {showFallbackThumbnail ? (
                         <Flex
                             position="absolute"
                             top={0}
@@ -136,6 +128,20 @@ export function PlaylistCard({
                         >
                             <ListVideo size={48} color="var(--text-muted)" />
                         </Flex>
+                    ) : (
+                        <Image
+                            src={playlist.thumbnailUrl}
+                            alt={playlist.title}
+                            loading="lazy"
+                            decoding="async"
+                            onError={() => setFailedThumbnailUrl(playlist.thumbnailUrl)}
+                            position="absolute"
+                            top={0}
+                            left={0}
+                            w="100%"
+                            h="100%"
+                            objectFit="cover"
+                        />
                     )}
 
                     {/* Video count badge */}
@@ -249,14 +255,15 @@ export function PlaylistCard({
                 </Box>
 
                 {/* Card content */}
-                <Flex p={3.5} direction="column" flex={1} justify="space-between">
-                    <Box>
+                <Flex p={3.5} direction="column" flex={1} justify="space-between" minW={0}>
+                    <Box minW={0}>
                         <Text
                             fontSize="sm"
                             fontWeight="600"
                             color="var(--text-primary)"
                             lineClamp={2}
                             minH="2.5em"
+                            overflowWrap="anywhere"
                         >
                             {playlist.title}
                         </Text>
@@ -300,10 +307,12 @@ export function PlaylistCard({
                     </Box>
 
                     {/* Action buttons */}
-                    <Flex mt={2.5} gap={1} justify="flex-end">
+                    <Flex mt={2.5} gap={{ base: 2, sm: 1 }} justify="flex-end">
                         <IconButton
                             aria-label={playlist.favorite ? 'Unpin from favorites' : 'Pin to favorites'}
                             size="sm"
+                            minW={{ base: '36px', sm: '32px' }}
+                            minH={{ base: '36px', sm: '32px' }}
                             variant="ghost"
                             color={playlist.favorite ? '#facc15' : 'var(--text-muted)'}
                             _hover={{ bg: 'rgba(250,204,21,0.15)', color: '#facc15' }}
@@ -314,6 +323,8 @@ export function PlaylistCard({
                         <IconButton
                             aria-label={playlist.watched ? 'Mark as unwatched' : 'Mark as watched'}
                             size="sm"
+                            minW={{ base: '36px', sm: '32px' }}
+                            minH={{ base: '36px', sm: '32px' }}
                             variant="ghost"
                             color={playlist.watched ? '#22c55e' : 'var(--text-muted)'}
                             _hover={{ bg: 'rgba(34,197,94,0.15)', color: '#22c55e' }}
@@ -328,6 +339,8 @@ export function PlaylistCard({
                         <IconButton
                             aria-label="Delete playlist"
                             size="sm"
+                            minW={{ base: '36px', sm: '32px' }}
+                            minH={{ base: '36px', sm: '32px' }}
                             variant="ghost"
                             color="var(--text-muted)"
                             _hover={{ bg: 'rgba(239,68,68,0.15)', color: '#ef4444' }}
@@ -351,4 +364,4 @@ export function PlaylistCard({
             />
         </>
     );
-}
+});

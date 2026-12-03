@@ -13,12 +13,17 @@ import { computeContinueWatchingItems } from '../features/library/continueWatchi
 import { FilterPills } from '../components/ui/FilterPills';
 import { useClipboardYouTubeDetection } from '../hooks/useClipboardYouTubeDetection';
 import { useLibraryData } from '../hooks/useLibraryData';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { addVideoByUrl, importPlaylist } from '../services/youtube';
 import { showErrorToast, showSuccessToast } from '../utils/toast';
 
 export function LibraryPage() {
-    const { videos, playlists, latestActivityByVideo, loadData, actions } = useLibraryData();
+    const { videos, playlists, latestActivityByVideo, isLoading, loadData, actions } =
+        useLibraryData();
+    const isOnline = useOnlineStatus();
     const [searchQuery, setSearchQuery] = useState('');
+    const debouncedSearchQuery = useDebouncedValue(searchQuery, 300);
     const [activeFilter, setActiveFilter] = useState<LibraryFilter>('all');
     const [isAddingFromClipboard, setIsAddingFromClipboard] = useState(false);
     const [clipboardAddError, setClipboardAddError] = useState<string | null>(null);
@@ -37,6 +42,13 @@ export function LibraryPage() {
 
     const handleClipboardAdd = useCallback(async () => {
         if (!detectedContent) return;
+        if (!isOnline) {
+            const msg =
+                "You're offline. Connect to the internet to add new YouTube videos or playlists.";
+            setClipboardAddError(msg);
+            showErrorToast('Offline', msg);
+            return;
+        }
         setIsAddingFromClipboard(true);
         setClipboardAddError(null);
         try {
@@ -54,9 +66,20 @@ export function LibraryPage() {
         } finally {
             setIsAddingFromClipboard(false);
         }
-    }, [detectedContent, dismissClipboard, loadData]);
+    }, [detectedContent, dismissClipboard, loadData, isOnline]);
 
-    const query = searchQuery.toLowerCase().trim();
+    const query = (searchQuery === '' ? '' : debouncedSearchQuery).toLowerCase().trim();
+
+    const videosByPlaylist = useMemo(() => {
+        const map = new Map<string, typeof videos>();
+        for (const v of videos) {
+            if (!v.playlistId) continue;
+            const list = map.get(v.playlistId);
+            if (list) list.push(v);
+            else map.set(v.playlistId, [v]);
+        }
+        return map;
+    }, [videos]);
 
     const hasAnyLibraryItems = useMemo(
         () =>
@@ -85,11 +108,10 @@ export function LibraryPage() {
                   (p) =>
                       p.title.toLowerCase().includes(query) ||
                       p.channelName.toLowerCase().includes(query) ||
-                      videos.some(
+                      (videosByPlaylist.get(p.id) ?? []).some(
                           (v) =>
-                              v.playlistId === p.id &&
-                              (v.title.toLowerCase().includes(query) ||
-                                  v.channelName.toLowerCase().includes(query)),
+                              v.title.toLowerCase().includes(query) ||
+                              v.channelName.toLowerCase().includes(query),
                       ),
               )
             : playlists;
@@ -100,7 +122,7 @@ export function LibraryPage() {
                 (data): LibraryGridItem => ({
                     type: 'playlist',
                     data,
-                    videos: videos.filter((v) => v.playlistId === data.id),
+                    videos: videosByPlaylist.get(data.id) ?? [],
                 }),
             ),
         ];
@@ -112,7 +134,7 @@ export function LibraryPage() {
         });
 
         return items;
-    }, [videos, playlists, query]);
+    }, [videos, playlists, videosByPlaylist, query]);
 
     const filterOptions = useMemo(
         () => [
@@ -244,6 +266,7 @@ export function LibraryPage() {
                 <LibraryGrid
                     items={orderedItems}
                     searchQuery={query}
+                    isLoading={isLoading}
                     activeFilter={activeFilter}
                     hasAnyItems={hasAnyLibraryItems}
                     onResetFilters={handleResetFilters}

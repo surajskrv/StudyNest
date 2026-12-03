@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { ChakraProvider, defaultSystem, Box, Flex, Text, Button } from '@chakra-ui/react';
-import { Download, X } from 'lucide-react';
+import { Download, WifiOff, X } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { NavBar } from './components/NavBar';
@@ -11,6 +11,7 @@ import { AnalyticsPage } from './pages/AnalyticsPage';
 import { PlaylistPage } from './pages/PlaylistPage';
 import { SearchPage } from './pages/SearchPage';
 import { useInstallPrompt } from './hooks/useInstallPrompt';
+import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { initializeVideoLogSync } from './services/videoLogSync';
 import { AppToaster } from './components/ui/Toaster';
 
@@ -58,12 +59,37 @@ function InstallBanner() {
     );
 }
 
+function OfflineBanner() {
+    const isOnline = useOnlineStatus();
+    if (isOnline) return null;
+
+    return (
+        <Flex
+            bg="rgba(245, 158, 11, 0.12)"
+            borderBottomWidth="1px"
+            borderColor="rgba(245, 158, 11, 0.28)"
+            px={4}
+            py={2}
+            align="center"
+            justify="center"
+            gap={2}
+            textAlign="center"
+        >
+            <WifiOff size={14} color="#fbbf24" style={{ flexShrink: 0 }} />
+            <Text fontSize="xs" color="#fde68a">
+                You&apos;re offline — your saved library and study progress are available locally.
+            </Text>
+        </Flex>
+    );
+}
+
 function AppContent() {
     useEffect(() => initializeVideoLogSync(), []);
 
     return (
         <Box minH="100vh" display="flex" flexDirection="column" bg="var(--bg-primary)">
             <NavBar />
+            <OfflineBanner />
             <InstallBanner />
             <Box flex={1}>
                 <Routes>

@@ -22,7 +22,18 @@ export function FilterPills<T extends string>({
     justify = 'flex-start',
 }: FilterPillsProps<T>) {
     return (
-        <Flex gap={2} wrap="wrap" justify={justify}>
+        <Flex
+            gap={2}
+            wrap={{ base: 'nowrap', sm: 'wrap' }}
+            justify={{ base: 'flex-start', sm: justify }}
+            overflowX={{ base: 'auto', sm: 'visible' }}
+            pb={{ base: 1, sm: 0 }}
+            w="100%"
+            css={{
+                '&::-webkit-scrollbar': { display: 'none' },
+                scrollbarWidth: 'none',
+            }}
+        >
             {options.map((opt) => {
                 const isActive = value === opt.value;
                 return (
@@ -30,6 +41,8 @@ export function FilterPills<T extends string>({
                         key={opt.value}
                         type="button"
                         size="xs"
+                        minH={{ base: '34px', sm: '28px' }}
+                        flexShrink={0}
                         borderRadius="full"
                         px={3.5}
                         bg={isActive ? 'var(--accent)' : 'var(--bg-secondary)'}

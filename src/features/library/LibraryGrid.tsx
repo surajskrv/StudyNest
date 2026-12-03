@@ -1,9 +1,11 @@
-import { SimpleGrid, Box, Text, Flex, Button } from '@chakra-ui/react';
+import { Text, Flex, Button, SimpleGrid } from '@chakra-ui/react';
 import { Library, SearchX } from 'lucide-react';
 import type { Video, Playlist } from '../../db/db';
 import type { LibraryActions } from '../../hooks/useLibraryData';
 import { VideoCard } from './VideoCard';
 import { PlaylistCard } from './PlaylistCard';
+import { SkeletonCard } from './SkeletonCard';
+import { VirtualizedGrid } from '../../components/ui/VirtualizedGrid';
 
 export type LibraryFilter = 'all' | 'unwatched' | 'favorites' | 'playlists';
 
@@ -14,6 +16,7 @@ export type LibraryGridItem =
 interface LibraryGridProps {
     items: LibraryGridItem[];
     searchQuery: string;
+    isLoading?: boolean;
     activeFilter?: LibraryFilter;
     hasAnyItems?: boolean;
     onResetFilters?: () => void;
@@ -50,12 +53,23 @@ function getFilteredEmptySubtext(searchQuery: string, activeFilter: LibraryFilte
 export function LibraryGrid({
     items,
     searchQuery,
+    isLoading = false,
     activeFilter = 'all',
     hasAnyItems = false,
     onResetFilters,
     onUpdate,
     actions,
 }: LibraryGridProps) {
+    if (isLoading && items.length === 0) {
+        return (
+            <SimpleGrid columns={{ base: 1, sm: 2, md: 3, lg: 4 }} gap={{ base: 3, md: 4 }}>
+                {Array.from({ length: 8 }).map((_, i) => (
+                    <SkeletonCard key={i} />
+                ))}
+            </SimpleGrid>
+        );
+    }
+
     if (items.length === 0) {
         const isFiltered = hasAnyItems;
 
@@ -132,34 +146,30 @@ export function LibraryGrid({
     }
 
     return (
-        <SimpleGrid
-            columns={{ base: 1, sm: 2, md: 3, lg: 4 }}
-            gap={{ base: 3, md: 4 }}
-            role="list"
-            aria-label="Video library"
-        >
-            {items.map((item) => (
-                <Box key={`${item.type}-${item.data.id}`} role="listitem">
-                    {item.type === 'video' ? (
-                        <VideoCard
-                            video={item.data}
-                            onUpdate={onUpdate}
-                            onToggleFavorite={actions?.toggleVideoFavorite}
-                            onToggleWatched={actions?.toggleVideoWatched}
-                            onDelete={actions?.deleteVideo}
-                        />
-                    ) : (
-                        <PlaylistCard
-                            playlist={item.data}
-                            videos={item.videos}
-                            onUpdate={onUpdate}
-                            onToggleFavorite={actions?.togglePlaylistFavorite}
-                            onToggleWatched={actions?.togglePlaylistWatched}
-                            onDelete={actions?.deletePlaylist}
-                        />
-                    )}
-                </Box>
-            ))}
-        </SimpleGrid>
+        <VirtualizedGrid
+            items={items}
+            getItemKey={(item) => `${item.type}-${item.data.id}`}
+            ariaLabel="Video library"
+            renderItem={(item) =>
+                item.type === 'video' ? (
+                    <VideoCard
+                        video={item.data}
+                        onUpdate={onUpdate}
+                        onToggleFavorite={actions?.toggleVideoFavorite}
+                        onToggleWatched={actions?.toggleVideoWatched}
+                        onDelete={actions?.deleteVideo}
+                    />
+                ) : (
+                    <PlaylistCard
+                        playlist={item.data}
+                        videos={item.videos}
+                        onUpdate={onUpdate}
+                        onToggleFavorite={actions?.togglePlaylistFavorite}
+                        onToggleWatched={actions?.togglePlaylistWatched}
+                        onDelete={actions?.deletePlaylist}
+                    />
+                )
+            }
+        />
     );
 }

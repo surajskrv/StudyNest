@@ -18,6 +18,7 @@ import { showErrorToast, showSuccessToast } from '../utils/toast';
 import { VideoCard } from '../features/library/VideoCard';
 import { SkeletonCard } from '../features/library/SkeletonCard';
 import { PlaylistHeader } from '../features/library/PlaylistHeader';
+import { VirtualizedGrid } from '../components/ui/VirtualizedGrid';
 
 export function PlaylistPage() {
     const { playlistId } = useParams<{ playlistId: string }>();
@@ -159,6 +160,15 @@ export function PlaylistPage() {
                             <Text fontSize="sm">Library</Text>
                         </Flex>
                     </Box>
+                    <Box
+                        h={{ base: '220px', md: '168px' }}
+                        bg="var(--bg-secondary)"
+                        borderWidth="1px"
+                        borderColor="var(--border-color)"
+                        borderRadius="xl"
+                        mb={6}
+                        opacity={0.6}
+                    />
                     <SimpleGrid columns={{ base: 1, sm: 2, md: 3, lg: 4 }} gap={{ base: 3, md: 4 }}>
                         {Array.from({ length: 8 }).map((_, i) => (
                             <SkeletonCard key={i} />
@@ -210,14 +220,33 @@ export function PlaylistPage() {
                     onDelete={() => void handleDelete()}
                 />
 
-                <SimpleGrid
-                    columns={{ base: 1, sm: 2, md: 3, lg: 4 }}
-                    gap={{ base: 3, md: 4 }}
-                    role="list"
-                    aria-label="Playlist videos"
-                >
-                    {sortedVideos.map((video) => (
-                        <Box key={video.id} role="listitem">
+                {sortedVideos.length === 0 ? (
+                    <Flex
+                        direction="column"
+                        align="center"
+                        justify="center"
+                        py={12}
+                        px={4}
+                        bg="var(--bg-secondary)"
+                        borderWidth="1px"
+                        borderColor="var(--border-color)"
+                        borderRadius="xl"
+                        textAlign="center"
+                        gap={2}
+                    >
+                        <Text color="var(--text-primary)" fontSize="sm" fontWeight="600">
+                            This playlist has no videos
+                        </Text>
+                        <Text color="var(--text-muted)" fontSize="xs">
+                            All videos were removed or none could be imported.
+                        </Text>
+                    </Flex>
+                ) : (
+                    <VirtualizedGrid
+                        items={sortedVideos}
+                        getItemKey={(video) => video.id}
+                        ariaLabel="Playlist videos"
+                        renderItem={(video) => (
                             <VideoCard
                                 video={video}
                                 onUpdate={() => void loadData()}
@@ -225,9 +254,9 @@ export function PlaylistPage() {
                                 onToggleWatched={handleToggleVideoWatched}
                                 onDelete={handleDeleteVideo}
                             />
-                        </Box>
-                    ))}
-                </SimpleGrid>
+                        )}
+                    />
+                )}
             </Box>
         </Box>
     );

@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Box, Flex, Text, Button, Textarea, IconButton } from '@chakra-ui/react';
-import { BookmarkPlus, Play, StickyNote, Trash2 } from 'lucide-react';
+import { BookmarkPlus, ChevronUp, Play, StickyNote, Trash2 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import { addVideoNote, deleteVideoNote, getVideoNotes, type VideoNote } from '../../db/db';
 import { formatDuration } from '../../utils/duration';
+import { MobileBottomSheet } from '../../components/ui/MobileBottomSheet';
 
 interface VideoNotesPanelProps {
     videoId: string;
@@ -34,6 +35,7 @@ export function VideoNotesPanel({
     const [notes, setNotes] = useState<VideoNote[]>([]);
     const [draft, setDraft] = useState('');
     const [saving, setSaving] = useState(false);
+    const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
 
     const loadNotes = useCallback(async () => {
         const items = await getVideoNotes(videoId);
@@ -90,39 +92,8 @@ export function VideoNotesPanel({
         }
     };
 
-    return (
-        <Box
-            mt={6}
-            p={{ base: 3.5, md: 4 }}
-            bg="var(--bg-secondary)"
-            borderWidth="1px"
-            borderColor="var(--border-color)"
-            borderRadius="xl"
-        >
-            <Flex align="center" justify="space-between" mb={3} gap={2} wrap="wrap">
-                <Flex align="center" gap={2}>
-                    <BookmarkPlus size={16} color="var(--text-primary)" />
-                    <Text fontSize="sm" fontWeight="600" color="var(--text-primary)">
-                        Timestamped Notes
-                    </Text>
-                    <Box
-                        px={2}
-                        py={0.5}
-                        borderRadius="full"
-                        bg="var(--bg-tertiary)"
-                        borderWidth="1px"
-                        borderColor="var(--border-color)"
-                    >
-                        <Text fontSize="2xs" fontFamily="mono" color="var(--text-secondary)">
-                            {notes.length}
-                        </Text>
-                    </Box>
-                </Flex>
-                <Text fontSize="xs" color="var(--text-muted)">
-                    Ctrl/⌘ + Enter to save
-                </Text>
-            </Flex>
-
+    const notesContent = (
+        <>
             <Flex direction={{ base: 'column', sm: 'row' }} gap={2.5} mb={4}>
                 <Textarea
                     value={draft}
@@ -152,6 +123,7 @@ export function VideoNotesPanel({
                     disabled={!draft.trim()}
                     loading={saving}
                     alignSelf={{ base: 'stretch', sm: 'flex-end' }}
+                    minH={{ base: '38px', sm: '32px' }}
                     px={4}
                     gap={1.5}
                     fontWeight="600"
@@ -211,12 +183,15 @@ export function VideoNotesPanel({
                                             color: 'var(--bg-primary)',
                                             borderColor: 'var(--accent)',
                                         }}
-                                        onClick={() => onSeek(note.timestampSeconds)}
+                                        onClick={() => {
+                                            onSeek(note.timestampSeconds);
+                                            setMobileSheetOpen(false);
+                                        }}
                                         fontFamily="mono"
                                         fontWeight="600"
                                         flexShrink={0}
                                         px={2.5}
-                                        h="26px"
+                                        h="28px"
                                         borderRadius="full"
                                         gap={1.5}
                                         title={`Jump to ${formatDuration(note.timestampSeconds)}`}
@@ -246,6 +221,8 @@ export function VideoNotesPanel({
                                 <IconButton
                                     aria-label="Delete note"
                                     size="xs"
+                                    minW="30px"
+                                    minH="30px"
                                     variant="ghost"
                                     color="var(--text-muted)"
                                     _hover={{ color: '#ef4444', bg: 'rgba(239,68,68,0.12)' }}
@@ -259,6 +236,102 @@ export function VideoNotesPanel({
                     })}
                 </Flex>
             )}
-        </Box>
+        </>
+    );
+
+    return (
+        <>
+            {/* Mobile compact trigger bar -> opens bottom sheet */}
+            <Flex
+                display={{ base: 'flex', md: 'none' }}
+                mt={4}
+                p={3.5}
+                bg="var(--bg-secondary)"
+                borderWidth="1px"
+                borderColor="var(--border-color)"
+                borderRadius="xl"
+                align="center"
+                justify="space-between"
+                cursor="pointer"
+                _hover={{ borderColor: 'var(--border-hover)', bg: 'var(--bg-tertiary)' }}
+                onClick={() => setMobileSheetOpen(true)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setMobileSheetOpen(true);
+                    }
+                }}
+            >
+                <Flex align="center" gap={2.5}>
+                    <BookmarkPlus size={16} color="var(--text-primary)" />
+                    <Text fontSize="sm" fontWeight="600" color="var(--text-primary)">
+                        Timestamped Notes
+                    </Text>
+                    <Box
+                        px={2}
+                        py={0.5}
+                        borderRadius="full"
+                        bg="var(--bg-tertiary)"
+                        borderWidth="1px"
+                        borderColor="var(--border-color)"
+                    >
+                        <Text fontSize="2xs" fontFamily="mono" color="var(--text-secondary)">
+                            {notes.length}
+                        </Text>
+                    </Box>
+                </Flex>
+                <Flex align="center" gap={1} color="var(--text-secondary)" fontSize="xs" fontWeight="500">
+                    <Text>Open</Text>
+                    <ChevronUp size={15} />
+                </Flex>
+            </Flex>
+
+            <MobileBottomSheet
+                open={mobileSheetOpen}
+                title={`Timestamped Notes (${notes.length})`}
+                onClose={() => setMobileSheetOpen(false)}
+            >
+                {notesContent}
+            </MobileBottomSheet>
+
+            {/* Desktop inline notes panel */}
+            <Box
+                display={{ base: 'none', md: 'block' }}
+                mt={6}
+                p={4}
+                bg="var(--bg-secondary)"
+                borderWidth="1px"
+                borderColor="var(--border-color)"
+                borderRadius="xl"
+            >
+                <Flex align="center" justify="space-between" mb={3} gap={2} wrap="wrap">
+                    <Flex align="center" gap={2}>
+                        <BookmarkPlus size={16} color="var(--text-primary)" />
+                        <Text fontSize="sm" fontWeight="600" color="var(--text-primary)">
+                            Timestamped Notes
+                        </Text>
+                        <Box
+                            px={2}
+                            py={0.5}
+                            borderRadius="full"
+                            bg="var(--bg-tertiary)"
+                            borderWidth="1px"
+                            borderColor="var(--border-color)"
+                        >
+                            <Text fontSize="2xs" fontFamily="mono" color="var(--text-secondary)">
+                                {notes.length}
+                            </Text>
+                        </Box>
+                    </Flex>
+                    <Text fontSize="xs" color="var(--text-muted)">
+                        Ctrl/⌘ + Enter to save
+                    </Text>
+                </Flex>
+
+                {notesContent}
+            </Box>
+        </>
     );
 }

@@ -121,12 +121,14 @@ export function PlayerYouTubeBar({
                 onSeek={onSeekTo}
             />
 
-            <Flex align="center" justify="space-between" gap={2} mt={0.5}>
+            <Flex align="center" justify="space-between" gap={{ base: 1, sm: 2 }} mt={0.5}>
                 {/* Left controls */}
-                <Flex align="center" gap={{ base: 0.5, md: 1 }} minW={0}>
+                <Flex align="center" gap={{ base: 0, md: 1 }} minW={0}>
                     <IconButton
                         aria-label={isPlaying ? 'Pause (Space)' : 'Play (Space)'}
                         size="sm"
+                        minW={{ base: '34px', md: '32px' }}
+                        minH={{ base: '34px', md: '32px' }}
                         variant="ghost"
                         color="white"
                         _hover={{ bg: 'rgba(255,255,255,0.14)' }}
@@ -206,7 +208,7 @@ export function PlayerYouTubeBar({
                             w={volumeHovered ? '68px' : { base: '0px', md: '56px' }}
                             overflow="hidden"
                             transition="width 0.18s ease"
-                            display="flex"
+                            display={{ base: 'none', md: 'flex' }}
                             alignItems="center"
                         >
                             <input

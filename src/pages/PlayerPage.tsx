@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Box, Flex, Text } from '@chakra-ui/react';
+import { Box, Flex, Text, useBreakpointValue } from '@chakra-ui/react';
 import type { Video, VideoNote } from '../db/db';
 import type { YouTubePlayer } from '../features/player/PlayerEmbed';
 import { PlayerHeader } from '../features/player/PlayerHeader';
@@ -9,6 +9,7 @@ import { PlayerMain } from '../features/player/PlayerMain';
 import { PlayerDetails } from '../features/player/PlayerDetails';
 import { InThisVideoPanel } from '../features/player/InThisVideoPanel';
 import { VideoNotesPanel } from '../features/player/VideoNotesPanel';
+import { MobileBottomSheet } from '../components/ui/MobileBottomSheet';
 import { useSessionTracker } from '../hooks/useSessionTracker';
 import { useTheaterAndFocus } from '../hooks/useTheaterAndFocus';
 import { useFocusMode } from '../hooks/useFocusMode';
@@ -23,6 +24,8 @@ export function PlayerPage() {
     const [displaySeconds, setDisplaySeconds] = useState(0);
     const [videoNotes, setVideoNotes] = useState<VideoNote[]>([]);
     const [sidePanelOpen, setSidePanelOpen] = useState(true);
+    const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+    const isDesktop = useBreakpointValue({ base: false, lg: true }) ?? true;
 
     const playerRef = useRef<YouTubePlayer | null>(null);
     const playerWrapperRef = useRef<HTMLDivElement | null>(null);
@@ -109,7 +112,7 @@ export function PlayerPage() {
 
     const hasSideContent =
         chapters.length > 0 || (Boolean(video?.playlistId) && siblingVideos.length > 1);
-    const showSidePanel = !focusMode && hasSideContent && sidePanelOpen;
+    const showDesktopSidePanel = !focusMode && isDesktop && hasSideContent && sidePanelOpen;
     const liveTodaySeconds = todayBaselineSeconds + displaySeconds;
 
     return (
@@ -141,7 +144,7 @@ export function PlayerPage() {
                 maxW={
                     focusMode
                         ? { base: '100%', md: 'min(1160px, calc((100vh - 92px) * 16 / 9))' }
-                        : theaterMode || showSidePanel
+                        : theaterMode || showDesktopSidePanel
                           ? '1280px'
                           : '980px'
                 }
@@ -155,7 +158,7 @@ export function PlayerPage() {
                     <PlayerHeader
                         playlistId={video?.playlistId}
                         hasSideContent={hasSideContent}
-                        sidePanelOpen={sidePanelOpen}
+                        sidePanelOpen={isDesktop ? sidePanelOpen : mobileSheetOpen}
                         strictFocus={strictFocus}
                         theaterMode={theaterMode}
                         focusMode={focusMode}
@@ -163,7 +166,10 @@ export function PlayerPage() {
                         currentIndex={currentIndex}
                         prevVideo={prevVideo}
                         nextVideo={nextVideo}
-                        onOpenSidePanel={() => setSidePanelOpen(true)}
+                        onOpenSidePanel={() => {
+                            if (isDesktop) setSidePanelOpen(true);
+                            else setMobileSheetOpen(true);
+                        }}
                         onToggleStrictFocus={toggleStrictFocus}
                         onToggleTheaterMode={toggleTheaterMode}
                         onToggleFocusMode={toggleFocusMode}
@@ -174,7 +180,7 @@ export function PlayerPage() {
                 <Flex
                     direction={{
                         base: 'column',
-                        lg: showSidePanel && !theaterMode ? 'row' : 'column',
+                        lg: showDesktopSidePanel && !theaterMode ? 'row' : 'column',
                     }}
                     gap={5}
                     align="flex-start"
@@ -224,7 +230,8 @@ export function PlayerPage() {
                                 if (player.isFullscreen) {
                                     void player.toggleFullscreen();
                                 }
-                                setSidePanelOpen(true);
+                                if (isDesktop) setSidePanelOpen(true);
+                                else setMobileSheetOpen(true);
                             }}
                             onToggleTheater={toggleTheaterMode}
                             onToggleFullscreen={() => void player.toggleFullscreen()}
@@ -260,7 +267,7 @@ export function PlayerPage() {
                         )}
                     </Box>
 
-                    {showSidePanel && (
+                    {showDesktopSidePanel && (
                         <InThisVideoPanel
                             videoId={videoId}
                             fallbackThumbnail={video?.thumbnailUrl}
@@ -273,6 +280,32 @@ export function PlayerPage() {
                             onSelectLecture={navigateToSibling}
                             onClose={() => setSidePanelOpen(false)}
                         />
+                    )}
+
+                    {!focusMode && !isDesktop && hasSideContent && (
+                        <MobileBottomSheet
+                            open={mobileSheetOpen}
+                            title="In this video"
+                            onClose={() => setMobileSheetOpen(false)}
+                        >
+                            <InThisVideoPanel
+                                videoId={videoId}
+                                fallbackThumbnail={video?.thumbnailUrl}
+                                chapters={chapters}
+                                currentTime={player.currentTime}
+                                duration={player.videoDuration}
+                                playlistVideos={siblingVideos}
+                                inBottomSheet
+                                onSeek={(s) => {
+                                    player.handleSeekTo(s);
+                                    setMobileSheetOpen(false);
+                                }}
+                                onSelectLecture={(id) => {
+                                    setMobileSheetOpen(false);
+                                    navigateToSibling(id);
+                                }}
+                            />
+                        </MobileBottomSheet>
                     )}
                 </Flex>
             </Box>

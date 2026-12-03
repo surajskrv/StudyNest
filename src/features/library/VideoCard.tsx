@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Box, Text, Image, IconButton, Flex } from '@chakra-ui/react';
-import { Trash2, Play, Star, CheckCircle } from 'lucide-react';
+import { Trash2, Play, Star, CheckCircle, Video as VideoIcon } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { Video } from '../../db/db';
 import { deleteVideo, toggleVideoFavorite, toggleVideoWatched } from '../../db/db';
@@ -16,7 +16,7 @@ interface VideoCardProps {
     onDelete?: (videoId: string, title: string) => void | Promise<void>;
 }
 
-export function VideoCard({
+export const VideoCard = memo(function VideoCard({
     video,
     onUpdate,
     onToggleFavorite,
@@ -26,6 +26,9 @@ export function VideoCard({
     const navigate = useNavigate();
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
+    const [failedThumbnailUrl, setFailedThumbnailUrl] = useState<string | null>(null);
+    const showFallbackThumbnail =
+        !video.thumbnailUrl || failedThumbnailUrl === video.thumbnailUrl;
 
     const handleDeleteClick = (e: React.MouseEvent) => {
         e.stopPropagation();
@@ -117,16 +120,34 @@ export function VideoCard({
             >
                 {/* Thumbnail container */}
                 <Box position="relative" paddingTop="56.25%" bg="var(--bg-tertiary)">
-                    <Image
-                        src={video.thumbnailUrl}
-                        alt={video.title}
-                        position="absolute"
-                        top={0}
-                        left={0}
-                        w="100%"
-                        h="100%"
-                        objectFit="cover"
-                    />
+                    {showFallbackThumbnail ? (
+                        <Flex
+                            position="absolute"
+                            top={0}
+                            left={0}
+                            w="100%"
+                            h="100%"
+                            align="center"
+                            justify="center"
+                            bg="var(--bg-tertiary)"
+                        >
+                            <VideoIcon size={36} color="var(--text-muted)" />
+                        </Flex>
+                    ) : (
+                        <Image
+                            src={video.thumbnailUrl}
+                            alt={video.title}
+                            loading="lazy"
+                            decoding="async"
+                            onError={() => setFailedThumbnailUrl(video.thumbnailUrl)}
+                            position="absolute"
+                            top={0}
+                            left={0}
+                            w="100%"
+                            h="100%"
+                            objectFit="cover"
+                        />
+                    )}
 
                     {/* Duration badge */}
                     {video.durationSeconds > 0 && (
@@ -238,14 +259,15 @@ export function VideoCard({
                 </Box>
 
                 {/* Card content */}
-                <Flex p={3.5} direction="column" flex={1} justify="space-between">
-                    <Box>
+                <Flex p={3.5} direction="column" flex={1} justify="space-between" minW={0}>
+                    <Box minW={0}>
                         <Text
                             fontSize="sm"
                             fontWeight="600"
                             color="var(--text-primary)"
                             lineClamp={2}
                             minH="2.5em"
+                            overflowWrap="anywhere"
                         >
                             {video.title}
                         </Text>
@@ -265,10 +287,12 @@ export function VideoCard({
                     </Box>
 
                     {/* Action buttons */}
-                    <Flex mt={2.5} gap={1} justify="flex-end">
+                    <Flex mt={2.5} gap={{ base: 2, sm: 1 }} justify="flex-end">
                         <IconButton
                             aria-label={video.favorite ? 'Unpin from favorites' : 'Pin to favorites'}
                             size="sm"
+                            minW={{ base: '36px', sm: '32px' }}
+                            minH={{ base: '36px', sm: '32px' }}
                             variant="ghost"
                             color={video.favorite ? '#facc15' : 'var(--text-muted)'}
                             _hover={{ bg: 'rgba(250,204,21,0.15)', color: '#facc15' }}
@@ -279,6 +303,8 @@ export function VideoCard({
                         <IconButton
                             aria-label={video.watched ? 'Mark as unwatched' : 'Mark as watched'}
                             size="sm"
+                            minW={{ base: '36px', sm: '32px' }}
+                            minH={{ base: '36px', sm: '32px' }}
                             variant="ghost"
                             color={video.watched ? '#22c55e' : 'var(--text-muted)'}
                             _hover={{ bg: 'rgba(34,197,94,0.15)', color: '#22c55e' }}
@@ -293,6 +319,8 @@ export function VideoCard({
                         <IconButton
                             aria-label="Delete video"
                             size="sm"
+                            minW={{ base: '36px', sm: '32px' }}
+                            minH={{ base: '36px', sm: '32px' }}
                             variant="ghost"
                             color="var(--text-muted)"
                             _hover={{ bg: 'rgba(239,68,68,0.15)', color: '#ef4444' }}
@@ -316,4 +344,4 @@ export function VideoCard({
             />
         </>
     );
-}
+});

@@ -25,8 +25,15 @@ export function computeContinueWatchingItems(
     limit = 6,
 ): ContinueWatchingItem[] {
     const items: ContinueWatchingItem[] = [];
+    const videosByPlaylist = new Map<string, Video[]>();
 
     for (const video of videos) {
+        if (video.playlistId) {
+            const list = videosByPlaylist.get(video.playlistId);
+            if (list) list.push(video);
+            else videosByPlaylist.set(video.playlistId, [video]);
+        }
+
         const lastPos = video.lastPositionSeconds ?? 0;
         if (video.watched || lastPos <= 0) continue;
 
@@ -50,7 +57,7 @@ export function computeContinueWatchingItems(
     for (const playlist of playlists) {
         if (playlist.watched) continue;
 
-        const playlistVideos = videos.filter((v) => v.playlistId === playlist.id);
+        const playlistVideos = videosByPlaylist.get(playlist.id) ?? [];
         if (playlistVideos.length === 0) continue;
 
         const watchedCount = playlistVideos.filter((v) => v.watched).length;

@@ -128,6 +128,7 @@ export function FocusModeBar({
 
                 <Button
                     size="xs"
+                    minH={{ base: '34px', sm: '28px' }}
                     variant="outline"
                     bg="var(--bg-secondary)"
                     color="var(--text-primary)"

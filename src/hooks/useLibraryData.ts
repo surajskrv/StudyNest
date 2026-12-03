@@ -27,6 +27,7 @@ export function useLibraryData() {
     const [videos, setVideos] = useState<Video[]>([]);
     const [playlists, setPlaylists] = useState<Playlist[]>([]);
     const [latestActivityByVideo, setLatestActivityByVideo] = useState<Record<string, number>>({});
+    const [isLoading, setIsLoading] = useState(true);
 
     const loadData = useCallback(async () => {
         try {
@@ -38,8 +39,10 @@ export function useLibraryData() {
             setVideos(allVideos);
             setPlaylists(allPlaylists);
             setLatestActivityByVideo(latestActivity);
+            setIsLoading(false);
         } catch (err) {
             console.error('Failed to load library data:', err);
+            setIsLoading(false);
         }
     }, []);
 
@@ -51,9 +54,11 @@ export function useLibraryData() {
                 setVideos(allVideos);
                 setPlaylists(allPlaylists);
                 setLatestActivityByVideo(latestActivity);
+                setIsLoading(false);
             })
             .catch((err) => {
                 console.error('Failed to load library data:', err);
+                if (!cancelled) setIsLoading(false);
             });
         return () => {
             cancelled = true;
@@ -249,6 +254,7 @@ export function useLibraryData() {
         videos,
         playlists,
         latestActivityByVideo,
+        isLoading,
         loadData,
         actions,
     };

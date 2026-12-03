@@ -3,6 +3,7 @@ import { Box, Input, Button, Text, Flex } from '@chakra-ui/react';
 import { Plus, Link as LinkIcon, AlertCircle } from 'lucide-react';
 import { parseYouTubeUrl, addVideoByUrl, importPlaylist } from '../../services/youtube';
 import { showErrorToast, showSuccessToast } from '../../utils/toast';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 
 interface AddVideoFormProps {
     onAdded: () => void;
@@ -12,6 +13,7 @@ export function AddVideoForm({ onAdded }: AddVideoFormProps) {
     const [url, setUrl] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const isOnline = useOnlineStatus();
 
     const handleSubmit = useCallback(
         async (e: FormEvent) => {
@@ -20,6 +22,14 @@ export function AddVideoForm({ onAdded }: AddVideoFormProps) {
 
             const trimmed = url.trim();
             if (!trimmed) return;
+
+            if (!isOnline) {
+                const msg =
+                    "You're offline. Connect to the internet to add new YouTube videos or playlists.";
+                setError(msg);
+                showErrorToast('Offline', msg);
+                return;
+            }
 
             const parsed = parseYouTubeUrl(trimmed);
             if (!parsed) {
@@ -47,7 +57,7 @@ export function AddVideoForm({ onAdded }: AddVideoFormProps) {
                 setLoading(false);
             }
         },
-        [url, onAdded],
+        [url, onAdded, isOnline],
     );
 
     return (

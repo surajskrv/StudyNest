@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { Box, Flex, Text, Image, Button } from '@chakra-ui/react';
-import { Plus, Check, Play, ListVideo } from 'lucide-react';
+import { Plus, Check, Play, ListVideo, Video as VideoIcon } from 'lucide-react';
 import type { SearchResult } from '../../services/youtube';
 
 interface SearchResultCardProps {
@@ -18,6 +19,7 @@ export function SearchResultCard({
     onOpen,
 }: SearchResultCardProps) {
     const isPlaylist = result.type === 'playlist';
+    const [imgFailed, setImgFailed] = useState(false);
 
     return (
         <Box
@@ -29,15 +31,28 @@ export function SearchResultCard({
             _hover={{ transform: 'translateY(-2px)', borderColor: 'var(--border-hover)', boxShadow: 'lg' }}
             transition="all 0.2s"
         >
-            <Box position="relative">
-                <Image
-                    src={result.thumbnailUrl}
-                    alt={result.title}
-                    w="100%"
-                    aspectRatio={16 / 9}
-                    objectFit="cover"
-                    bg="var(--bg-tertiary)"
-                />
+            <Box position="relative" bg="var(--bg-tertiary)" css={{ aspectRatio: '16 / 9' }}>
+                {!result.thumbnailUrl || imgFailed ? (
+                    <Flex w="100%" h="100%" align="center" justify="center">
+                        {isPlaylist ? (
+                            <ListVideo size={36} color="var(--text-muted)" />
+                        ) : (
+                            <VideoIcon size={36} color="var(--text-muted)" />
+                        )}
+                    </Flex>
+                ) : (
+                    <Image
+                        src={result.thumbnailUrl}
+                        alt={result.title}
+                        loading="lazy"
+                        decoding="async"
+                        onError={() => setImgFailed(true)}
+                        w="100%"
+                        h="100%"
+                        objectFit="cover"
+                        bg="var(--bg-tertiary)"
+                    />
+                )}
                 {isPlaylist && (
                     <Flex
                         position="absolute"
@@ -58,7 +73,7 @@ export function SearchResultCard({
                     </Flex>
                 )}
             </Box>
-            <Box p={3}>
+            <Box p={3.5}>
                 <Text
                     fontWeight="600"
                     fontSize="sm"
@@ -66,6 +81,7 @@ export function SearchResultCard({
                     lineClamp={2}
                     minH="2.5em"
                     mb={1}
+                    overflowWrap="anywhere"
                 >
                     {result.title}
                 </Text>

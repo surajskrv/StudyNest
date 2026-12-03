@@ -14,6 +14,7 @@ import {
     Captions,
     Settings,
     RectangleHorizontal,
+    PictureInPicture2,
     Maximize,
     Minimize,
 } from 'lucide-react';
@@ -28,6 +29,7 @@ interface PlayerYouTubeBarProps {
     isFullscreen: boolean;
     theaterMode: boolean;
     focusMode?: boolean;
+    miniPlayer?: boolean;
     captionsEnabled: boolean;
     currentTime: number;
     duration: number;
@@ -49,6 +51,7 @@ interface PlayerYouTubeBarProps {
     onToggleCaptions: () => void;
     onOpenChapters: () => void;
     onToggleTheater: () => void;
+    onToggleMiniPlayer?: () => void;
     onToggleFullscreen: () => void;
 }
 
@@ -58,6 +61,7 @@ export function PlayerYouTubeBar({
     isFullscreen,
     theaterMode,
     focusMode = false,
+    miniPlayer = false,
     captionsEnabled,
     currentTime,
     duration,
@@ -79,6 +83,7 @@ export function PlayerYouTubeBar({
     onToggleCaptions,
     onOpenChapters,
     onToggleTheater,
+    onToggleMiniPlayer,
     onToggleFullscreen,
 }: PlayerYouTubeBarProps) {
     const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
@@ -338,6 +343,20 @@ export function PlayerYouTubeBar({
                             </Box>
                         )}
                     </Box>
+
+                    {!isFullscreen && !focusMode && onToggleMiniPlayer && (
+                        <IconButton
+                            aria-label={miniPlayer ? 'Restore player size' : 'Mini player'}
+                            size="sm"
+                            variant="ghost"
+                            color={miniPlayer ? 'white' : 'rgba(255,255,255,0.85)'}
+                            _hover={{ bg: 'rgba(255,255,255,0.14)', color: 'white' }}
+                            onClick={onToggleMiniPlayer}
+                            title={miniPlayer ? 'Restore player size' : 'Mini player'}
+                        >
+                            <PictureInPicture2 size={16} />
+                        </IconButton>
+                    )}
 
                     {!isFullscreen && !focusMode && (
                         <IconButton

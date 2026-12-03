@@ -1,6 +1,8 @@
 import { useState, useCallback, useMemo } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import { Box, Heading, Flex, Text, Input, IconButton } from '@chakra-ui/react';
-import { Library, Search, X } from 'lucide-react';
+import { Library, Search, Target, X } from 'lucide-react';
+import type { VideoTag } from '../db/db';
 import {
     LibraryGrid,
     type LibraryFilter,
@@ -10,21 +12,61 @@ import { AddVideoForm } from '../features/library/AddVideoForm';
 import { ClipboardAddDialog } from '../features/library/ClipboardAddDialog';
 import { ContinueWatchingSection } from '../features/library/ContinueWatchingSection';
 import { computeContinueWatchingItems } from '../features/library/continueWatching';
+import { TAG_OPTIONS } from '../features/player/playerConstants';
 import { FilterPills } from '../components/ui/FilterPills';
 import { useClipboardYouTubeDetection } from '../hooks/useClipboardYouTubeDetection';
 import { useLibraryData } from '../hooks/useLibraryData';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { useStudySummary } from '../hooks/useStudySummary';
+import { formatDurationHuman } from '../utils/duration';
 import { addVideoByUrl, importPlaylist } from '../services/youtube';
 import { showErrorToast, showSuccessToast } from '../utils/toast';
+
+type LibrarySort = 'recent' | 'recently_watched' | 'title' | 'progress' | 'duration';
+type TagFilter = 'all' | NonNullable<VideoTag>;
+
+function getItemProgressStatus(item: LibraryGridItem): 'in_progress' | 'not_started' | 'completed' {
+    if (item.data.watched) return 'completed';
+    if (item.type === 'video') {
+        return (item.data.lastPositionSeconds ?? 0) > 0 ? 'in_progress' : 'not_started';
+    }
+    const watchedCount = item.videos.filter((v) => v.watched).length;
+    if (item.videos.length > 0 && watchedCount >= item.videos.length) return 'completed';
+    const anyProgress = watchedCount > 0 || item.videos.some((v) => (v.lastPositionSeconds ?? 0) > 0);
+    return anyProgress ? 'in_progress' : 'not_started';
+}
+
+function getItemDuration(item: LibraryGridItem): number {
+    if (item.type === 'video') return item.data.durationSeconds || 0;
+    return item.videos.reduce((sum, v) => sum + (v.durationSeconds || 0), 0);
+}
+
+function getItemActivity(
+    item: LibraryGridItem,
+    latestActivityByVideo: Record<string, number>,
+): number {
+    if (item.type === 'video') {
+        return latestActivityByVideo[item.data.id] ?? 0;
+    }
+    let maxTs = 0;
+    for (const v of item.videos) {
+        const ts = latestActivityByVideo[v.id] ?? 0;
+        if (ts > maxTs) maxTs = ts;
+    }
+    return maxTs;
+}
 
 export function LibraryPage() {
     const { videos, playlists, latestActivityByVideo, isLoading, loadData, actions } =
         useLibraryData();
     const isOnline = useOnlineStatus();
+    const { todaySeconds, dailyGoalMinutes } = useStudySummary();
     const [searchQuery, setSearchQuery] = useState('');
     const debouncedSearchQuery = useDebouncedValue(searchQuery, 300);
     const [activeFilter, setActiveFilter] = useState<LibraryFilter>('all');
+    const [sortBy, setSortBy] = useState<LibrarySort>('recent');
+    const [tagFilter, setTagFilter] = useState<TagFilter>('all');
     const [isAddingFromClipboard, setIsAddingFromClipboard] = useState(false);
     const [clipboardAddError, setClipboardAddError] = useState<string | null>(null);
 
@@ -127,22 +169,63 @@ export function LibraryPage() {
             ),
         ];
 
-        const tier = (item: LibraryGridItem) => (item.data.watched ? 0 : item.data.favorite ? 2 : 1);
-        items.sort((a, b) => {
+        const tagFiltered =
+            tagFilter === 'all'
+                ? items
+                : items.filter((item) =>
+                      item.type === 'video'
+                          ? item.data.tag === tagFilter
+                          : item.videos.some((v) => v.tag === tagFilter),
+                  );
+
+        tagFiltered.sort((a, b) => {
+            if (sortBy === 'title') {
+                return a.data.title.localeCompare(b.data.title);
+            }
+            if (sortBy === 'recently_watched') {
+                const diff =
+                    getItemActivity(b, latestActivityByVideo) -
+                    getItemActivity(a, latestActivityByVideo);
+                return diff !== 0 ? diff : b.data.sortOrder - a.data.sortOrder;
+            }
+            if (sortBy === 'progress') {
+                const rank = { in_progress: 2, not_started: 1, completed: 0 };
+                const diff = rank[getItemProgressStatus(b)] - rank[getItemProgressStatus(a)];
+                return diff !== 0 ? diff : b.data.sortOrder - a.data.sortOrder;
+            }
+            if (sortBy === 'duration') {
+                const diff = getItemDuration(b) - getItemDuration(a);
+                return diff !== 0 ? diff : b.data.sortOrder - a.data.sortOrder;
+            }
+            const tier = (item: LibraryGridItem) =>
+                item.data.watched ? 0 : item.data.favorite ? 2 : 1;
             const diff = tier(b) - tier(a);
             return diff !== 0 ? diff : b.data.sortOrder - a.data.sortOrder;
         });
 
-        return items;
-    }, [videos, playlists, videosByPlaylist, query]);
+        return tagFiltered;
+    }, [videos, playlists, videosByPlaylist, query, tagFilter, sortBy, latestActivityByVideo]);
 
     const filterOptions = useMemo(
         () => [
             { value: 'all' as const, label: 'All', count: allSortedItems.length },
             {
-                value: 'unwatched' as const,
-                label: 'Unwatched',
-                count: allSortedItems.filter((i) => !i.data.watched).length,
+                value: 'in_progress' as const,
+                label: 'In Progress',
+                count: allSortedItems.filter((i) => getItemProgressStatus(i) === 'in_progress')
+                    .length,
+            },
+            {
+                value: 'not_started' as const,
+                label: 'Not Started',
+                count: allSortedItems.filter((i) => getItemProgressStatus(i) === 'not_started')
+                    .length,
+            },
+            {
+                value: 'completed' as const,
+                label: 'Completed',
+                count: allSortedItems.filter((i) => getItemProgressStatus(i) === 'completed')
+                    .length,
             },
             {
                 value: 'favorites' as const,
@@ -159,7 +242,15 @@ export function LibraryPage() {
     );
 
     const orderedItems = useMemo(() => {
-        if (activeFilter === 'unwatched') return allSortedItems.filter((i) => !i.data.watched);
+        if (activeFilter === 'in_progress') {
+            return allSortedItems.filter((i) => getItemProgressStatus(i) === 'in_progress');
+        }
+        if (activeFilter === 'not_started') {
+            return allSortedItems.filter((i) => getItemProgressStatus(i) === 'not_started');
+        }
+        if (activeFilter === 'completed') {
+            return allSortedItems.filter((i) => getItemProgressStatus(i) === 'completed');
+        }
         if (activeFilter === 'favorites') return allSortedItems.filter((i) => i.data.favorite);
         if (activeFilter === 'playlists') return allSortedItems.filter((i) => i.type === 'playlist');
         return allSortedItems;
@@ -168,6 +259,7 @@ export function LibraryPage() {
     const handleResetFilters = useCallback(() => {
         setSearchQuery('');
         setActiveFilter('all');
+        setTagFilter('all');
     }, []);
 
     return (
@@ -182,9 +274,55 @@ export function LibraryPage() {
                         </Heading>
                     </Flex>
 
-                    <Text color="var(--text-secondary)" fontSize="sm" mb={6} textAlign="center">
+                    <Text color="var(--text-secondary)" fontSize="sm" mb={4} textAlign="center">
                         Add YouTube videos or playlists to study without distractions.
                     </Text>
+
+                    {(dailyGoalMinutes > 0 || todaySeconds >= 60) && (
+                        <RouterLink to="/analytics">
+                            <Flex
+                                align="center"
+                                gap={2.5}
+                                mb={5}
+                                px={3.5}
+                                py={1.5}
+                                borderRadius="full"
+                                bg="var(--bg-secondary)"
+                                borderWidth="1px"
+                                borderColor="var(--border-color)"
+                                _hover={{ borderColor: 'var(--border-hover)' }}
+                                transition="border-color 0.15s"
+                            >
+                                <Target size={13} color="var(--text-secondary)" />
+                                <Text fontSize="xs" color="var(--text-secondary)" fontVariantNumeric="tabular-nums">
+                                    Today:{' '}
+                                    <Text as="span" color="var(--text-primary)" fontWeight="600">
+                                        {todaySeconds < 60 ? '0m' : formatDurationHuman(todaySeconds)}
+                                    </Text>
+                                    {dailyGoalMinutes > 0 && ` / ${dailyGoalMinutes}m goal`}
+                                </Text>
+                                {dailyGoalMinutes > 0 && (
+                                    <Box
+                                        w="48px"
+                                        h="4px"
+                                        bg="var(--bg-active)"
+                                        borderRadius="full"
+                                        overflow="hidden"
+                                    >
+                                        <Box
+                                            h="100%"
+                                            bg={
+                                                todaySeconds >= dailyGoalMinutes * 60
+                                                    ? 'var(--green)'
+                                                    : 'var(--accent)'
+                                            }
+                                            w={`${Math.min(100, Math.round((todaySeconds / (dailyGoalMinutes * 60)) * 100))}%`}
+                                        />
+                                    </Box>
+                                )}
+                            </Flex>
+                        </RouterLink>
+                    )}
 
                     <Flex direction="column" gap={3.5} w="100%" maxW="660px">
                         {/* Elevated Add Form */}
@@ -252,15 +390,70 @@ export function LibraryPage() {
                 {/* Continue Watching Section */}
                 <ContinueWatchingSection items={continueWatchingItems} />
 
-                {/* Filter Pills */}
-                <Box mb={5}>
-                    <FilterPills
-                        options={filterOptions}
-                        value={activeFilter}
-                        onChange={setActiveFilter}
-                        justify="center"
-                    />
-                </Box>
+                {/* Filter Pills & Sort Controls */}
+                <Flex
+                    mb={5}
+                    direction={{ base: 'column', lg: 'row' }}
+                    align={{ base: 'stretch', lg: 'center' }}
+                    justify="space-between"
+                    gap={3}
+                >
+                    <Box flex={1} minW={0}>
+                        <FilterPills
+                            options={filterOptions}
+                            value={activeFilter}
+                            onChange={setActiveFilter}
+                            justify="flex-start"
+                        />
+                    </Box>
+
+                    <Flex gap={2} flexShrink={0} justify={{ base: 'flex-start', sm: 'flex-end' }}>
+                        <select
+                            aria-label="Filter by subject tag"
+                            value={tagFilter}
+                            onChange={(e) => setTagFilter(e.target.value as TagFilter)}
+                            style={{
+                                backgroundColor: 'var(--bg-secondary)',
+                                color: 'var(--text-primary)',
+                                border: '1px solid var(--border-color)',
+                                borderRadius: '8px',
+                                padding: '6px 10px',
+                                fontSize: '12px',
+                                cursor: 'pointer',
+                                outline: 'none',
+                            }}
+                        >
+                            <option value="all">All Subjects</option>
+                            {TAG_OPTIONS.map((t) => (
+                                <option key={t.value} value={t.value}>
+                                    {t.label}
+                                </option>
+                            ))}
+                        </select>
+
+                        <select
+                            aria-label="Sort library"
+                            value={sortBy}
+                            onChange={(e) => setSortBy(e.target.value as LibrarySort)}
+                            style={{
+                                backgroundColor: 'var(--bg-secondary)',
+                                color: 'var(--text-primary)',
+                                border: '1px solid var(--border-color)',
+                                borderRadius: '8px',
+                                padding: '6px 10px',
+                                fontSize: '12px',
+                                cursor: 'pointer',
+                                outline: 'none',
+                            }}
+                        >
+                            <option value="recent">Sort: Recently Added</option>
+                            <option value="recently_watched">Sort: Recently Watched</option>
+                            <option value="progress">Sort: Progress</option>
+                            <option value="title">Sort: Title (A–Z)</option>
+                            <option value="duration">Sort: Duration</option>
+                        </select>
+                    </Flex>
+                </Flex>
 
                 {/* Main Library Grid */}
                 <LibraryGrid

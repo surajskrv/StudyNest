@@ -16,6 +16,7 @@ interface PlayerMainProps {
     isFullscreen: boolean;
     theaterMode: boolean;
     focusMode?: boolean;
+    miniPlayer?: boolean;
     captionsEnabled: boolean;
     currentTime: number;
     duration: number;
@@ -28,6 +29,8 @@ interface PlayerMainProps {
     hasNext: boolean;
     hudMessage: string | null;
     hudControlsVisible: boolean;
+    sessionSeconds?: number;
+    todayFocusedSeconds?: number;
     onBumpHud: () => void;
     onHideHud: () => void;
     onPlayerReady: (player: YouTubePlayer) => void;
@@ -45,7 +48,9 @@ interface PlayerMainProps {
     onToggleCaptions: () => void;
     onOpenChapters: () => void;
     onToggleTheater: () => void;
+    onToggleMiniPlayer?: () => void;
     onToggleFullscreen: () => void;
+    onBackToLibrary?: () => void;
 }
 
 export function PlayerMain({
@@ -58,6 +63,7 @@ export function PlayerMain({
     isFullscreen,
     theaterMode,
     focusMode = false,
+    miniPlayer = false,
     captionsEnabled,
     currentTime,
     duration,
@@ -70,6 +76,8 @@ export function PlayerMain({
     hasNext,
     hudMessage,
     hudControlsVisible,
+    sessionSeconds = 0,
+    todayFocusedSeconds = 0,
     onBumpHud,
     onHideHud,
     onPlayerReady,
@@ -87,7 +95,9 @@ export function PlayerMain({
     onToggleCaptions,
     onOpenChapters,
     onToggleTheater,
+    onToggleMiniPlayer,
     onToggleFullscreen,
+    onBackToLibrary,
 }: PlayerMainProps) {
     const clickTimeoutRef = useRef<number | null>(null);
 
@@ -162,6 +172,7 @@ export function PlayerMain({
                 isFullscreen={isFullscreen}
                 theaterMode={theaterMode}
                 focusMode={focusMode}
+                miniPlayer={miniPlayer}
                 captionsEnabled={captionsEnabled}
                 currentTime={currentTime}
                 duration={duration}
@@ -183,6 +194,7 @@ export function PlayerMain({
                 onToggleCaptions={onToggleCaptions}
                 onOpenChapters={onOpenChapters}
                 onToggleTheater={onToggleTheater}
+                onToggleMiniPlayer={onToggleMiniPlayer}
                 onToggleFullscreen={onToggleFullscreen}
             />
 
@@ -192,8 +204,12 @@ export function PlayerMain({
                     isFullscreen={isFullscreen}
                     hasNext={hasNext}
                     nextTitle={nextTitle}
+                    sessionSeconds={sessionSeconds}
+                    todayFocusedSeconds={todayFocusedSeconds}
+                    notesCount={notes.length}
                     onReplay={() => onSeekTo(0)}
                     onNext={onNextVideo}
+                    onBackToLibrary={onBackToLibrary}
                 />
             )}
         </Box>

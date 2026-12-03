@@ -14,6 +14,7 @@ interface UsePlayerKeyboardOptions {
     onToggleFullscreen: () => void;
     onToggleFocusMode?: () => void;
     onExitFocusMode?: () => void;
+    onToggleShortcutsHelp?: () => void;
     onSetSpeed: (rate: number) => void;
 }
 
@@ -29,6 +30,7 @@ export function usePlayerKeyboard({
     onToggleFullscreen,
     onToggleFocusMode,
     onExitFocusMode,
+    onToggleShortcutsHelp,
     onSetSpeed,
 }: UsePlayerKeyboardOptions) {
     useEffect(() => {
@@ -78,6 +80,9 @@ export function usePlayerKeyboard({
             } else if (e.key.toLowerCase() === 'f') {
                 e.preventDefault();
                 onToggleFullscreen();
+            } else if (e.key === '?') {
+                e.preventDefault();
+                onToggleShortcutsHelp?.();
             } else if (e.key === '[' || e.key === ']') {
                 e.preventDefault();
                 const currentRate = player.getPlaybackRate?.() ?? 1;
@@ -105,6 +110,7 @@ export function usePlayerKeyboard({
         onToggleFullscreen,
         onToggleFocusMode,
         onExitFocusMode,
+        onToggleShortcutsHelp,
         onSetSpeed,
     ]);
 }

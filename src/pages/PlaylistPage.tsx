@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, Link as RouterLink } from 'react-router-dom';
-import { Box, Flex, Text, SimpleGrid } from '@chakra-ui/react';
-import { ArrowLeft } from 'lucide-react';
+import { Box, Button, Flex, Text, SimpleGrid } from '@chakra-ui/react';
+import { ArrowLeft, CheckCheck, Eye, EyeOff } from 'lucide-react';
 import {
+    db,
     getPlaylistById,
     getVideosByPlaylist,
     deletePlaylistWithVideos,
@@ -11,14 +12,17 @@ import {
     togglePlaylistWatched,
     toggleVideoFavorite,
     toggleVideoWatched,
+    updateVideoTag,
     type Playlist,
     type Video,
+    type VideoTag,
 } from '../db/db';
 import { showErrorToast, showSuccessToast } from '../utils/toast';
 import { VideoCard } from '../features/library/VideoCard';
 import { SkeletonCard } from '../features/library/SkeletonCard';
 import { PlaylistHeader } from '../features/library/PlaylistHeader';
 import { VirtualizedGrid } from '../components/ui/VirtualizedGrid';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 
 export function PlaylistPage() {
     const { playlistId } = useParams<{ playlistId: string }>();
@@ -26,6 +30,9 @@ export function PlaylistPage() {
     const [playlist, setPlaylist] = useState<Playlist | null>(null);
     const [videos, setVideos] = useState<Video[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [hideWatched, setHideWatched] = useState(false);
+    const [confirmBulkOpen, setConfirmBulkOpen] = useState(false);
+    const [bulkUpdating, setBulkUpdating] = useState(false);
 
     const loadData = useCallback(async () => {
         if (!playlistId) return;
@@ -61,6 +68,22 @@ export function PlaylistPage() {
             return a.sortOrder - b.sortOrder;
         });
     }, [videos]);
+
+    const resumeVideoId = useMemo(() => {
+        const byOrder = [...videos].sort((a, b) => a.sortOrder - b.sortOrder);
+        return (
+            byOrder.find((v) => !v.watched && (v.lastPositionSeconds ?? 0) > 0)?.id ??
+            byOrder.find((v) => !v.watched)?.id ??
+            byOrder[0]?.id
+        );
+    }, [videos]);
+
+    const visibleVideos = useMemo(
+        () => (hideWatched ? sortedVideos.filter((v) => !v.watched) : sortedVideos),
+        [sortedVideos, hideWatched],
+    );
+
+    const watchedCount = useMemo(() => videos.filter((v) => v.watched).length, [videos]);
 
     const handleDelete = async () => {
         if (!playlistId) return;
@@ -123,6 +146,43 @@ export function PlaylistPage() {
             showErrorToast('Could not update watched status');
         }
     }, []);
+
+    const handleUpdateVideoTag = useCallback(async (id: string, tag: VideoTag) => {
+        let prevTag: VideoTag | undefined;
+        setVideos((prev) =>
+            prev.map((v) => {
+                if (v.id !== id) return v;
+                prevTag = v.tag;
+                return { ...v, tag };
+            }),
+        );
+        try {
+            await updateVideoTag(id, tag);
+        } catch {
+            if (prevTag !== undefined) {
+                const rollback = prevTag;
+                setVideos((prev) =>
+                    prev.map((v) => (v.id === id ? { ...v, tag: rollback } : v)),
+                );
+            }
+            showErrorToast('Could not update subject tag');
+        }
+    }, []);
+
+    const handleMarkAllWatched = useCallback(async () => {
+        if (!playlistId) return;
+        setBulkUpdating(true);
+        try {
+            await db.videos.where('playlistId').equals(playlistId).modify({ watched: true });
+            setVideos((prev) => prev.map((v) => ({ ...v, watched: true })));
+            setConfirmBulkOpen(false);
+            showSuccessToast('All videos marked as watched');
+        } catch {
+            showErrorToast('Failed to mark all videos watched');
+        } finally {
+            setBulkUpdating(false);
+        }
+    }, [playlistId]);
 
     const handleDeleteVideo = useCallback(async (id: string, title: string) => {
         let deleted: Video | undefined;
@@ -213,14 +273,62 @@ export function PlaylistPage() {
                 <PlaylistHeader
                     playlist={playlist}
                     videos={videos}
-                    nextVideoId={sortedVideos[0]?.id}
+                    nextVideoId={resumeVideoId}
                     onPlayNext={(id) => navigate(`/watch/${id}`)}
                     onToggleFavorite={() => void handleToggleFavorite()}
                     onToggleWatched={() => void handleToggleWatched()}
                     onDelete={() => void handleDelete()}
                 />
 
-                {sortedVideos.length === 0 ? (
+                {videos.length > 0 && (
+                    <Flex align="center" justify="space-between" mb={4} gap={2} wrap="wrap">
+                        <Text fontSize="xs" color="var(--text-muted)">
+                            Showing {visibleVideos.length} of {videos.length} lectures
+                        </Text>
+                        <Flex gap={2}>
+                            {watchedCount > 0 && (
+                                <Button
+                                    size="xs"
+                                    variant="outline"
+                                    bg="var(--bg-secondary)"
+                                    borderColor="var(--border-color)"
+                                    color="var(--text-secondary)"
+                                    _hover={{
+                                        bg: 'var(--bg-hover)',
+                                        color: 'var(--text-primary)',
+                                    }}
+                                    onClick={() => setHideWatched((prev) => !prev)}
+                                    px={3}
+                                    gap={1.5}
+                                >
+                                    {hideWatched ? <Eye size={13} /> : <EyeOff size={13} />}
+                                    {hideWatched ? `Show watched (${watchedCount})` : 'Hide watched'}
+                                </Button>
+                            )}
+                            {watchedCount < videos.length && (
+                                <Button
+                                    size="xs"
+                                    variant="outline"
+                                    bg="var(--bg-secondary)"
+                                    borderColor="var(--border-color)"
+                                    color="var(--text-secondary)"
+                                    _hover={{
+                                        bg: 'var(--bg-hover)',
+                                        color: 'var(--text-primary)',
+                                    }}
+                                    onClick={() => setConfirmBulkOpen(true)}
+                                    px={3}
+                                    gap={1.5}
+                                >
+                                    <CheckCheck size={13} />
+                                    Mark all watched
+                                </Button>
+                            )}
+                        </Flex>
+                    </Flex>
+                )}
+
+                {visibleVideos.length === 0 ? (
                     <Flex
                         direction="column"
                         align="center"
@@ -235,15 +343,19 @@ export function PlaylistPage() {
                         gap={2}
                     >
                         <Text color="var(--text-primary)" fontSize="sm" fontWeight="600">
-                            This playlist has no videos
+                            {videos.length > 0 && hideWatched
+                                ? 'All lectures in this playlist are watched'
+                                : 'This playlist has no videos'}
                         </Text>
                         <Text color="var(--text-muted)" fontSize="xs">
-                            All videos were removed or none could be imported.
+                            {videos.length > 0 && hideWatched
+                                ? 'Toggle "Show watched" above to view completed lectures.'
+                                : 'All videos were removed or none could be imported.'}
                         </Text>
                     </Flex>
                 ) : (
                     <VirtualizedGrid
-                        items={sortedVideos}
+                        items={visibleVideos}
                         getItemKey={(video) => video.id}
                         ariaLabel="Playlist videos"
                         renderItem={(video) => (
@@ -252,12 +364,23 @@ export function PlaylistPage() {
                                 onUpdate={() => void loadData()}
                                 onToggleFavorite={handleToggleVideoFavorite}
                                 onToggleWatched={handleToggleVideoWatched}
+                                onUpdateTag={handleUpdateVideoTag}
                                 onDelete={handleDeleteVideo}
                             />
                         )}
                     />
                 )}
             </Box>
+
+            <ConfirmDialog
+                open={confirmBulkOpen}
+                title="Mark all lectures watched?"
+                description={`This will mark all ${videos.length} lectures in "${playlist.title}" as watched.`}
+                confirmLabel="Mark all watched"
+                isLoading={bulkUpdating}
+                onConfirm={handleMarkAllWatched}
+                onCancel={() => setConfirmBulkOpen(false)}
+            />
         </Box>
     );
 }

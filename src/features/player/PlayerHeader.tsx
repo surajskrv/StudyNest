@@ -1,15 +1,17 @@
-import { Link as RouterLink } from 'react-router-dom';
-import { Button, Flex, IconButton, Text } from '@chakra-ui/react';
+import type { ReactNode } from 'react';
+import { Flex, IconButton, Text } from '@chakra-ui/react';
 import {
     ArrowLeft,
     ChevronLeft,
     ChevronRight,
     Focus,
+    Keyboard,
     ListOrdered,
     Maximize2,
     Minimize2,
     ShieldCheck,
 } from 'lucide-react';
+import { Button } from '@chakra-ui/react';
 import type { Video } from '../../db/db';
 
 interface PlayerHeaderProps {
@@ -23,10 +25,13 @@ interface PlayerHeaderProps {
     currentIndex: number;
     prevVideo: Video | null;
     nextVideo: Video | null;
+    timerSlot?: ReactNode;
+    onBackClick: () => void;
     onOpenSidePanel: () => void;
     onToggleStrictFocus: () => void;
     onToggleTheaterMode: () => void;
     onToggleFocusMode: () => void;
+    onOpenShortcutsHelp: () => void;
     onNavigateSibling: (videoId: string) => void;
 }
 
@@ -41,29 +46,34 @@ export function PlayerHeader({
     currentIndex,
     prevVideo,
     nextVideo,
+    timerSlot,
+    onBackClick,
     onOpenSidePanel,
     onToggleStrictFocus,
     onToggleTheaterMode,
     onToggleFocusMode,
+    onOpenShortcutsHelp,
     onNavigateSibling,
 }: PlayerHeaderProps) {
     return (
         <Flex align="center" justify="space-between" mb={3} gap={2} wrap="wrap">
-            <RouterLink to={playlistId ? `/playlist/${playlistId}` : '/'}>
-                <Flex
-                    align="center"
-                    gap={1.5}
-                    color="var(--text-secondary)"
-                    _hover={{ color: 'var(--text-primary)' }}
-                >
-                    <ArrowLeft size={16} />
-                    <Text fontSize="sm" fontWeight="500">
-                        {playlistId ? 'Back to Playlist' : 'Back to Library'}
-                    </Text>
-                </Flex>
-            </RouterLink>
+            <Flex
+                as="button"
+                align="center"
+                gap={1.5}
+                color="var(--text-secondary)"
+                _hover={{ color: 'var(--text-primary)' }}
+                onClick={onBackClick}
+                cursor="pointer"
+            >
+                <ArrowLeft size={16} />
+                <Text fontSize="sm" fontWeight="500">
+                    {playlistId ? 'Back to Playlist' : 'Back to Library'}
+                </Text>
+            </Flex>
 
             <Flex align="center" gap={2} wrap="wrap">
+                {timerSlot}
                 {hasSideContent && !sidePanelOpen && (
                     <Button
                         size="xs"
@@ -137,6 +147,20 @@ export function PlayerHeader({
                     {theaterMode ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
                     <Text fontSize="xs">{theaterMode ? 'Default View' : 'Theater'}</Text>
                 </Button>
+
+                <IconButton
+                    aria-label="Keyboard shortcuts (?)"
+                    size="xs"
+                    variant="outline"
+                    bg="var(--bg-secondary)"
+                    color="var(--text-secondary)"
+                    borderColor="var(--border-color)"
+                    _hover={{ bg: 'var(--bg-hover)', color: 'var(--text-primary)' }}
+                    onClick={onOpenShortcutsHelp}
+                    title="Keyboard shortcuts (?)"
+                >
+                    <Keyboard size={14} />
+                </IconButton>
 
                 {siblingCount > 1 && (
                     <Flex

@@ -1,6 +1,6 @@
 import { memo, useState } from 'react';
 import { Box, Text, Image, IconButton, Flex } from '@chakra-ui/react';
-import { Trash2, Star, CheckCircle, ListVideo, ChevronRight } from 'lucide-react';
+import { Trash2, Star, CheckCircle, ListVideo, ChevronRight, Play } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { Playlist, Video } from '../../db/db';
 import { deletePlaylistWithVideos, togglePlaylistFavorite, togglePlaylistWatched } from '../../db/db';
@@ -86,6 +86,15 @@ export const PlaylistCard = memo(function PlaylistCard({
     const watchedCount = videos.filter((v) => v.watched).length;
     const progressPercent = videos.length > 0 ? Math.round((watchedCount / videos.length) * 100) : 0;
     const totalDurationSeconds = videos.reduce((sum, v) => sum + (v.durationSeconds || 0), 0);
+    const remainingDurationSeconds = videos.reduce(
+        (sum, v) => (v.watched ? sum : sum + (v.durationSeconds || 0)),
+        0,
+    );
+    const sortedByOrder = [...videos].sort((a, b) => a.sortOrder - b.sortOrder);
+    const resumeVideo =
+        sortedByOrder.find((v) => !v.watched && (v.lastPositionSeconds ?? 0) > 0) ??
+        sortedByOrder.find((v) => !v.watched);
+    const hasProgress = watchedCount > 0 || sortedByOrder.some((v) => (v.lastPositionSeconds ?? 0) > 0);
 
     return (
         <>
@@ -280,7 +289,11 @@ export const PlaylistCard = memo(function PlaylistCard({
                             {videos.length > 0
                                 ? `${watchedCount} of ${videos.length} watched · ${progressPercent}%`
                                 : 'No videos'}
-                            {totalDurationSeconds > 0 ? ` · ${formatDurationHuman(totalDurationSeconds)}` : ''}
+                            {remainingDurationSeconds > 0 && watchedCount > 0 && watchedCount < videos.length
+                                ? ` · ${formatDurationHuman(remainingDurationSeconds)} left`
+                                : totalDurationSeconds > 0
+                                  ? ` · ${formatDurationHuman(totalDurationSeconds)}`
+                                  : ''}
                         </Text>
                         {videos.length > 0 && (
                             <Box
@@ -307,7 +320,41 @@ export const PlaylistCard = memo(function PlaylistCard({
                     </Box>
 
                     {/* Action buttons */}
-                    <Flex mt={2.5} gap={{ base: 2, sm: 1 }} justify="flex-end">
+                    <Flex mt={2.5} gap={{ base: 2, sm: 1 }} justify="space-between" align="center">
+                        {resumeVideo && !playlist.watched ? (
+                            <Flex
+                                as="button"
+                                align="center"
+                                gap={1}
+                                px={2.5}
+                                py={1}
+                                borderRadius="full"
+                                bg="var(--bg-tertiary)"
+                                borderWidth="1px"
+                                borderColor="var(--border-color)"
+                                color="var(--text-primary)"
+                                fontSize="2xs"
+                                fontWeight="600"
+                                cursor="pointer"
+                                _hover={{
+                                    bg: 'var(--accent)',
+                                    color: 'var(--bg-primary)',
+                                    borderColor: 'var(--accent)',
+                                }}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    navigate(`/watch/${resumeVideo.id}`);
+                                }}
+                                title={hasProgress ? `Resume: ${resumeVideo.title}` : `Start: ${resumeVideo.title}`}
+                            >
+                                <Play size={10} fill="currentColor" />
+                                {hasProgress ? 'Resume' : 'Start'}
+                            </Flex>
+                        ) : (
+                            <Box />
+                        )}
+
+                        <Flex gap={{ base: 2, sm: 1 }} align="center">
                         <IconButton
                             aria-label={playlist.favorite ? 'Unpin from favorites' : 'Pin to favorites'}
                             size="sm"
@@ -348,6 +395,7 @@ export const PlaylistCard = memo(function PlaylistCard({
                         >
                             <Trash2 size={15} />
                         </IconButton>
+                        </Flex>
                     </Flex>
                 </Flex>
             </Box>

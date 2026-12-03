@@ -1,10 +1,16 @@
 import { memo, useState } from 'react';
 import { Box, Text, Image, IconButton, Flex } from '@chakra-ui/react';
-import { Trash2, Play, Star, CheckCircle, Video as VideoIcon } from 'lucide-react';
+import { Trash2, Play, Star, CheckCircle, Video as VideoIcon, Tag } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import type { Video } from '../../db/db';
-import { deleteVideo, toggleVideoFavorite, toggleVideoWatched } from '../../db/db';
+import type { Video, VideoTag } from '../../db/db';
+import {
+    deleteVideo,
+    toggleVideoFavorite,
+    toggleVideoWatched,
+    updateVideoTag,
+} from '../../db/db';
 import { formatDuration } from '../../utils/duration';
+import { TAG_COLORS, TAG_OPTIONS } from '../player/playerConstants';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { showErrorToast, showSuccessToast } from '../../utils/toast';
 
@@ -13,6 +19,7 @@ interface VideoCardProps {
     onUpdate: () => void;
     onToggleFavorite?: (videoId: string) => void | Promise<void>;
     onToggleWatched?: (videoId: string) => void | Promise<void>;
+    onUpdateTag?: (videoId: string, tag: VideoTag) => void | Promise<void>;
     onDelete?: (videoId: string, title: string) => void | Promise<void>;
 }
 
@@ -21,11 +28,13 @@ export const VideoCard = memo(function VideoCard({
     onUpdate,
     onToggleFavorite,
     onToggleWatched,
+    onUpdateTag,
     onDelete,
 }: VideoCardProps) {
     const navigate = useNavigate();
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
+    const [tagPickerOpen, setTagPickerOpen] = useState(false);
     const [failedThumbnailUrl, setFailedThumbnailUrl] = useState<string | null>(null);
     const showFallbackThumbnail =
         !video.thumbnailUrl || failedThumbnailUrl === video.thumbnailUrl;
@@ -74,6 +83,18 @@ export const VideoCard = memo(function VideoCard({
             return;
         }
         await toggleVideoWatched(video.id);
+        onUpdate();
+    };
+
+    const handleSelectTag = async (e: React.MouseEvent, nextTag: VideoTag) => {
+        e.stopPropagation();
+        setTagPickerOpen(false);
+        const resolved = video.tag === nextTag ? null : nextTag;
+        if (onUpdateTag) {
+            await onUpdateTag(video.id, resolved);
+            return;
+        }
+        await updateVideoTag(video.id, resolved);
         onUpdate();
     };
 
@@ -274,20 +295,109 @@ export const VideoCard = memo(function VideoCard({
                         <Text fontSize="xs" color="var(--text-secondary)" mt={1} lineClamp={1}>
                             {video.channelName}
                         </Text>
-                        {hasProgress && (
-                            <Text
-                                fontSize="xs"
-                                color="var(--text-muted)"
-                                mt={0.5}
-                                fontVariantNumeric="tabular-nums"
+                        <Flex align="center" gap={2} mt={1} wrap="wrap">
+                            {video.tag && (
+                                <Flex
+                                    as="button"
+                                    align="center"
+                                    gap={1}
+                                    px={2}
+                                    py={0.5}
+                                    borderRadius="full"
+                                    bg={`${TAG_COLORS[video.tag] ?? '#64748b'}22`}
+                                    borderWidth="1px"
+                                    borderColor={`${TAG_COLORS[video.tag] ?? '#64748b'}55`}
+                                    color={TAG_COLORS[video.tag] ?? 'var(--text-secondary)'}
+                                    fontSize="2xs"
+                                    fontWeight="600"
+                                    cursor="pointer"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setTagPickerOpen((prev) => !prev);
+                                    }}
+                                    title="Change subject tag"
+                                >
+                                    <Box
+                                        w="6px"
+                                        h="6px"
+                                        borderRadius="full"
+                                        bg={TAG_COLORS[video.tag] ?? 'var(--text-secondary)'}
+                                    />
+                                    {TAG_OPTIONS.find((t) => t.value === video.tag)?.label ?? video.tag}
+                                </Flex>
+                            )}
+                            {hasProgress && (
+                                <Text
+                                    fontSize="xs"
+                                    color="var(--text-muted)"
+                                    fontVariantNumeric="tabular-nums"
+                                >
+                                    Resume at {formatDuration(lastPosition)}
+                                </Text>
+                            )}
+                        </Flex>
+                        {tagPickerOpen && (
+                            <Flex
+                                mt={2}
+                                p={1.5}
+                                gap={1}
+                                wrap="wrap"
+                                bg="var(--bg-tertiary)"
+                                borderWidth="1px"
+                                borderColor="var(--border-color)"
+                                borderRadius="md"
+                                onClick={(e) => e.stopPropagation()}
                             >
-                                Resume at {formatDuration(lastPosition)}
-                            </Text>
+                                {TAG_OPTIONS.map(({ value, label }) => {
+                                    const active = video.tag === value;
+                                    const color = TAG_COLORS[value];
+                                    return (
+                                        <Box
+                                            key={value}
+                                            as="button"
+                                            px={2}
+                                            py={0.5}
+                                            borderRadius="full"
+                                            fontSize="2xs"
+                                            fontWeight="600"
+                                            cursor="pointer"
+                                            bg={active ? color : 'transparent'}
+                                            color={active ? 'white' : 'var(--text-secondary)'}
+                                            borderWidth="1px"
+                                            borderColor={active ? color : 'var(--border-color)'}
+                                            _hover={{ borderColor: color, color: active ? 'white' : color }}
+                                            onClick={(e) => void handleSelectTag(e, value)}
+                                        >
+                                            {label}
+                                        </Box>
+                                    );
+                                })}
+                            </Flex>
                         )}
                     </Box>
 
                     {/* Action buttons */}
                     <Flex mt={2.5} gap={{ base: 2, sm: 1 }} justify="flex-end">
+                        <IconButton
+                            aria-label="Set subject tag"
+                            size="sm"
+                            minW={{ base: '36px', sm: '32px' }}
+                            minH={{ base: '36px', sm: '32px' }}
+                            variant="ghost"
+                            color={
+                                video.tag
+                                    ? TAG_COLORS[video.tag] ?? 'var(--text-secondary)'
+                                    : 'var(--text-muted)'
+                            }
+                            _hover={{ bg: 'var(--bg-hover)', color: 'var(--text-primary)' }}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                setTagPickerOpen((prev) => !prev);
+                            }}
+                            title="Subject tag"
+                        >
+                            <Tag size={14} />
+                        </IconButton>
                         <IconButton
                             aria-label={video.favorite ? 'Unpin from favorites' : 'Pin to favorites'}
                             size="sm"

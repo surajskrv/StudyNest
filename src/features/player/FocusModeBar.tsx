@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Box, Button, Flex, Text } from '@chakra-ui/react';
 import { Clock, ShieldCheck, X } from 'lucide-react';
 import { formatDurationHuman } from '../../utils/duration';
@@ -10,6 +11,7 @@ interface FocusModeBarProps {
     strictFocus: boolean;
     siblingCount: number;
     currentIndex: number;
+    timerSlot?: ReactNode;
     onToggleStrictFocus: () => void;
     onExitFocusMode: () => void;
 }
@@ -22,6 +24,7 @@ export function FocusModeBar({
     strictFocus,
     siblingCount,
     currentIndex,
+    timerSlot,
     onToggleStrictFocus,
     onExitFocusMode,
 }: FocusModeBarProps) {
@@ -71,6 +74,8 @@ export function FocusModeBar({
             </Flex>
 
             <Flex align="center" gap={2} flexShrink={0}>
+                {timerSlot}
+
                 {/* Subtle Today's Focused Time pill */}
                 <Flex
                     align="center"

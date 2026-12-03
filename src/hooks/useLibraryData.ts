@@ -5,11 +5,13 @@ import {
     getLatestActivityByVideo,
     toggleVideoFavorite,
     toggleVideoWatched,
+    updateVideoTag,
     deleteVideo,
     togglePlaylistFavorite,
     togglePlaylistWatched,
     deletePlaylistWithVideos,
     type Video,
+    type VideoTag,
     type Playlist,
 } from '../db/db';
 import { showErrorToast, showSuccessToast } from '../utils/toast';
@@ -17,6 +19,7 @@ import { showErrorToast, showSuccessToast } from '../utils/toast';
 export interface LibraryActions {
     toggleVideoFavorite: (videoId: string) => Promise<void>;
     toggleVideoWatched: (videoId: string) => Promise<void>;
+    updateVideoTag: (videoId: string, tag: VideoTag) => Promise<void>;
     deleteVideo: (videoId: string, title: string) => Promise<void>;
     togglePlaylistFavorite: (playlistId: string) => Promise<void>;
     togglePlaylistWatched: (playlistId: string) => Promise<void>;
@@ -110,6 +113,31 @@ export function useLibraryData() {
             }
             showErrorToast(
                 'Could not update watched status',
+                err instanceof Error ? err.message : 'Please try again.',
+            );
+        }
+    }, []);
+
+    const handleUpdateVideoTag = useCallback(async (videoId: string, tag: VideoTag) => {
+        let previousTag: VideoTag | undefined;
+        setVideos((prev) =>
+            prev.map((v) => {
+                if (v.id !== videoId) return v;
+                previousTag = v.tag;
+                return { ...v, tag };
+            }),
+        );
+        try {
+            await updateVideoTag(videoId, tag);
+        } catch (err) {
+            if (previousTag !== undefined) {
+                const rollback = previousTag;
+                setVideos((prev) =>
+                    prev.map((v) => (v.id === videoId ? { ...v, tag: rollback } : v)),
+                );
+            }
+            showErrorToast(
+                'Could not update subject tag',
                 err instanceof Error ? err.message : 'Please try again.',
             );
         }
@@ -244,6 +272,7 @@ export function useLibraryData() {
     const actions: LibraryActions = {
         toggleVideoFavorite: handleToggleVideoFavorite,
         toggleVideoWatched: handleToggleVideoWatched,
+        updateVideoTag: handleUpdateVideoTag,
         deleteVideo: handleDeleteVideo,
         togglePlaylistFavorite: handleTogglePlaylistFavorite,
         togglePlaylistWatched: handleTogglePlaylistWatched,

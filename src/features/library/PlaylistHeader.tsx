@@ -29,6 +29,8 @@ export function PlaylistHeader({
         (sum, v) => (v.watched ? sum : sum + (v.durationSeconds || 0)),
         0,
     );
+    const hasProgress =
+        watchedCount > 0 || videos.some((v) => (v.lastPositionSeconds ?? 0) > 0);
 
     return (
         <Flex
@@ -129,9 +131,10 @@ export function PlaylistHeader({
                             onClick={() => onPlayNext(nextVideoId)}
                             px={4}
                             gap={1.5}
+                            fontWeight="600"
                         >
                             <Play size={14} fill="currentColor" />
-                            {watchedCount > 0 ? 'Continue Watching' : 'Start Playlist'}
+                            {hasProgress ? 'Resume Playlist' : 'Start Playlist'}
                         </Button>
                     )}
                     <IconButton

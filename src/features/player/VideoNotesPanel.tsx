@@ -1,13 +1,25 @@
-import { useState, useEffect, useCallback } from 'react';
-import { Box, Flex, Text, Button, Textarea, IconButton } from '@chakra-ui/react';
-import { BookmarkPlus, ChevronUp, Play, StickyNote, Trash2 } from 'lucide-react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { Box, Flex, Text, Button, Textarea, IconButton, Input } from '@chakra-ui/react';
+import {
+    BookmarkPlus,
+    ChevronUp,
+    Download,
+    Play,
+    Search,
+    StickyNote,
+    Trash2,
+    X,
+} from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import { addVideoNote, deleteVideoNote, getVideoNotes, type VideoNote } from '../../db/db';
 import { formatDuration } from '../../utils/duration';
 import { MobileBottomSheet } from '../../components/ui/MobileBottomSheet';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { showSuccessToast } from '../../utils/toast';
 
 interface VideoNotesPanelProps {
     videoId: string;
+    videoTitle?: string;
     getCurrentTime: () => number;
     onSeek: (seconds: number) => void;
     onNotesChange?: (notes: VideoNote[]) => void;
@@ -26,16 +38,28 @@ function formatRelativeDate(iso: string): string {
     return new Date(ts).toLocaleDateString();
 }
 
+function sanitizeFilename(name: string): string {
+    return name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 60);
+}
+
 export function VideoNotesPanel({
     videoId,
+    videoTitle,
     getCurrentTime,
     onSeek,
     onNotesChange,
 }: VideoNotesPanelProps) {
     const [notes, setNotes] = useState<VideoNote[]>([]);
     const [draft, setDraft] = useState('');
+    const [noteQuery, setNoteQuery] = useState('');
     const [saving, setSaving] = useState(false);
     const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+    const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+    const [deleting, setDeleting] = useState(false);
 
     const loadNotes = useCallback(async () => {
         const items = await getVideoNotes(videoId);
@@ -77,13 +101,38 @@ export function VideoNotesPanel({
         }
     }, [draft, saving, getCurrentTime, videoId, loadNotes]);
 
-    const handleDelete = useCallback(
-        async (id: string) => {
-            await deleteVideoNote(id);
+    const handleConfirmDelete = useCallback(async () => {
+        if (!pendingDeleteId) return;
+        setDeleting(true);
+        try {
+            await deleteVideoNote(pendingDeleteId);
+            setPendingDeleteId(null);
             await loadNotes();
-        },
-        [loadNotes],
-    );
+        } finally {
+            setDeleting(false);
+        }
+    }, [pendingDeleteId, loadNotes]);
+
+    const handleExportNotes = useCallback(() => {
+        if (notes.length === 0) return;
+        const title = videoTitle?.trim() || `Video ${videoId}`;
+        const lines = [
+            `# ${title}`,
+            '',
+            `Exported from StudyNest · ${notes.length} ${notes.length === 1 ? 'note' : 'notes'}`,
+            '',
+            ...notes.map((n) => `- **[${formatDuration(n.timestampSeconds)}]** ${n.content}`),
+            '',
+        ];
+        const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${sanitizeFilename(title) || videoId}-notes.md`;
+        link.click();
+        URL.revokeObjectURL(url);
+        showSuccessToast('Notes exported', `${notes.length} ${notes.length === 1 ? 'note' : 'notes'} downloaded`);
+    }, [notes, videoTitle, videoId]);
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
         if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
@@ -91,6 +140,12 @@ export function VideoNotesPanel({
             void handleAddNote();
         }
     };
+
+    const normalizedQuery = noteQuery.trim().toLowerCase();
+    const filteredNotes = useMemo(() => {
+        if (!normalizedQuery) return notes;
+        return notes.filter((n) => n.content.toLowerCase().includes(normalizedQuery));
+    }, [notes, normalizedQuery]);
 
     const notesContent = (
         <>
@@ -133,6 +188,73 @@ export function VideoNotesPanel({
                 </Button>
             </Flex>
 
+            {notes.length > 0 && (
+                <Flex gap={2} mb={3} align="center">
+                    <Box position="relative" flex={1}>
+                        <Box
+                            position="absolute"
+                            left={2.5}
+                            top="50%"
+                            transform="translateY(-50%)"
+                            pointerEvents="none"
+                        >
+                            <Search size={14} color="var(--text-muted)" />
+                        </Box>
+                        <Input
+                            value={noteQuery}
+                            onChange={(e) => setNoteQuery(e.target.value)}
+                            placeholder="Search notes in this video..."
+                            size="xs"
+                            h="32px"
+                            pl={8}
+                            pr={noteQuery ? 7 : 2}
+                            bg="var(--bg-primary)"
+                            borderColor="var(--border-color)"
+                            color="var(--text-primary)"
+                            _placeholder={{ color: 'var(--text-muted)' }}
+                            _focus={{ borderColor: 'var(--text-secondary)' }}
+                        />
+                        {noteQuery && (
+                            <IconButton
+                                aria-label="Clear note search"
+                                size="2xs"
+                                variant="ghost"
+                                position="absolute"
+                                right={1.5}
+                                top="50%"
+                                transform="translateY(-50%)"
+                                color="var(--text-muted)"
+                                _hover={{ color: 'var(--text-primary)' }}
+                                onClick={() => setNoteQuery('')}
+                            >
+                                <X size={12} />
+                            </IconButton>
+                        )}
+                    </Box>
+
+                    <Button
+                        size="xs"
+                        h="32px"
+                        variant="outline"
+                        borderColor="var(--border-color)"
+                        color="var(--text-secondary)"
+                        _hover={{
+                            bg: 'var(--bg-hover)',
+                            color: 'var(--text-primary)',
+                            borderColor: 'var(--border-hover)',
+                        }}
+                        onClick={handleExportNotes}
+                        px={2.5}
+                        gap={1.5}
+                        flexShrink={0}
+                        title="Export notes as Markdown"
+                    >
+                        <Download size={13} />
+                        Export .md
+                    </Button>
+                </Flex>
+            )}
+
             {notes.length === 0 ? (
                 <Flex
                     direction="column"
@@ -153,9 +275,27 @@ export function VideoNotesPanel({
                         No notes yet. Add one at the current timestamp.
                     </Text>
                 </Flex>
+            ) : filteredNotes.length === 0 ? (
+                <Flex
+                    direction="column"
+                    align="center"
+                    justify="center"
+                    py={5}
+                    px={4}
+                    bg="var(--bg-tertiary)"
+                    borderWidth="1px"
+                    borderColor="var(--border-color)"
+                    borderRadius="lg"
+                    textAlign="center"
+                    gap={1}
+                >
+                    <Text fontSize="xs" color="var(--text-secondary)">
+                        No notes match &ldquo;{noteQuery}&rdquo;.
+                    </Text>
+                </Flex>
             ) : (
                 <Flex direction="column" gap={2}>
-                    {notes.map((note) => {
+                    {filteredNotes.map((note) => {
                         const relDate = formatRelativeDate(note.createdAt);
                         return (
                             <Flex
@@ -226,7 +366,7 @@ export function VideoNotesPanel({
                                     variant="ghost"
                                     color="var(--text-muted)"
                                     _hover={{ color: '#ef4444', bg: 'rgba(239,68,68,0.12)' }}
-                                    onClick={() => void handleDelete(note.id)}
+                                    onClick={() => setPendingDeleteId(note.id)}
                                     flexShrink={0}
                                 >
                                     <Trash2 size={14} />
@@ -282,7 +422,13 @@ export function VideoNotesPanel({
                         </Text>
                     </Box>
                 </Flex>
-                <Flex align="center" gap={1} color="var(--text-secondary)" fontSize="xs" fontWeight="500">
+                <Flex
+                    align="center"
+                    gap={1}
+                    color="var(--text-secondary)"
+                    fontSize="xs"
+                    fontWeight="500"
+                >
                     <Text>Open</Text>
                     <ChevronUp size={15} />
                 </Flex>
@@ -332,6 +478,17 @@ export function VideoNotesPanel({
 
                 {notesContent}
             </Box>
+
+            <ConfirmDialog
+                open={pendingDeleteId !== null}
+                title="Delete this note?"
+                description="This timestamped note will be permanently removed."
+                confirmLabel="Delete"
+                destructive
+                isLoading={deleting}
+                onConfirm={handleConfirmDelete}
+                onCancel={() => setPendingDeleteId(null)}
+            />
         </>
     );
 }

@@ -9,16 +9,21 @@ import {
     DialogFooter,
     DialogTitle,
 } from '../components/ui/dialog';
-import { BarChart3, Download, Clock, RefreshCcw, AlertCircle, Calendar, PlayCircle, Flame } from 'lucide-react';
+import { BarChart3, Download, Clock, RefreshCcw, AlertCircle, Calendar, PlayCircle, Flame, Target } from 'lucide-react';
 import { getDailyStudyMinutes, getStudySessions, getVideos, type StudySession, type Video } from '../db/db';
 import { StudyHeatmap } from '../features/analytics/StudyHeatmap';
 import { StatCard } from '../features/analytics/StatCard';
 import { SubjectBreakdownCard } from '../features/analytics/SubjectBreakdownCard';
 import { exportSessionsToCSV } from '../utils/exportCsv';
 import { useAuthSession } from '../hooks/useAuthSession';
+import { useStudySummary } from '../hooks/useStudySummary';
 import { flushVideoLogsNow, queueVideoLogsFromStudyHistory } from '../services/videoLogSync';
 import { formatDurationHuman } from '../utils/duration';
-import { computeCurrentStreak } from '../utils/studyStats';
+import {
+    computeCurrentStreak,
+    DAILY_GOAL_OPTIONS,
+    setDailyGoalMinutes,
+} from '../utils/studyStats';
 
 const SUBJECT_META: Record<string, { label: string; color: string }> = {
     physics: { label: 'Physics', color: '#6366f1' },
@@ -30,6 +35,7 @@ const SUBJECT_META: Record<string, { label: string; color: string }> = {
 
 export function AnalyticsPage() {
     const { user, isConfigured } = useAuthSession();
+    const { todaySeconds, dailyGoalMinutes } = useStudySummary();
     const [dailyData, setDailyData] = useState<{ date: string; totalMinutes: number }[]>([]);
     const [sessions, setSessions] = useState<StudySession[]>([]);
     const [videoMap, setVideoMap] = useState<Map<string, Video>>(new Map());
@@ -150,6 +156,101 @@ export function AnalyticsPage() {
                     accentValue
                 />
             </SimpleGrid>
+
+            <Box
+                mb={6}
+                p={{ base: 4, md: 5 }}
+                bg="var(--bg-secondary)"
+                borderWidth="1px"
+                borderColor="var(--border-color)"
+                borderRadius="xl"
+            >
+                <Flex
+                    align={{ base: 'flex-start', sm: 'center' }}
+                    justify="space-between"
+                    direction={{ base: 'column', sm: 'row' }}
+                    gap={3}
+                    mb={dailyGoalMinutes > 0 ? 3 : 0}
+                >
+                    <Flex align="center" gap={2}>
+                        <Target size={16} color="var(--text-secondary)" />
+                        <Box>
+                            <Heading size="sm" color="var(--text-primary)">
+                                Daily Study Goal
+                            </Heading>
+                            <Text fontSize="xs" color="var(--text-muted)">
+                                {dailyGoalMinutes > 0
+                                    ? `${Math.floor(todaySeconds / 60)}m of ${dailyGoalMinutes}m studied today`
+                                    : `${Math.floor(todaySeconds / 60)}m studied today · No daily target set`}
+                            </Text>
+                        </Box>
+                    </Flex>
+
+                    <Flex gap={1.5} wrap="wrap">
+                        {DAILY_GOAL_OPTIONS.map((mins) => {
+                            const active = dailyGoalMinutes === mins;
+                            return (
+                                <Button
+                                    key={mins}
+                                    size="xs"
+                                    borderRadius="full"
+                                    px={3}
+                                    bg={active ? 'var(--accent)' : 'var(--bg-tertiary)'}
+                                    color={active ? 'var(--bg-primary)' : 'var(--text-secondary)'}
+                                    borderWidth="1px"
+                                    borderColor={active ? 'var(--accent)' : 'var(--border-color)'}
+                                    _hover={{
+                                        bg: active ? 'var(--accent-hover)' : 'var(--bg-hover)',
+                                        color: active ? 'var(--bg-primary)' : 'var(--text-primary)',
+                                    }}
+                                    onClick={() => setDailyGoalMinutes(mins)}
+                                >
+                                    {mins === 0 ? 'Off' : `${mins}m`}
+                                </Button>
+                            );
+                        })}
+                    </Flex>
+                </Flex>
+
+                {dailyGoalMinutes > 0 && (
+                    <Box>
+                        <Flex justify="space-between" align="center" mb={1.5}>
+                            <Text fontSize="xs" color="var(--text-secondary)">
+                                Today&apos;s progress
+                            </Text>
+                            <Text
+                                fontSize="xs"
+                                fontFamily="mono"
+                                fontWeight="600"
+                                color={
+                                    todaySeconds >= dailyGoalMinutes * 60
+                                        ? 'var(--green)'
+                                        : 'var(--text-primary)'
+                                }
+                            >
+                                {Math.min(
+                                    100,
+                                    Math.round((todaySeconds / (dailyGoalMinutes * 60)) * 100),
+                                )}
+                                %
+                            </Text>
+                        </Flex>
+                        <Box w="100%" h="7px" bg="var(--bg-active)" borderRadius="full" overflow="hidden">
+                            <Box
+                                h="100%"
+                                bg={
+                                    todaySeconds >= dailyGoalMinutes * 60
+                                        ? 'var(--green)'
+                                        : 'var(--accent)'
+                                }
+                                w={`${Math.min(100, Math.round((todaySeconds / (dailyGoalMinutes * 60)) * 100))}%`}
+                                borderRadius="full"
+                                transition="width 0.3s ease"
+                            />
+                        </Box>
+                    </Box>
+                )}
+            </Box>
 
             <SubjectBreakdownCard items={subjectBreakdown} />
 

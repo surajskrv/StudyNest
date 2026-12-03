@@ -2,13 +2,31 @@ import { useState, useEffect, useRef, useCallback, type RefObject } from 'react'
 import type { Video } from '../db/db';
 import type { YouTubePlayer } from '../features/player/PlayerEmbed';
 import {
+    MUTED_STORAGE_KEY,
+    PLAYBACK_RATE_STORAGE_KEY,
     PLAYER_STATE_ENDED,
     PLAYER_STATE_PLAYING,
     RESUME_SAVE_INTERVAL_MS,
+    VOLUME_STORAGE_KEY,
 } from '../features/player/playerConstants';
 import { usePlayerKeyboard } from './usePlayerKeyboard';
 import { getSafeResumePosition } from './usePlayerVideo';
 import { formatDuration } from '../utils/duration';
+import { safeGetStorage, safeSetStorage } from '../utils/storage';
+
+function readStoredPlaybackRate(): number {
+    const raw = safeGetStorage(PLAYBACK_RATE_STORAGE_KEY);
+    if (!raw) return 1;
+    const parsed = Number.parseFloat(raw);
+    return !Number.isNaN(parsed) && parsed >= 0.25 && parsed <= 4 ? parsed : 1;
+}
+
+function readStoredVolume(): number {
+    const raw = safeGetStorage(VOLUME_STORAGE_KEY);
+    if (!raw) return 100;
+    const parsed = Number.parseInt(raw, 10);
+    return !Number.isNaN(parsed) && parsed >= 0 && parsed <= 100 ? parsed : 100;
+}
 
 interface UsePlayerStateOptions {
     videoId: string | undefined;
@@ -18,6 +36,7 @@ interface UsePlayerStateOptions {
     focusMode?: boolean;
     onToggleFocusMode?: () => void;
     onExitFocusMode?: () => void;
+    onToggleShortcutsHelp?: () => void;
     onPlaybackRateTracked: (rate: number) => void;
     onSavePosition: (player: YouTubePlayer | null) => Promise<void>;
     onResetPositionOnEnd: () => void;
@@ -32,6 +51,7 @@ export function usePlayerState({
     focusMode = false,
     onToggleFocusMode,
     onExitFocusMode,
+    onToggleShortcutsHelp,
     onPlaybackRateTracked,
     onSavePosition,
     onResetPositionOnEnd,
@@ -39,9 +59,9 @@ export function usePlayerState({
 }: UsePlayerStateOptions) {
     const [isEnded, setIsEnded] = useState(false);
     const [isPlaying, setIsPlaying] = useState(false);
-    const [playbackRate, setPlaybackRate] = useState(1);
-    const [volume, setVolume] = useState(100);
-    const [isMuted, setIsMuted] = useState(false);
+    const [playbackRate, setPlaybackRate] = useState<number>(() => readStoredPlaybackRate());
+    const [volume, setVolume] = useState<number>(() => readStoredVolume());
+    const [isMuted, setIsMuted] = useState<boolean>(() => safeGetStorage(MUTED_STORAGE_KEY) === '1');
     const [currentTime, setCurrentTime] = useState(0);
     const [videoDuration, setVideoDuration] = useState(0);
     const [isFullscreen, setIsFullscreen] = useState(false);
@@ -113,11 +133,24 @@ export function usePlayerState({
                 disablePlayerCaptions(player);
             }
 
-            const initialVol = player.getVolume?.();
-            if (typeof initialVol === 'number' && !Number.isNaN(initialVol)) {
-                setVolume(Math.round(initialVol));
+            const savedRate = readStoredPlaybackRate();
+            if (savedRate !== 1) {
+                player.setPlaybackRate?.(savedRate);
+                setPlaybackRate(savedRate);
+                onPlaybackRateTracked(savedRate);
             }
-            setIsMuted(Boolean(player.isMuted?.()));
+
+            const savedVolume = readStoredVolume();
+            const savedMuted = safeGetStorage(MUTED_STORAGE_KEY) === '1';
+            player.setVolume?.(savedVolume);
+            setVolume(savedVolume);
+            if (savedMuted) {
+                player.mute?.();
+                setIsMuted(true);
+            } else {
+                player.unMute?.();
+                setIsMuted(false);
+            }
 
             const duration = Math.floor(player.getDuration?.() ?? 0);
             if (duration > 0) setVideoDuration(duration);
@@ -126,7 +159,7 @@ export function usePlayerState({
             setCurrentTime(resumeTime);
             onSyncSavedPosition(resumeTime);
         },
-        [playerRef, video?.lastPositionSeconds, disablePlayerCaptions, onSyncSavedPosition],
+        [playerRef, video?.lastPositionSeconds, disablePlayerCaptions, onSyncSavedPosition, onPlaybackRateTracked],
     );
 
     const handleStateChange = useCallback(
@@ -210,6 +243,7 @@ export function usePlayerState({
             if (!player) return;
             player.setPlaybackRate?.(rate);
             setPlaybackRate(rate);
+            safeSetStorage(PLAYBACK_RATE_STORAGE_KEY, String(rate));
             onPlaybackRateTracked(rate);
             showHudMessage(`${rate}x`);
         },
@@ -227,6 +261,8 @@ export function usePlayerState({
             }
             setVolume(clamped);
             setIsMuted(clamped === 0);
+            safeSetStorage(VOLUME_STORAGE_KEY, String(clamped));
+            safeSetStorage(MUTED_STORAGE_KEY, clamped === 0 ? '1' : '0');
             showHudMessage(clamped === 0 ? 'Muted' : `Volume: ${clamped}%`);
         },
         [playerRef, showHudMessage],
@@ -257,12 +293,15 @@ export function usePlayerState({
             if (volume === 0) {
                 player.setVolume?.(restored);
                 setVolume(restored);
+                safeSetStorage(VOLUME_STORAGE_KEY, String(restored));
             }
             setIsMuted(false);
+            safeSetStorage(MUTED_STORAGE_KEY, '0');
             showHudMessage(`Volume: ${nextVol}%`);
         } else {
             player.mute?.();
             setIsMuted(true);
+            safeSetStorage(MUTED_STORAGE_KEY, '1');
             showHudMessage('Muted');
         }
     }, [playerRef, isMuted, volume, showHudMessage]);
@@ -404,6 +443,7 @@ export function usePlayerState({
         onToggleFullscreen: () => void toggleFullscreen(),
         onToggleFocusMode,
         onExitFocusMode,
+        onToggleShortcutsHelp,
         onSetSpeed: handleSetSpeed,
     });
 

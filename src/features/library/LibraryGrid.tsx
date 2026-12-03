@@ -7,7 +7,13 @@ import { PlaylistCard } from './PlaylistCard';
 import { SkeletonCard } from './SkeletonCard';
 import { VirtualizedGrid } from '../../components/ui/VirtualizedGrid';
 
-export type LibraryFilter = 'all' | 'unwatched' | 'favorites' | 'playlists';
+export type LibraryFilter =
+    | 'all'
+    | 'in_progress'
+    | 'not_started'
+    | 'completed'
+    | 'favorites'
+    | 'playlists';
 
 export type LibraryGridItem =
     | { type: 'video'; data: Video }
@@ -27,7 +33,9 @@ interface LibraryGridProps {
 function getFilteredEmptySubtext(searchQuery: string, activeFilter: LibraryFilter): string {
     const filterNames: Record<LibraryFilter, string> = {
         all: 'Library',
-        unwatched: 'Unwatched',
+        in_progress: 'In Progress',
+        not_started: 'Not Started',
+        completed: 'Completed',
         favorites: 'Favorites',
         playlists: 'Playlists',
     };
@@ -39,8 +47,12 @@ function getFilteredEmptySubtext(searchQuery: string, activeFilter: LibraryFilte
     }
 
     switch (activeFilter) {
-        case 'unwatched':
-            return "You're all caught up — there are no unwatched videos or playlists.";
+        case 'in_progress':
+            return 'No videos or playlists are currently in progress.';
+        case 'not_started':
+            return 'No unstarted items — everything here has been started or completed.';
+        case 'completed':
+            return 'No completed videos or playlists yet.';
         case 'favorites':
             return 'No favorites yet. Click the star icon on any video or playlist to pin it here.';
         case 'playlists':
@@ -157,6 +169,7 @@ export function LibraryGrid({
                         onUpdate={onUpdate}
                         onToggleFavorite={actions?.toggleVideoFavorite}
                         onToggleWatched={actions?.toggleVideoWatched}
+                        onUpdateTag={actions?.updateVideoTag}
                         onDelete={actions?.deleteVideo}
                     />
                 ) : (

@@ -18,6 +18,7 @@ import { exportSessionsToCSV } from '../utils/exportCsv';
 import { useAuthSession } from '../hooks/useAuthSession';
 import { flushVideoLogsNow, queueVideoLogsFromStudyHistory } from '../services/videoLogSync';
 import { formatDurationHuman } from '../utils/duration';
+import { computeCurrentStreak } from '../utils/studyStats';
 
 const SUBJECT_META: Record<string, { label: string; color: string }> = {
     physics: { label: 'Physics', color: '#6366f1' },
@@ -55,13 +56,7 @@ export function AnalyticsPage() {
     const stats = useMemo(() => {
         const totalSeconds = sessions.reduce((sum, s) => sum + s.focusedDurationSeconds, 0);
         const daySet = new Set(sessions.map((s) => s.startTime.slice(0, 10)));
-        let currentStreak = 0;
-        const cursor = new Date();
-        if (!daySet.has(cursor.toISOString().slice(0, 10))) cursor.setDate(cursor.getDate() - 1);
-        while (daySet.has(cursor.toISOString().slice(0, 10))) {
-            currentStreak += 1;
-            cursor.setDate(cursor.getDate() - 1);
-        }
+        const currentStreak = computeCurrentStreak(sessions);
         return { totalSeconds, totalDays: daySet.size, totalSessions: sessions.length, currentStreak };
     }, [sessions]);
 

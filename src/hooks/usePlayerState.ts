@@ -15,6 +15,9 @@ interface UsePlayerStateOptions {
     video: Video | null;
     playerRef: RefObject<YouTubePlayer | null>;
     playerWrapperRef: RefObject<HTMLDivElement | null>;
+    focusMode?: boolean;
+    onToggleFocusMode?: () => void;
+    onExitFocusMode?: () => void;
     onPlaybackRateTracked: (rate: number) => void;
     onSavePosition: (player: YouTubePlayer | null) => Promise<void>;
     onResetPositionOnEnd: () => void;
@@ -26,6 +29,9 @@ export function usePlayerState({
     video,
     playerRef,
     playerWrapperRef,
+    focusMode = false,
+    onToggleFocusMode,
+    onExitFocusMode,
     onPlaybackRateTracked,
     onSavePosition,
     onResetPositionOnEnd,
@@ -389,12 +395,15 @@ export function usePlayerState({
     usePlayerKeyboard({
         playerRef,
         isFullscreen,
+        focusMode,
         onActivity: bumpFullscreenHud,
         onTogglePlayPause: handleTogglePlayPause,
         onSeekRelative: handleSeekRelative,
         onStepVolume: handleStepVolume,
         onToggleMute: handleToggleMute,
         onToggleFullscreen: () => void toggleFullscreen(),
+        onToggleFocusMode,
+        onExitFocusMode,
         onSetSpeed: handleSetSpeed,
     });
 

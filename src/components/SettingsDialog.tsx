@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Box, Flex, Text, Button } from '@chakra-ui/react';
 import type { User } from '@supabase/supabase-js';
 import { Settings } from 'lucide-react';
@@ -10,6 +11,11 @@ import {
     DialogTitle,
 } from './ui/dialog';
 import { signInWithGoogle, signOut } from '../services/auth';
+import {
+    DAILY_GOAL_OPTIONS,
+    getDailyGoalMinutes,
+    setDailyGoalMinutes,
+} from '../utils/studyStats';
 
 interface SettingsDialogProps {
     open: boolean;
@@ -39,9 +45,15 @@ export function SettingsDialog({
     isDebugVisible,
     onToggleDebug,
 }: SettingsDialogProps) {
+    const [dailyGoal, setDailyGoal] = useState<number>(() => getDailyGoalMinutes());
     const lastSyncedAtLabel = syncStatus.lastSyncedAt
         ? new Date(syncStatus.lastSyncedAt).toLocaleString()
         : 'Never';
+
+    const handleSelectGoal = (minutes: number) => {
+        setDailyGoal(minutes);
+        setDailyGoalMinutes(minutes);
+    };
 
     return (
         <DialogRoot open={open} onOpenChange={(e) => { if (!e.open) onClose(); }} placement="center">
@@ -114,6 +126,36 @@ export function SettingsDialog({
                             </Flex>
                         </Button>
                     )}
+
+                    <Text fontSize="sm" color="var(--text-secondary)" mb={1}>Daily Study Goal</Text>
+                    <Text fontSize="xs" color="var(--text-muted)" mb={2.5}>
+                        Track your daily focused time toward a target
+                    </Text>
+                    <Flex gap={1.5} wrap="wrap" mb={5}>
+                        {DAILY_GOAL_OPTIONS.map((minutes) => {
+                            const active = dailyGoal === minutes;
+                            return (
+                                <Button
+                                    key={minutes}
+                                    type="button"
+                                    size="xs"
+                                    borderRadius="full"
+                                    px={3}
+                                    bg={active ? 'var(--accent)' : 'var(--bg-tertiary)'}
+                                    color={active ? 'var(--bg-primary)' : 'var(--text-secondary)'}
+                                    borderWidth="1px"
+                                    borderColor={active ? 'var(--accent)' : 'var(--border-color)'}
+                                    _hover={{
+                                        bg: active ? 'var(--accent-hover)' : 'var(--bg-hover)',
+                                        color: active ? 'var(--bg-primary)' : 'var(--text-primary)',
+                                    }}
+                                    onClick={() => handleSelectGoal(minutes)}
+                                >
+                                    {minutes === 0 ? 'Off' : `${minutes}m`}
+                                </Button>
+                            );
+                        })}
+                    </Flex>
 
                     <Text fontSize="sm" color="var(--text-secondary)" mb={2}>Debug</Text>
                     <Flex align="center" justify="space-between" mb={isDebugVisible ? 3 : 0}>

@@ -9,11 +9,13 @@ import { VOLUME_STEP } from './playerConstants';
 interface PlayerMainProps {
     videoId: string;
     videoTitle: string;
+    nextTitle?: string;
     playerWrapperRef: RefObject<HTMLDivElement | null>;
     isPlaying: boolean;
     isEnded: boolean;
     isFullscreen: boolean;
     theaterMode: boolean;
+    focusMode?: boolean;
     captionsEnabled: boolean;
     currentTime: number;
     duration: number;
@@ -49,11 +51,13 @@ interface PlayerMainProps {
 export function PlayerMain({
     videoId,
     videoTitle,
+    nextTitle,
     playerWrapperRef,
     isPlaying,
     isEnded,
     isFullscreen,
     theaterMode,
+    focusMode = false,
     captionsEnabled,
     currentTime,
     duration,
@@ -157,6 +161,7 @@ export function PlayerMain({
                 isPlaying={isPlaying}
                 isFullscreen={isFullscreen}
                 theaterMode={theaterMode}
+                focusMode={focusMode}
                 captionsEnabled={captionsEnabled}
                 currentTime={currentTime}
                 duration={duration}
@@ -186,6 +191,7 @@ export function PlayerMain({
                     title={videoTitle}
                     isFullscreen={isFullscreen}
                     hasNext={hasNext}
+                    nextTitle={nextTitle}
                     onReplay={() => onSeekTo(0)}
                     onNext={onNextVideo}
                 />

@@ -1,6 +1,7 @@
 import { Box, Flex, Heading, Text, Image, Button, IconButton } from '@chakra-ui/react';
 import { Star, CheckCircle, Trash2, ListVideo, Play } from 'lucide-react';
 import type { Playlist, Video } from '../../db/db';
+import { formatDurationHuman } from '../../utils/duration';
 
 interface PlaylistHeaderProps {
     playlist: Playlist;
@@ -23,6 +24,11 @@ export function PlaylistHeader({
 }: PlaylistHeaderProps) {
     const watchedCount = videos.filter((v) => v.watched).length;
     const progressPercent = videos.length > 0 ? Math.round((watchedCount / videos.length) * 100) : 0;
+    const totalDurationSeconds = videos.reduce((sum, v) => sum + (v.durationSeconds || 0), 0);
+    const remainingDurationSeconds = videos.reduce(
+        (sum, v) => (v.watched ? sum : sum + (v.durationSeconds || 0)),
+        0,
+    );
 
     return (
         <Flex
@@ -84,17 +90,29 @@ export function PlaylistHeader({
                             <Text fontSize="xs" fontWeight="500">{videos.length} videos</Text>
                         </Flex>
                         {videos.length > 0 && (
-                            <Text fontSize="xs" color="var(--text-secondary)" fontFamily="mono">
-                                {watchedCount}/{videos.length} watched
+                            <Text
+                                fontSize="xs"
+                                color="var(--text-secondary)"
+                                fontVariantNumeric="tabular-nums"
+                            >
+                                {watchedCount} of {videos.length} watched · {progressPercent}%
+                            </Text>
+                        )}
+                        {totalDurationSeconds > 0 && (
+                            <Text fontSize="xs" color="var(--text-muted)" fontVariantNumeric="tabular-nums">
+                                {remainingDurationSeconds > 0
+                                    ? `${formatDurationHuman(remainingDurationSeconds)} left`
+                                    : `${formatDurationHuman(totalDurationSeconds)} total`}
                             </Text>
                         )}
                     </Flex>
                     {videos.length > 0 && (
-                        <Box w="100%" maxW="360px" h="5px" bg="var(--bg-tertiary)" borderRadius="full" overflow="hidden" mt={2}>
+                        <Box w="100%" maxW="420px" h="7px" bg="var(--bg-active)" borderRadius="full" overflow="hidden" mt={2.5}>
                             <Box
                                 h="100%"
                                 bg={watchedCount === videos.length ? 'var(--green)' : 'var(--accent)'}
                                 w={`${progressPercent}%`}
+                                borderRadius="full"
                                 transition="width 0.3s ease"
                             />
                         </Box>

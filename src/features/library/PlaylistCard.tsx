@@ -275,6 +275,28 @@ export function PlaylistCard({
                                 : 'No videos'}
                             {totalDurationSeconds > 0 ? ` · ${formatDurationHuman(totalDurationSeconds)}` : ''}
                         </Text>
+                        {videos.length > 0 && (
+                            <Box
+                                mt={2}
+                                h="5px"
+                                w="100%"
+                                bg="var(--bg-active)"
+                                borderRadius="full"
+                                overflow="hidden"
+                            >
+                                <Box
+                                    h="100%"
+                                    bg={
+                                        playlist.watched || progressPercent === 100
+                                            ? 'var(--green)'
+                                            : 'var(--accent)'
+                                    }
+                                    w={`${playlist.watched ? 100 : progressPercent}%`}
+                                    borderRadius="full"
+                                    transition="width 0.25s ease"
+                                />
+                            </Box>
+                        )}
                     </Box>
 
                     {/* Action buttons */}

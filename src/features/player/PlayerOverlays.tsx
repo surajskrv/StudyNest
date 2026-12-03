@@ -32,6 +32,7 @@ interface LectureCompleteOverlayProps {
     title: string;
     isFullscreen: boolean;
     hasNext: boolean;
+    nextTitle?: string;
     onReplay: () => void;
     onNext: () => void;
 }
@@ -40,6 +41,7 @@ export function LectureCompleteOverlay({
     title,
     isFullscreen,
     hasNext,
+    nextTitle,
     onReplay,
     onNext,
 }: LectureCompleteOverlayProps) {
@@ -82,16 +84,20 @@ export function LectureCompleteOverlay({
                 </Button>
                 {hasNext && (
                     <Button
-                        size="sm"
+                        size="md"
                         bg="var(--accent)"
                         color="var(--bg-primary)"
                         _hover={{ bg: 'var(--accent-hover)' }}
                         onClick={onNext}
-                        px={4}
+                        px={5}
                         gap={1.5}
+                        fontWeight="600"
+                        maxW="320px"
                     >
-                        Next Lecture
-                        <ChevronRight size={14} />
+                        <Text truncate>
+                            {nextTitle ? `Next: ${nextTitle}` : 'Next Lecture'}
+                        </Text>
+                        <ChevronRight size={15} style={{ flexShrink: 0 }} />
                     </Button>
                 )}
             </Flex>

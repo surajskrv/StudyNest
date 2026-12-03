@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { Box, Flex, Text, Button, IconButton } from '@chakra-ui/react';
-import { Library, Play, BarChart3, RefreshCcw, AlertCircle, Settings, Cloud, Search } from 'lucide-react';
+import { Library, Play, BarChart3, RefreshCcw, AlertCircle, Settings, Cloud, Search, Flame, Clock } from 'lucide-react';
 import {
     DialogRoot,
     DialogContent,
@@ -13,7 +13,9 @@ import {
 import { SettingsDialog } from './SettingsDialog';
 import { useAuthSession } from '../hooks/useAuthSession';
 import { useVideoLogSyncStatus } from '../hooks/useVideoLogSyncStatus';
+import { useStudySummary } from '../hooks/useStudySummary';
 import { flushVideoLogsNow, queueVideoLogsFromStudyHistory } from '../services/videoLogSync';
+import { formatDurationHuman } from '../utils/duration';
 import { safeGetStorage, safeSetStorage } from '../utils/storage';
 
 const NAV_ITEMS = [
@@ -26,6 +28,7 @@ export function NavBar() {
     const location = useLocation();
     const { user, isLoading: isAuthLoading, isConfigured } = useAuthSession();
     const syncStatus = useVideoLogSyncStatus();
+    const { currentStreak, todaySeconds, dailyGoalMinutes } = useStudySummary(location.pathname);
     const [isSyncing, setIsSyncing] = useState(false);
     const [isErrorDialogOpen, setIsErrorDialogOpen] = useState(false);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -87,6 +90,87 @@ export function NavBar() {
                 </RouterLink>
 
                 <Flex gap={1} align="center">
+                    {(currentStreak > 0 || dailyGoalMinutes > 0 || todaySeconds >= 60) && (
+                        <RouterLink to="/analytics">
+                            <Flex align="center" gap={1.5} mr={1.5}>
+                                {currentStreak > 0 && (
+                                    <Flex
+                                        align="center"
+                                        gap={1}
+                                        px={2}
+                                        py={1}
+                                        borderRadius="full"
+                                        bg="rgba(249, 115, 22, 0.12)"
+                                        borderWidth="1px"
+                                        borderColor="rgba(249, 115, 22, 0.28)"
+                                        color="#fb923c"
+                                        fontSize="xs"
+                                        fontWeight="600"
+                                        _hover={{ bg: 'rgba(249, 115, 22, 0.2)' }}
+                                        transition="background 0.15s"
+                                        title={`${currentStreak}-day study streak`}
+                                    >
+                                        <Flame size={13} fill="currentColor" />
+                                        <Text fontVariantNumeric="tabular-nums">
+                                            {currentStreak}d
+                                        </Text>
+                                        <Text display={{ base: 'none', lg: 'inline' }}>
+                                            streak
+                                        </Text>
+                                    </Flex>
+                                )}
+
+                                {(todaySeconds >= 60 || dailyGoalMinutes > 0) && (
+                                    <Flex
+                                        display={{ base: 'none', md: 'flex' }}
+                                        align="center"
+                                        gap={1.5}
+                                        px={2.5}
+                                        py={1}
+                                        borderRadius="full"
+                                        bg="var(--bg-tertiary)"
+                                        borderWidth="1px"
+                                        borderColor="var(--border-color)"
+                                        _hover={{ borderColor: 'var(--border-hover)' }}
+                                        title={
+                                            dailyGoalMinutes > 0
+                                                ? `Today: ${todaySeconds < 60 ? '0m' : formatDurationHuman(todaySeconds)} / ${dailyGoalMinutes}m goal`
+                                                : `Today's study time`
+                                        }
+                                    >
+                                        <Clock size={12} color="var(--text-secondary)" />
+                                        <Text
+                                            fontSize="xs"
+                                            color="var(--text-secondary)"
+                                            fontVariantNumeric="tabular-nums"
+                                        >
+                                            {todaySeconds < 60 ? '0m' : formatDurationHuman(todaySeconds)}
+                                        </Text>
+                                        {dailyGoalMinutes > 0 && (
+                                            <Box
+                                                w="26px"
+                                                h="4px"
+                                                bg="var(--bg-active)"
+                                                borderRadius="full"
+                                                overflow="hidden"
+                                            >
+                                                <Box
+                                                    h="100%"
+                                                    bg={
+                                                        todaySeconds >= dailyGoalMinutes * 60
+                                                            ? 'var(--green)'
+                                                            : 'var(--accent)'
+                                                    }
+                                                    w={`${Math.min(100, Math.round((todaySeconds / (dailyGoalMinutes * 60)) * 100))}%`}
+                                                />
+                                            </Box>
+                                        )}
+                                    </Flex>
+                                )}
+                            </Flex>
+                        </RouterLink>
+                    )}
+
                     <IconButton
                         h="32px"
                         w="32px"

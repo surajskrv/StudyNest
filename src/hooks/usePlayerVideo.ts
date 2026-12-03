@@ -246,6 +246,7 @@ export function usePlayerVideo({
         activeTag,
         siblingVideos,
         chapters,
+        todayBaselineSeconds,
         currentIndex,
         prevVideo,
         nextVideo,

@@ -4,7 +4,7 @@ import { AlertCircle, CheckCircle2, Clock } from 'lucide-react';
 import type { Video, VideoTag } from '../../db/db';
 import { PlayerStudyTools } from './PlayerStudyTools';
 import { TAG_COLORS, TAG_OPTIONS } from './playerConstants';
-import { formatDuration } from '../../utils/duration';
+import { formatDuration, formatDurationHuman } from '../../utils/duration';
 
 interface PlayerDetailsProps {
     video: Video | null;
@@ -13,6 +13,8 @@ interface PlayerDetailsProps {
     activeTag: VideoTag;
     isTrackingActive: boolean;
     displaySeconds: number;
+    todayFocusedSeconds: number;
+    dailyGoalMinutes: number;
     loopA: number | null;
     loopB: number | null;
     onToggleWatched: () => void;
@@ -29,6 +31,8 @@ export function PlayerDetails({
     activeTag,
     isTrackingActive,
     displaySeconds,
+    todayFocusedSeconds,
+    dailyGoalMinutes,
     loopA,
     loopB,
     onToggleWatched,
@@ -128,12 +132,36 @@ export function PlayerDetails({
                         px={2.5}
                         py={0.5}
                         borderRadius="md"
+                        title="Current session focused time"
                     >
                         <Clock size={13} />
                         <Text fontSize="xs" fontFamily="mono">
                             {formatDuration(displaySeconds)}
                         </Text>
                     </Flex>
+                    {(todayFocusedSeconds >= 60 || dailyGoalMinutes > 0) && (
+                        <Flex
+                            align="center"
+                            gap={1.5}
+                            color="var(--text-secondary)"
+                            bg="var(--bg-secondary)"
+                            borderWidth="1px"
+                            borderColor="var(--border-color)"
+                            px={2.5}
+                            py={0.5}
+                            borderRadius="md"
+                            title={
+                                dailyGoalMinutes > 0
+                                    ? `Today's study time toward ${dailyGoalMinutes}m goal`
+                                    : "Today's focused study time"
+                            }
+                        >
+                            <Text fontSize="xs" fontVariantNumeric="tabular-nums">
+                                Today: {todayFocusedSeconds < 60 ? '0m' : formatDurationHuman(todayFocusedSeconds)}
+                                {dailyGoalMinutes > 0 && ` / ${dailyGoalMinutes}m`}
+                            </Text>
+                        </Flex>
+                    )}
                 </Flex>
             </Flex>
 
@@ -183,7 +211,7 @@ export function PlayerDetails({
 
             <Text fontSize="xs" color="var(--text-muted)" mt={3}>
                 Shortcuts: Space/K play-pause • J/L or ←/→ seek ±10s • ↑/↓ volume • M mute • [/]
-                speed • F fullscreen
+                speed • F fullscreen • Shift+F focus mode
             </Text>
         </>
     );

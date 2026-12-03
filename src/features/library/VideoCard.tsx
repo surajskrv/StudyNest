@@ -223,8 +223,8 @@ export function VideoCard({
                             bottom={0}
                             left={0}
                             right={0}
-                            h="3px"
-                            bg="blackAlpha.700"
+                            h="4px"
+                            bg="rgba(0, 0, 0, 0.78)"
                             zIndex={3}
                         >
                             <Box

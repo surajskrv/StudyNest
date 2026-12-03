@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Box, Flex, Text, Button, Textarea, IconButton } from '@chakra-ui/react';
-import { BookmarkPlus, Trash2, Clock } from 'lucide-react';
+import { BookmarkPlus, Play, StickyNote, Trash2 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import { addVideoNote, deleteVideoNote, getVideoNotes, type VideoNote } from '../../db/db';
 import { formatDuration } from '../../utils/duration';
@@ -12,7 +12,25 @@ interface VideoNotesPanelProps {
     onNotesChange?: (notes: VideoNote[]) => void;
 }
 
-export function VideoNotesPanel({ videoId, getCurrentTime, onSeek, onNotesChange }: VideoNotesPanelProps) {
+function formatRelativeDate(iso: string): string {
+    const ts = Date.parse(iso);
+    if (Number.isNaN(ts)) return '';
+    const diffMinutes = Math.floor((Date.now() - ts) / 60000);
+    if (diffMinutes < 1) return 'Just now';
+    if (diffMinutes < 60) return `${diffMinutes}m ago`;
+    const diffHours = Math.floor(diffMinutes / 60);
+    if (diffHours < 24) return `${diffHours}h ago`;
+    const diffDays = Math.floor(diffHours / 24);
+    if (diffDays < 7) return `${diffDays}d ago`;
+    return new Date(ts).toLocaleDateString();
+}
+
+export function VideoNotesPanel({
+    videoId,
+    getCurrentTime,
+    onSeek,
+    onNotesChange,
+}: VideoNotesPanelProps) {
     const [notes, setNotes] = useState<VideoNote[]>([]);
     const [draft, setDraft] = useState('');
     const [saving, setSaving] = useState(false);
@@ -75,28 +93,37 @@ export function VideoNotesPanel({ videoId, getCurrentTime, onSeek, onNotesChange
     return (
         <Box
             mt={6}
-            p={4}
+            p={{ base: 3.5, md: 4 }}
             bg="var(--bg-secondary)"
             borderWidth="1px"
             borderColor="var(--border-color)"
-            borderRadius="lg"
+            borderRadius="xl"
         >
-            <Flex align="center" justify="space-between" mb={3}>
+            <Flex align="center" justify="space-between" mb={3} gap={2} wrap="wrap">
                 <Flex align="center" gap={2}>
                     <BookmarkPlus size={16} color="var(--text-primary)" />
                     <Text fontSize="sm" fontWeight="600" color="var(--text-primary)">
                         Timestamped Notes
                     </Text>
-                    <Text fontSize="xs" color="var(--text-muted)">
-                        ({notes.length})
-                    </Text>
+                    <Box
+                        px={2}
+                        py={0.5}
+                        borderRadius="full"
+                        bg="var(--bg-tertiary)"
+                        borderWidth="1px"
+                        borderColor="var(--border-color)"
+                    >
+                        <Text fontSize="2xs" fontFamily="mono" color="var(--text-secondary)">
+                            {notes.length}
+                        </Text>
+                    </Box>
                 </Flex>
                 <Text fontSize="xs" color="var(--text-muted)">
-                    Ctrl+Enter to save at current timestamp
+                    Ctrl/⌘ + Enter to save
                 </Text>
             </Flex>
 
-            <Flex direction={{ base: 'column', sm: 'row' }} gap={2} mb={4}>
+            <Flex direction={{ base: 'column', sm: 'row' }} gap={2.5} mb={4}>
                 <Textarea
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
@@ -104,10 +131,15 @@ export function VideoNotesPanel({ videoId, getCurrentTime, onSeek, onNotesChange
                     placeholder="Jot down a key concept, formula, or bookmark at the current timestamp..."
                     rows={2}
                     size="sm"
-                    bg="var(--bg-tertiary)"
+                    bg="var(--bg-primary)"
                     borderColor="var(--border-color)"
                     color="var(--text-primary)"
                     _placeholder={{ color: 'var(--text-muted)' }}
+                    _focus={{
+                        borderColor: 'var(--accent)',
+                        boxShadow: '0 0 0 1px var(--accent)',
+                    }}
+                    _hover={{ borderColor: 'var(--border-hover)' }}
                     resize="vertical"
                     flex={1}
                 />
@@ -121,6 +153,8 @@ export function VideoNotesPanel({ videoId, getCurrentTime, onSeek, onNotesChange
                     loading={saving}
                     alignSelf={{ base: 'stretch', sm: 'flex-end' }}
                     px={4}
+                    gap={1.5}
+                    fontWeight="600"
                 >
                     <BookmarkPlus size={14} />
                     Add Note
@@ -128,61 +162,101 @@ export function VideoNotesPanel({ videoId, getCurrentTime, onSeek, onNotesChange
             </Flex>
 
             {notes.length === 0 ? (
-                <Text fontSize="xs" color="var(--text-muted)">
-                    No notes yet. Save a note to jump back to key moments later.
-                </Text>
+                <Flex
+                    direction="column"
+                    align="center"
+                    justify="center"
+                    py={6}
+                    px={4}
+                    bg="var(--bg-tertiary)"
+                    borderWidth="1px"
+                    borderColor="var(--border-color)"
+                    borderStyle="dashed"
+                    borderRadius="lg"
+                    textAlign="center"
+                    gap={1.5}
+                >
+                    <StickyNote size={18} color="var(--text-muted)" />
+                    <Text fontSize="xs" color="var(--text-secondary)">
+                        No notes yet. Add one at the current timestamp.
+                    </Text>
+                </Flex>
             ) : (
                 <Flex direction="column" gap={2}>
-                    {notes.map((note) => (
-                        <Flex
-                            key={note.id}
-                            align="flex-start"
-                            justify="space-between"
-                            gap={3}
-                            p={2.5}
-                            bg="var(--bg-tertiary)"
-                            borderRadius="md"
-                            borderWidth="1px"
-                            borderColor="var(--border-color)"
-                        >
-                            <Flex align="flex-start" gap={2.5} flex={1} minW={0}>
-                                <Button
-                                    size="xs"
-                                    variant="outline"
-                                    borderColor="var(--border-color)"
-                                    color="var(--accent)"
-                                    _hover={{ bg: 'var(--bg-hover)' }}
-                                    onClick={() => onSeek(note.timestampSeconds)}
-                                    fontFamily="mono"
-                                    flexShrink={0}
-                                    px={2}
-                                    gap={1}
-                                >
-                                    <Clock size={11} />
-                                    {formatDuration(note.timestampSeconds)}
-                                </Button>
-                                <Text
-                                    fontSize="sm"
-                                    color="var(--text-primary)"
-                                    whiteSpace="pre-wrap"
-                                    wordBreak="break-word"
-                                >
-                                    {note.content}
-                                </Text>
-                            </Flex>
-                            <IconButton
-                                aria-label="Delete note"
-                                size="xs"
-                                variant="ghost"
-                                color="var(--text-muted)"
-                                _hover={{ color: '#ef4444', bg: 'rgba(239,68,68,0.1)' }}
-                                onClick={() => void handleDelete(note.id)}
-                                flexShrink={0}
+                    {notes.map((note) => {
+                        const relDate = formatRelativeDate(note.createdAt);
+                        return (
+                            <Flex
+                                key={note.id}
+                                align="flex-start"
+                                justify="space-between"
+                                gap={3}
+                                p={3}
+                                bg="var(--bg-tertiary)"
+                                borderRadius="lg"
+                                borderWidth="1px"
+                                borderColor="var(--border-color)"
+                                _hover={{ borderColor: 'var(--border-hover)' }}
+                                transition="border-color 0.15s"
                             >
-                                <Trash2 size={13} />
-                            </IconButton>
-                        </Flex>
-                    ))}
+                                <Flex align="flex-start" gap={3} flex={1} minW={0}>
+                                    <Button
+                                        size="xs"
+                                        bg="rgba(255, 255, 255, 0.08)"
+                                        borderWidth="1px"
+                                        borderColor="rgba(255, 255, 255, 0.18)"
+                                        color="var(--text-primary)"
+                                        _hover={{
+                                            bg: 'var(--accent)',
+                                            color: 'var(--bg-primary)',
+                                            borderColor: 'var(--accent)',
+                                        }}
+                                        onClick={() => onSeek(note.timestampSeconds)}
+                                        fontFamily="mono"
+                                        fontWeight="600"
+                                        flexShrink={0}
+                                        px={2.5}
+                                        h="26px"
+                                        borderRadius="full"
+                                        gap={1.5}
+                                        title={`Jump to ${formatDuration(note.timestampSeconds)}`}
+                                    >
+                                        <Play size={10} fill="currentColor" />
+                                        {formatDuration(note.timestampSeconds)}
+                                    </Button>
+
+                                    <Box flex={1} minW={0}>
+                                        <Text
+                                            fontSize="sm"
+                                            color="var(--text-primary)"
+                                            whiteSpace="pre-wrap"
+                                            wordBreak="break-word"
+                                            lineHeight="1.5"
+                                        >
+                                            {note.content}
+                                        </Text>
+                                        {relDate && (
+                                            <Text fontSize="2xs" color="var(--text-muted)" mt={1}>
+                                                {relDate}
+                                            </Text>
+                                        )}
+                                    </Box>
+                                </Flex>
+
+                                <IconButton
+                                    aria-label="Delete note"
+                                    size="xs"
+                                    variant="ghost"
+                                    color="var(--text-muted)"
+                                    _hover={{ color: '#ef4444', bg: 'rgba(239,68,68,0.12)' }}
+                                    onClick={() => void handleDelete(note.id)}
+                                    flexShrink={0}
+                                >
+                                    <Trash2 size={14} />
+                                </IconButton>
+                            </Flex>
+                        );
+                    })}
                 </Flex>
             )}
         </Box>

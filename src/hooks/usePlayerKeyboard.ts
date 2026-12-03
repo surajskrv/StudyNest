@@ -5,24 +5,30 @@ import { PLAYBACK_RATES, VOLUME_STEP } from '../features/player/playerConstants'
 interface UsePlayerKeyboardOptions {
     playerRef: React.RefObject<YouTubePlayer | null>;
     isFullscreen: boolean;
+    focusMode?: boolean;
     onActivity?: () => void;
     onTogglePlayPause: () => void;
     onSeekRelative: (deltaSeconds: number) => void;
     onStepVolume: (delta: number) => void;
     onToggleMute: () => void;
     onToggleFullscreen: () => void;
+    onToggleFocusMode?: () => void;
+    onExitFocusMode?: () => void;
     onSetSpeed: (rate: number) => void;
 }
 
 export function usePlayerKeyboard({
     playerRef,
     isFullscreen,
+    focusMode = false,
     onActivity,
     onTogglePlayPause,
     onSeekRelative,
     onStepVolume,
     onToggleMute,
     onToggleFullscreen,
+    onToggleFocusMode,
+    onExitFocusMode,
     onSetSpeed,
 }: UsePlayerKeyboardOptions) {
     useEffect(() => {
@@ -63,6 +69,12 @@ export function usePlayerKeyboard({
             } else if (e.key.toLowerCase() === 'm') {
                 e.preventDefault();
                 onToggleMute();
+            } else if (e.key.toLowerCase() === 'f' && e.shiftKey) {
+                e.preventDefault();
+                onToggleFocusMode?.();
+            } else if (e.key === 'Escape' && focusMode && !isFullscreen) {
+                e.preventDefault();
+                onExitFocusMode?.();
             } else if (e.key.toLowerCase() === 'f') {
                 e.preventDefault();
                 onToggleFullscreen();
@@ -84,12 +96,15 @@ export function usePlayerKeyboard({
     }, [
         playerRef,
         isFullscreen,
+        focusMode,
         onActivity,
         onTogglePlayPause,
         onSeekRelative,
         onStepVolume,
         onToggleMute,
         onToggleFullscreen,
+        onToggleFocusMode,
+        onExitFocusMode,
         onSetSpeed,
     ]);
 }

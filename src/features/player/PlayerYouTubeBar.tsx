@@ -27,6 +27,7 @@ interface PlayerYouTubeBarProps {
     isPlaying: boolean;
     isFullscreen: boolean;
     theaterMode: boolean;
+    focusMode?: boolean;
     captionsEnabled: boolean;
     currentTime: number;
     duration: number;
@@ -56,6 +57,7 @@ export function PlayerYouTubeBar({
     isPlaying,
     isFullscreen,
     theaterMode,
+    focusMode = false,
     captionsEnabled,
     currentTime,
     duration,
@@ -228,10 +230,15 @@ export function PlayerYouTubeBar({
                         whiteSpace="nowrap"
                     >
                         {formatDuration(Math.floor(currentTime))} / {formatDuration(Math.floor(duration))}
+                        {focusMode && duration > 0 && (
+                            <Text as="span" color="rgba(255,255,255,0.6)">
+                                {' '}· {Math.min(100, Math.round((currentTime / duration) * 100))}%
+                            </Text>
+                        )}
                     </Text>
 
-                    {/* Chapter pill (matches YouTube "Introduction >") */}
-                    {currentChapter && (
+                    {/* Chapter pill (hidden in Focus Mode) */}
+                    {!focusMode && currentChapter && (
                         <Button
                             size="xs"
                             h="26px"
@@ -256,18 +263,20 @@ export function PlayerYouTubeBar({
 
                 {/* Right controls */}
                 <Flex align="center" gap={{ base: 0.5, md: 1 }} position="relative">
-                    <IconButton
-                        aria-label="Toggle captions"
-                        size="sm"
-                        variant="ghost"
-                        color={captionsEnabled ? 'white' : 'rgba(255,255,255,0.75)'}
-                        bg={captionsEnabled ? 'rgba(255,255,255,0.18)' : 'transparent'}
-                        _hover={{ bg: 'rgba(255,255,255,0.14)', color: 'white' }}
-                        onClick={onToggleCaptions}
-                        title="Subtitles / Captions"
-                    >
-                        <Captions size={17} />
-                    </IconButton>
+                    {!focusMode && (
+                        <IconButton
+                            aria-label="Toggle captions"
+                            size="sm"
+                            variant="ghost"
+                            color={captionsEnabled ? 'white' : 'rgba(255,255,255,0.75)'}
+                            bg={captionsEnabled ? 'rgba(255,255,255,0.18)' : 'transparent'}
+                            _hover={{ bg: 'rgba(255,255,255,0.14)', color: 'white' }}
+                            onClick={onToggleCaptions}
+                            title="Subtitles / Captions"
+                        >
+                            <Captions size={17} />
+                        </IconButton>
+                    )}
 
                     {/* Playback speed menu */}
                     <Box position="relative">
@@ -328,7 +337,7 @@ export function PlayerYouTubeBar({
                         )}
                     </Box>
 
-                    {!isFullscreen && (
+                    {!isFullscreen && !focusMode && (
                         <IconButton
                             aria-label={theaterMode ? 'Default view' : 'Theater mode'}
                             size="sm"

@@ -4,6 +4,7 @@ import {
     ArrowLeft,
     ChevronLeft,
     ChevronRight,
+    Focus,
     ListOrdered,
     Maximize2,
     Minimize2,
@@ -17,6 +18,7 @@ interface PlayerHeaderProps {
     sidePanelOpen: boolean;
     strictFocus: boolean;
     theaterMode: boolean;
+    focusMode: boolean;
     siblingCount: number;
     currentIndex: number;
     prevVideo: Video | null;
@@ -24,6 +26,7 @@ interface PlayerHeaderProps {
     onOpenSidePanel: () => void;
     onToggleStrictFocus: () => void;
     onToggleTheaterMode: () => void;
+    onToggleFocusMode: () => void;
     onNavigateSibling: (videoId: string) => void;
 }
 
@@ -33,6 +36,7 @@ export function PlayerHeader({
     sidePanelOpen,
     strictFocus,
     theaterMode,
+    focusMode,
     siblingCount,
     currentIndex,
     prevVideo,
@@ -40,6 +44,7 @@ export function PlayerHeader({
     onOpenSidePanel,
     onToggleStrictFocus,
     onToggleTheaterMode,
+    onToggleFocusMode,
     onNavigateSibling,
 }: PlayerHeaderProps) {
     return (
@@ -75,6 +80,25 @@ export function PlayerHeader({
                         <Text fontSize="xs">In this video</Text>
                     </Button>
                 )}
+
+                <Button
+                    size="xs"
+                    variant={focusMode ? 'solid' : 'outline'}
+                    bg={focusMode ? 'var(--accent)' : 'var(--bg-secondary)'}
+                    color={focusMode ? 'var(--bg-primary)' : 'var(--text-secondary)'}
+                    borderColor="var(--border-color)"
+                    _hover={{
+                        bg: focusMode ? 'var(--accent-hover)' : 'var(--bg-hover)',
+                        color: focusMode ? 'var(--bg-primary)' : 'var(--text-primary)',
+                    }}
+                    onClick={onToggleFocusMode}
+                    title="Enter distraction-free Focus Mode (Shift+F)"
+                    px={2.5}
+                    gap={1.5}
+                >
+                    <Focus size={14} />
+                    <Text fontSize="xs">Focus Mode</Text>
+                </Button>
 
                 <Button
                     size="xs"

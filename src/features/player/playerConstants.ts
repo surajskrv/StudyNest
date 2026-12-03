@@ -24,3 +24,4 @@ export const VOLUME_STEP = 5;
 
 export const STRICT_FOCUS_STORAGE_KEY = 'studynest_strict_focus';
 export const THEATER_MODE_STORAGE_KEY = 'studynest_theater_mode';
+export const FOCUS_MODE_STORAGE_KEY = 'studynest_focus_mode';

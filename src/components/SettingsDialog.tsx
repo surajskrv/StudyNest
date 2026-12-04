@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Box, Flex, Text, Button } from '@chakra-ui/react';
 import type { User } from '@supabase/supabase-js';
-import { Settings } from 'lucide-react';
+import { Settings, RefreshCcw, Cloud } from 'lucide-react';
 import {
     DialogRoot,
     DialogContent,
@@ -24,6 +24,7 @@ interface SettingsDialogProps {
     isConfigured: boolean;
     isAuthLoading: boolean;
     isSyncing: boolean;
+    onSyncNow: () => void;
     syncStatus: {
         state: string;
         queuedCount: number;
@@ -41,6 +42,7 @@ export function SettingsDialog({
     isConfigured,
     isAuthLoading,
     isSyncing,
+    onSyncNow,
     syncStatus,
     isDebugVisible,
     onToggleDebug,
@@ -49,6 +51,23 @@ export function SettingsDialog({
     const lastSyncedAtLabel = syncStatus.lastSyncedAt
         ? new Date(syncStatus.lastSyncedAt).toLocaleString()
         : 'Never';
+
+    const syncStatusColor = !isConfigured || syncStatus.state === 'error'
+        ? '#ef4444'
+        : (!user || syncStatus.state === 'syncing' || syncStatus.state === 'queued')
+          ? '#f59e0b'
+          : '#22c55e';
+    const syncStatusLabel = !isConfigured
+        ? 'Not configured'
+        : !user
+          ? 'Sign in needed'
+          : syncStatus.state === 'syncing'
+            ? 'Syncing...'
+            : syncStatus.state === 'queued'
+              ? `Pending (${syncStatus.queuedCount})`
+              : syncStatus.state === 'error'
+                ? 'Sync error'
+                : 'Synced';
 
     const handleSelectGoal = (minutes: number) => {
         setDailyGoal(minutes);
@@ -126,6 +145,59 @@ export function SettingsDialog({
                             </Flex>
                         </Button>
                     )}
+
+                    <Text fontSize="sm" color="var(--text-secondary)" mb={2}>Cloud Sync</Text>
+                    <Flex
+                        align="center"
+                        justify="space-between"
+                        gap={3}
+                        mb={5}
+                        p={3}
+                        borderRadius="md"
+                        borderWidth="1px"
+                        borderColor="var(--border-color)"
+                        bg="var(--bg-tertiary)"
+                    >
+                        <Flex align="center" gap={2.5} minW={0}>
+                            <Box position="relative" display="inline-flex" alignItems="center" justifyContent="center" flexShrink={0}>
+                                <Cloud size={16} color="var(--text-secondary)" />
+                                <Box
+                                    position="absolute"
+                                    bottom="-1px"
+                                    right="-2px"
+                                    h="7px"
+                                    w="7px"
+                                    borderRadius="full"
+                                    bg={syncStatusColor}
+                                    border="1px solid var(--bg-tertiary)"
+                                />
+                            </Box>
+                            <Box minW={0}>
+                                <Text fontSize="xs" fontWeight="600" color="var(--text-primary)">
+                                    {syncStatusLabel}
+                                </Text>
+                                <Text fontSize="2xs" color="var(--text-muted)" lineClamp={1}>
+                                    {syncStatus.lastError ? syncStatus.lastError : `Last synced: ${lastSyncedAtLabel}`}
+                                </Text>
+                            </Box>
+                        </Flex>
+                        <Button
+                            size="xs"
+                            px={3}
+                            gap={1.5}
+                            flexShrink={0}
+                            bg="var(--accent)"
+                            color="var(--bg-primary)"
+                            _hover={{ bg: 'var(--accent-hover)' }}
+                            disabled={!isConfigured || !user}
+                            loading={isSyncing}
+                            loadingText="Syncing"
+                            onClick={onSyncNow}
+                        >
+                            <RefreshCcw size={12} />
+                            Sync now
+                        </Button>
+                    </Flex>
 
                     <Text fontSize="sm" color="var(--text-secondary)" mb={1}>Daily Study Goal</Text>
                     <Text fontSize="xs" color="var(--text-muted)" mb={2.5}>

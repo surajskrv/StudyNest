@@ -1,7 +1,6 @@
 import { useState, useCallback, useMemo } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
 import { Box, Heading, Flex, Text, Input, IconButton } from '@chakra-ui/react';
-import { Library, Search, Target, X } from 'lucide-react';
+import { History, Library, Search, X } from 'lucide-react';
 import type { VideoTag } from '../db/db';
 import {
     LibraryGrid,
@@ -10,16 +9,12 @@ import {
 } from '../features/library/LibraryGrid';
 import { AddVideoForm } from '../features/library/AddVideoForm';
 import { ClipboardAddDialog } from '../features/library/ClipboardAddDialog';
-import { ContinueWatchingSection } from '../features/library/ContinueWatchingSection';
-import { computeContinueWatchingItems } from '../features/library/continueWatching';
 import { TAG_OPTIONS } from '../features/player/playerConstants';
 import { FilterPills } from '../components/ui/FilterPills';
 import { useClipboardYouTubeDetection } from '../hooks/useClipboardYouTubeDetection';
 import { useLibraryData } from '../hooks/useLibraryData';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
-import { useStudySummary } from '../hooks/useStudySummary';
-import { formatDurationHuman } from '../utils/duration';
 import { addVideoByUrl, importPlaylist } from '../services/youtube';
 import { showErrorToast, showSuccessToast } from '../utils/toast';
 
@@ -61,10 +56,9 @@ export function LibraryPage() {
     const { videos, playlists, latestActivityByVideo, isLoading, loadData, actions } =
         useLibraryData();
     const isOnline = useOnlineStatus();
-    const { todaySeconds, dailyGoalMinutes } = useStudySummary();
     const [searchQuery, setSearchQuery] = useState('');
     const debouncedSearchQuery = useDebouncedValue(searchQuery, 300);
-    const [activeFilter, setActiveFilter] = useState<LibraryFilter>('all');
+    const [selectedFilter, setSelectedFilter] = useState<LibraryFilter | null>(null);
     const [sortBy, setSortBy] = useState<LibrarySort>('recent');
     const [tagFilter, setTagFilter] = useState<TagFilter>('all');
     const [isAddingFromClipboard, setIsAddingFromClipboard] = useState(false);
@@ -128,11 +122,6 @@ export function LibraryPage() {
             playlists.length > 0 ||
             videos.some((v) => v.sourceType === 'manual' || !v.playlistId),
         [videos, playlists],
-    );
-
-    const continueWatchingItems = useMemo(
-        () => computeContinueWatchingItems(videos, playlists, latestActivityByVideo, 6),
-        [videos, playlists, latestActivityByVideo],
     );
 
     const allSortedItems = useMemo(() => {
@@ -206,15 +195,23 @@ export function LibraryPage() {
         return tagFiltered;
     }, [videos, playlists, videosByPlaylist, query, tagFilter, sortBy, latestActivityByVideo]);
 
+    const continueWatchingCount = useMemo(
+        () => allSortedItems.filter((i) => getItemProgressStatus(i) === 'in_progress').length,
+        [allSortedItems],
+    );
+
+    const activeFilter: LibraryFilter =
+        selectedFilter ?? (continueWatchingCount > 0 ? 'continue_watching' : 'all');
+
     const filterOptions = useMemo(
         () => [
-            { value: 'all' as const, label: 'All', count: allSortedItems.length },
             {
-                value: 'in_progress' as const,
-                label: 'In Progress',
-                count: allSortedItems.filter((i) => getItemProgressStatus(i) === 'in_progress')
-                    .length,
+                value: 'continue_watching' as const,
+                label: 'Continue Watching',
+                count: continueWatchingCount,
+                icon: <History size={13} />,
             },
+            { value: 'all' as const, label: 'All', count: allSortedItems.length },
             {
                 value: 'not_started' as const,
                 label: 'Not Started',
@@ -238,12 +235,23 @@ export function LibraryPage() {
                 count: allSortedItems.filter((i) => i.type === 'playlist').length,
             },
         ],
-        [allSortedItems],
+        [allSortedItems, continueWatchingCount],
     );
 
     const orderedItems = useMemo(() => {
-        if (activeFilter === 'in_progress') {
-            return allSortedItems.filter((i) => getItemProgressStatus(i) === 'in_progress');
+        if (activeFilter === 'continue_watching') {
+            const inProgress = allSortedItems.filter(
+                (i) => getItemProgressStatus(i) === 'in_progress',
+            );
+            if (sortBy === 'recent') {
+                return [...inProgress].sort((a, b) => {
+                    const diff =
+                        getItemActivity(b, latestActivityByVideo) -
+                        getItemActivity(a, latestActivityByVideo);
+                    return diff !== 0 ? diff : b.data.sortOrder - a.data.sortOrder;
+                });
+            }
+            return inProgress;
         }
         if (activeFilter === 'not_started') {
             return allSortedItems.filter((i) => getItemProgressStatus(i) === 'not_started');
@@ -254,11 +262,11 @@ export function LibraryPage() {
         if (activeFilter === 'favorites') return allSortedItems.filter((i) => i.data.favorite);
         if (activeFilter === 'playlists') return allSortedItems.filter((i) => i.type === 'playlist');
         return allSortedItems;
-    }, [allSortedItems, activeFilter]);
+    }, [allSortedItems, activeFilter, sortBy, latestActivityByVideo]);
 
     const handleResetFilters = useCallback(() => {
         setSearchQuery('');
-        setActiveFilter('all');
+        setSelectedFilter('all');
         setTagFilter('all');
     }, []);
 
@@ -266,7 +274,7 @@ export function LibraryPage() {
         <Box w="100%" py={{ base: 6, md: 8 }} px={{ base: 3, md: 6 }}>
             <Box maxW="1280px" mx="auto">
                 {/* Header & Controls */}
-                <Flex direction="column" align="center" mb={{ base: 6, md: 8 }}>
+                <Flex direction="column" align="center" mb={{ base: 6, md: 7 }}>
                     <Flex align="center" gap={2.5} mb={2}>
                         <Library size={24} color="var(--text-primary)" />
                         <Heading size="lg" color="var(--text-primary)">
@@ -274,121 +282,88 @@ export function LibraryPage() {
                         </Heading>
                     </Flex>
 
-                    <Text color="var(--text-secondary)" fontSize="sm" mb={4} textAlign="center">
+                    <Text color="var(--text-secondary)" fontSize="sm" mb={5} textAlign="center">
                         Add YouTube videos or playlists to study without distractions.
                     </Text>
 
-                    {(dailyGoalMinutes > 0 || todaySeconds >= 60) && (
-                        <RouterLink to="/analytics">
-                            <Flex
-                                align="center"
-                                gap={2.5}
-                                mb={5}
-                                px={3.5}
-                                py={1.5}
-                                borderRadius="full"
-                                bg="var(--bg-secondary)"
-                                borderWidth="1px"
-                                borderColor="var(--border-color)"
-                                _hover={{ borderColor: 'var(--border-hover)' }}
-                                transition="border-color 0.15s"
-                            >
-                                <Target size={13} color="var(--text-secondary)" />
-                                <Text fontSize="xs" color="var(--text-secondary)" fontVariantNumeric="tabular-nums">
-                                    Today:{' '}
-                                    <Text as="span" color="var(--text-primary)" fontWeight="600">
-                                        {todaySeconds < 60 ? '0m' : formatDurationHuman(todaySeconds)}
-                                    </Text>
-                                    {dailyGoalMinutes > 0 && ` / ${dailyGoalMinutes}m goal`}
-                                </Text>
-                                {dailyGoalMinutes > 0 && (
-                                    <Box
-                                        w="48px"
-                                        h="4px"
-                                        bg="var(--bg-active)"
-                                        borderRadius="full"
-                                        overflow="hidden"
-                                    >
-                                        <Box
-                                            h="100%"
-                                            bg={
-                                                todaySeconds >= dailyGoalMinutes * 60
-                                                    ? 'var(--green)'
-                                                    : 'var(--accent)'
-                                            }
-                                            w={`${Math.min(100, Math.round((todaySeconds / (dailyGoalMinutes * 60)) * 100))}%`}
-                                        />
-                                    </Box>
-                                )}
-                            </Flex>
-                        </RouterLink>
-                    )}
-
-                    <Flex direction="column" gap={3.5} w="100%" maxW="660px">
+                    <Flex
+                        direction={{ base: 'column', md: 'row' }}
+                        align={{ base: 'stretch', md: 'flex-start' }}
+                        gap={3}
+                        w="100%"
+                        maxW="980px"
+                    >
                         {/* Elevated Add Form */}
                         <Box
+                            flex={{ md: 3 }}
                             bg="var(--bg-secondary)"
                             borderWidth="1px"
                             borderColor="var(--border-color)"
                             borderRadius="xl"
-                            p={{ base: 3, sm: 3.5 }}
+                            p={2}
                             boxShadow="0 4px 20px rgba(0, 0, 0, 0.25)"
                         >
                             <AddVideoForm onAdded={() => void loadData()} />
                         </Box>
 
                         {/* Search input */}
-                        <Box position="relative" w="100%">
-                            <Box
-                                position="absolute"
-                                left={3}
-                                top="50%"
-                                transform="translateY(-50%)"
-                                zIndex={1}
-                                pointerEvents="none"
-                            >
-                                <Search size={16} color="var(--text-muted)" />
-                            </Box>
-                            <Input
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                placeholder="Filter your library by title or channel..."
-                                pl={10}
-                                pr={searchQuery ? 9 : 3}
-                                size="md"
-                                bg="var(--bg-secondary)"
-                                borderColor="var(--border-color)"
-                                color="var(--text-primary)"
-                                _placeholder={{ color: 'var(--text-muted)' }}
-                                _focus={{
-                                    borderColor: 'var(--text-secondary)',
-                                    boxShadow: '0 0 0 1px var(--text-secondary)',
-                                }}
-                                _hover={{ borderColor: 'var(--border-hover)' }}
-                                borderRadius="lg"
-                            />
-                            {searchQuery && (
-                                <IconButton
-                                    aria-label="Clear search"
-                                    size="xs"
-                                    variant="ghost"
+                        <Box
+                            flex={{ md: 2 }}
+                            bg="var(--bg-secondary)"
+                            borderWidth="1px"
+                            borderColor="var(--border-color)"
+                            borderRadius="xl"
+                            p={2}
+                        >
+                            <Box position="relative" w="100%">
+                                <Box
                                     position="absolute"
-                                    right={2}
+                                    left={3}
                                     top="50%"
                                     transform="translateY(-50%)"
-                                    color="var(--text-muted)"
-                                    _hover={{ color: 'var(--text-primary)', bg: 'var(--bg-hover)' }}
-                                    onClick={() => setSearchQuery('')}
+                                    zIndex={1}
+                                    pointerEvents="none"
                                 >
-                                    <X size={14} />
-                                </IconButton>
-                            )}
+                                    <Search size={16} color="var(--text-muted)" />
+                                </Box>
+                                <Input
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    placeholder="Search your library..."
+                                    pl={10}
+                                    pr={searchQuery ? 9 : 3}
+                                    size="md"
+                                    bg="var(--bg-primary)"
+                                    borderColor="var(--border-color)"
+                                    color="var(--text-primary)"
+                                    _placeholder={{ color: 'var(--text-muted)' }}
+                                    _focus={{
+                                        borderColor: 'var(--text-secondary)',
+                                        boxShadow: '0 0 0 1px var(--text-secondary)',
+                                    }}
+                                    _hover={{ borderColor: 'var(--border-hover)' }}
+                                    borderRadius="md"
+                                />
+                                {searchQuery && (
+                                    <IconButton
+                                        aria-label="Clear search"
+                                        size="xs"
+                                        variant="ghost"
+                                        position="absolute"
+                                        right={2}
+                                        top="50%"
+                                        transform="translateY(-50%)"
+                                        color="var(--text-muted)"
+                                        _hover={{ color: 'var(--text-primary)', bg: 'var(--bg-hover)' }}
+                                        onClick={() => setSearchQuery('')}
+                                    >
+                                        <X size={14} />
+                                    </IconButton>
+                                )}
+                            </Box>
                         </Box>
                     </Flex>
                 </Flex>
-
-                {/* Continue Watching Section */}
-                <ContinueWatchingSection items={continueWatchingItems} />
 
                 {/* Filter Pills & Sort Controls */}
                 <Flex
@@ -402,7 +377,7 @@ export function LibraryPage() {
                         <FilterPills
                             options={filterOptions}
                             value={activeFilter}
-                            onChange={setActiveFilter}
+                            onChange={setSelectedFilter}
                             justify="flex-start"
                         />
                     </Box>
@@ -453,6 +428,22 @@ export function LibraryPage() {
                             <option value="duration">Sort: Duration</option>
                         </select>
                     </Flex>
+                </Flex>
+
+                {/* Section Divider */}
+                <Flex align="center" gap={3} mb={5}>
+                    <Box flex={1} h="1px" bg="var(--border-color)" />
+                    <Text
+                        fontSize="xs"
+                        fontWeight="600"
+                        color="var(--text-muted)"
+                        textTransform="uppercase"
+                        letterSpacing="0.08em"
+                        flexShrink={0}
+                    >
+                        Your Library
+                    </Text>
+                    <Box flex={1} h="1px" bg="var(--border-color)" />
                 </Flex>
 
                 {/* Main Library Grid */}

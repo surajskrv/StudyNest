@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { Box, Flex, Text, Button, IconButton } from '@chakra-ui/react';
-import { Library, Play, BarChart3, RefreshCcw, AlertCircle, Settings, Cloud, Search, Flame, Clock } from 'lucide-react';
+import { Library, Play, BarChart3, AlertCircle, Settings, Search, Flame, Clock } from 'lucide-react';
 import {
     DialogRoot,
     DialogContent,
@@ -36,22 +36,27 @@ export function NavBar() {
         () => safeGetStorage('studynest_debug_visible') === '1',
     );
 
-    const statusColor = !isConfigured || syncStatus.state === 'error'
-        ? '#ef4444'
-        : (!user || syncStatus.state === 'syncing' || syncStatus.state === 'queued')
-          ? '#f59e0b'
-          : '#22c55e';
-    const statusLabel = !isConfigured
-        ? 'Not Configured'
-        : !user
-          ? 'Sign In Needed'
-          : syncStatus.state === 'syncing'
-            ? 'Syncing'
-            : syncStatus.state === 'queued'
-              ? 'Pending'
-              : syncStatus.state === 'error'
-                ? 'Error'
-                : 'Healthy';
+    const handleSyncNow = async () => {
+        if (!isConfigured || !user || isSyncing) return;
+        setIsSyncing(true);
+        try {
+            await queueVideoLogsFromStudyHistory();
+            const result = await flushVideoLogsNow();
+            if (!result.ok && result.reason === 'error') setIsErrorDialogOpen(true);
+        } catch (e) {
+            console.error('Failed to sync logs:', e);
+            setIsErrorDialogOpen(true);
+        } finally {
+            setIsSyncing(false);
+        }
+    };
+
+    const showSettingsDot =
+        syncStatus.state === 'error' ||
+        syncStatus.state === 'syncing' ||
+        syncStatus.state === 'queued';
+    const settingsDotColor = syncStatus.state === 'error' ? '#ef4444' : '#f59e0b';
+    const hasStudyStats = currentStreak > 0 || dailyGoalMinutes > 0 || todaySeconds >= 60;
 
     const toggleDebugPanel = () => {
         setIsDebugVisible((prev) => {
@@ -95,144 +100,95 @@ export function NavBar() {
                 </RouterLink>
 
                 <Flex gap={1} align="center">
-                    {(currentStreak > 0 || dailyGoalMinutes > 0 || todaySeconds >= 60) && (
-                        <RouterLink to="/analytics">
-                            <Flex align="center" gap={1.5} mr={1.5}>
-                                {currentStreak > 0 && (
-                                    <Flex
-                                        align="center"
-                                        gap={1}
-                                        px={2}
-                                        py={1}
-                                        borderRadius="full"
-                                        bg="rgba(249, 115, 22, 0.12)"
-                                        borderWidth="1px"
-                                        borderColor="rgba(249, 115, 22, 0.28)"
-                                        color="#fb923c"
-                                        fontSize="xs"
-                                        fontWeight="600"
-                                        _hover={{ bg: 'rgba(249, 115, 22, 0.2)' }}
-                                        transition="background 0.15s"
-                                        title={`${currentStreak}-day study streak`}
-                                    >
-                                        <Flame size={13} fill="currentColor" />
-                                        <Text fontVariantNumeric="tabular-nums">
-                                            {currentStreak}d
-                                        </Text>
-                                        <Text display={{ base: 'none', lg: 'inline' }}>
-                                            streak
-                                        </Text>
-                                    </Flex>
-                                )}
-
-                                {(todaySeconds >= 60 || dailyGoalMinutes > 0) && (
-                                    <Flex
-                                        display={{ base: 'none', md: 'flex' }}
-                                        align="center"
-                                        gap={1.5}
-                                        px={2.5}
-                                        py={1}
-                                        borderRadius="full"
-                                        bg="var(--bg-tertiary)"
-                                        borderWidth="1px"
-                                        borderColor="var(--border-color)"
-                                        _hover={{ borderColor: 'var(--border-hover)' }}
-                                        title={
-                                            dailyGoalMinutes > 0
-                                                ? `Today: ${todaySeconds < 60 ? '0m' : formatDurationHuman(todaySeconds)} / ${dailyGoalMinutes}m goal`
-                                                : `Today's study time`
-                                        }
-                                    >
-                                        <Clock size={12} color="var(--text-secondary)" />
-                                        <Text
+                    {hasStudyStats && (
+                        <>
+                            <RouterLink to="/analytics">
+                                <Flex align="center" gap={1.5}>
+                                    {currentStreak > 0 && (
+                                        <Flex
+                                            align="center"
+                                            gap={1}
+                                            px={2}
+                                            py={1}
+                                            borderRadius="full"
+                                            bg="rgba(249, 115, 22, 0.12)"
+                                            borderWidth="1px"
+                                            borderColor="rgba(249, 115, 22, 0.28)"
+                                            color="#fb923c"
                                             fontSize="xs"
-                                            color="var(--text-secondary)"
-                                            fontVariantNumeric="tabular-nums"
+                                            fontWeight="600"
+                                            _hover={{ bg: 'rgba(249, 115, 22, 0.2)' }}
+                                            transition="background 0.15s"
+                                            title={`${currentStreak}-day study streak`}
                                         >
-                                            {todaySeconds < 60 ? '0m' : formatDurationHuman(todaySeconds)}
-                                        </Text>
-                                        {dailyGoalMinutes > 0 && (
-                                            <Box
-                                                w="26px"
-                                                h="4px"
-                                                bg="var(--bg-active)"
-                                                borderRadius="full"
-                                                overflow="hidden"
+                                            <Flame size={13} fill="currentColor" />
+                                            <Text fontVariantNumeric="tabular-nums">
+                                                {currentStreak}d
+                                            </Text>
+                                            <Text display={{ base: 'none', lg: 'inline' }}>
+                                                streak
+                                            </Text>
+                                        </Flex>
+                                    )}
+
+                                    {(todaySeconds >= 60 || dailyGoalMinutes > 0) && (
+                                        <Flex
+                                            display={{ base: 'none', sm: 'flex' }}
+                                            align="center"
+                                            gap={1.5}
+                                            px={2.5}
+                                            py={1}
+                                            borderRadius="full"
+                                            bg="var(--bg-tertiary)"
+                                            borderWidth="1px"
+                                            borderColor="var(--border-color)"
+                                            _hover={{ borderColor: 'var(--border-hover)' }}
+                                            title={
+                                                dailyGoalMinutes > 0
+                                                    ? `Today: ${todaySeconds < 60 ? '0m' : formatDurationHuman(todaySeconds)} / ${dailyGoalMinutes}m goal`
+                                                    : `Today's study time`
+                                            }
+                                        >
+                                            <Clock size={12} color="var(--text-secondary)" />
+                                            <Text
+                                                fontSize="xs"
+                                                color="var(--text-secondary)"
+                                                fontVariantNumeric="tabular-nums"
                                             >
+                                                {todaySeconds < 60 ? '0m' : formatDurationHuman(todaySeconds)}
+                                            </Text>
+                                            {dailyGoalMinutes > 0 && (
                                                 <Box
-                                                    h="100%"
-                                                    bg={
-                                                        todaySeconds >= dailyGoalMinutes * 60
-                                                            ? 'var(--green)'
-                                                            : 'var(--accent)'
-                                                    }
-                                                    w={`${Math.min(100, Math.round((todaySeconds / (dailyGoalMinutes * 60)) * 100))}%`}
-                                                />
-                                            </Box>
-                                        )}
-                                    </Flex>
-                                )}
-                            </Flex>
-                        </RouterLink>
-                    )}
-
-                    <IconButton
-                        h="32px"
-                        w="32px"
-                        minW="32px"
-                        mr={{ base: 0.5, sm: '5px' }}
-                        p={0}
-                        bg="var(--accent)"
-                        color="var(--bg-primary)"
-                        _hover={{ bg: 'var(--accent-hover)' }}
-                        onClick={async () => {
-                            setIsSyncing(true);
-                            try {
-                                await queueVideoLogsFromStudyHistory();
-                                const result = await flushVideoLogsNow();
-                                if (!result.ok && result.reason === 'error') setIsErrorDialogOpen(true);
-                            } catch (e) {
-                                console.error('Failed to sync logs:', e);
-                                setIsErrorDialogOpen(true);
-                            } finally {
-                                setIsSyncing(false);
-                            }
-                        }}
-                        disabled={!isConfigured || !user}
-                        loading={isSyncing}
-                        aria-label="Sync video logs"
-                        title={isConfigured ? 'Sync video logs' : 'Configure Supabase env vars'}
-                    >
-                        <RefreshCcw size={16} strokeWidth={1.75} />
-                    </IconButton>
-
-                    <Flex
-                        display={{ base: 'none', sm: 'flex' }}
-                        align="center"
-                        justify="center"
-                        h="32px"
-                        w="32px"
-                        mr={2}
-                        borderRadius="md"
-                        borderWidth="1px"
-                        borderColor="var(--border-color)"
-                        bg="var(--bg-tertiary)"
-                        title={`Cloud Sync ${statusLabel}`}
-                    >
-                        <Box position="relative" display="inline-flex" alignItems="center" justifyContent="center">
-                            <Cloud size={15} color="var(--text-secondary)" />
+                                                    w="26px"
+                                                    h="4px"
+                                                    bg="var(--bg-active)"
+                                                    borderRadius="full"
+                                                    overflow="hidden"
+                                                >
+                                                    <Box
+                                                        h="100%"
+                                                        bg={
+                                                            todaySeconds >= dailyGoalMinutes * 60
+                                                                ? 'var(--green)'
+                                                                : 'var(--accent)'
+                                                        }
+                                                        w={`${Math.min(100, Math.round((todaySeconds / (dailyGoalMinutes * 60)) * 100))}%`}
+                                                    />
+                                                </Box>
+                                            )}
+                                        </Flex>
+                                    )}
+                                </Flex>
+                            </RouterLink>
                             <Box
-                                position="absolute"
-                                bottom="-1px"
-                                right="-2px"
-                                h="7px"
-                                w="7px"
-                                borderRadius="full"
-                                bg={statusColor}
-                                border="1px solid var(--bg-secondary)"
+                                w="1px"
+                                h="18px"
+                                bg="var(--border-color)"
+                                mx={{ base: 0.5, sm: 1.5 }}
+                                flexShrink={0}
                             />
-                        </Box>
-                    </Flex>
+                        </>
+                    )}
 
                     {NAV_ITEMS.map(({ to, label, icon: Icon }) => {
                         const isActive = location.pathname === to;
@@ -258,7 +214,16 @@ export function NavBar() {
                         );
                     })}
 
+                    <Box
+                        w="1px"
+                        h="18px"
+                        bg="var(--border-color)"
+                        mx={{ base: 0.5, sm: 1 }}
+                        flexShrink={0}
+                    />
+
                     <IconButton
+                        position="relative"
                         h="32px"
                         w="32px"
                         minW="32px"
@@ -269,9 +234,21 @@ export function NavBar() {
                         _hover={{ bg: 'var(--bg-hover)', color: 'var(--text-primary)' }}
                         onClick={() => setIsSettingsOpen(true)}
                         aria-label="Open settings"
-                        title="Settings"
+                        title={syncStatus.state === 'error' ? 'Settings · Cloud Sync Error' : 'Settings'}
                     >
                         <Settings size={16} />
+                        {showSettingsDot && (
+                            <Box
+                                position="absolute"
+                                top="4px"
+                                right="4px"
+                                h="7px"
+                                w="7px"
+                                borderRadius="full"
+                                bg={settingsDotColor}
+                                border="1px solid var(--bg-secondary)"
+                            />
+                        )}
                     </IconButton>
                 </Flex>
             </Flex>
@@ -283,6 +260,7 @@ export function NavBar() {
                 isConfigured={isConfigured}
                 isAuthLoading={isAuthLoading}
                 isSyncing={isSyncing}
+                onSyncNow={() => void handleSyncNow()}
                 syncStatus={syncStatus}
                 isDebugVisible={isDebugVisible}
                 onToggleDebug={toggleDebugPanel}

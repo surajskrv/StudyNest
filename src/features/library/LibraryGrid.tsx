@@ -8,8 +8,8 @@ import { SkeletonCard } from './SkeletonCard';
 import { VirtualizedGrid } from '../../components/ui/VirtualizedGrid';
 
 export type LibraryFilter =
+    | 'continue_watching'
     | 'all'
-    | 'in_progress'
     | 'not_started'
     | 'completed'
     | 'favorites'
@@ -32,8 +32,8 @@ interface LibraryGridProps {
 
 function getFilteredEmptySubtext(searchQuery: string, activeFilter: LibraryFilter): string {
     const filterNames: Record<LibraryFilter, string> = {
+        continue_watching: 'Continue Watching',
         all: 'Library',
-        in_progress: 'In Progress',
         not_started: 'Not Started',
         completed: 'Completed',
         favorites: 'Favorites',
@@ -47,7 +47,7 @@ function getFilteredEmptySubtext(searchQuery: string, activeFilter: LibraryFilte
     }
 
     switch (activeFilter) {
-        case 'in_progress':
+        case 'continue_watching':
             return 'No videos or playlists are currently in progress.';
         case 'not_started':
             return 'No unstarted items — everything here has been started or completed.';
@@ -139,7 +139,9 @@ export function LibraryGrid({
                                 onClick={onResetFilters}
                                 px={3.5}
                             >
-                                Clear filters
+                                {!searchQuery && activeFilter === 'continue_watching'
+                                    ? 'View all items'
+                                    : 'Clear filters'}
                             </Button>
                         )}
                     </>

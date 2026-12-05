@@ -2,21 +2,43 @@
 
 ## Purpose
 - React modules for presentation and interaction in this feature area.
-- Generated on: 2026-12-02T11:14:27.705Z
+- Generated on: 2026-12-05T20:39:58.392Z
 
 ## File Summaries
 - **AddVideoForm.tsx** (UI component/module): AddVideoForm.
   - Dependencies: @chakra-ui, lucide-react, react.
-  - Hooks: useCallback, useState.
+  - Hooks: useCallback, useEffect, useOnlineStatus, useRef, useState.
 - **ClipboardAddDialog.tsx** (UI component/module): ClipboardAddDialog.
   - Dependencies: @chakra-ui, lucide-react.
   - Hooks: useClipboardYouTubeDetection.
-- **LibraryGrid.tsx** (UI component/module): LibraryGridItem, LibraryGrid.
+- **continueWatching.ts** (Logic module): ContinueWatchingItem, computeContinueWatchingItems.
+  - Dependencies: local modules only.
+  - No hook usage detected.
+- **ContinueWatchingSection.tsx** (UI component/module): ContinueWatchingSection.
+  - Dependencies: @chakra-ui, lucide-react, react, react-router-dom.
+  - Hooks: useNavigate, useState.
+- **libraryFilters.test.ts** (Logic module): No obvious exported symbols.
+  - Dependencies: vitest.
+  - No hook usage detected.
+- **libraryFilters.ts** (Logic module): LibraryStatusFilter, LibrarySort, TagFilter, LibraryFilterState, DEFAULT_LIBRARY_FILTERS.
+  - Dependencies: local modules only.
+  - No hook usage detected.
+- **LibraryGrid.tsx** (UI component/module): LibraryFilter, LibraryGridItem, LibraryGrid.
   - Dependencies: @chakra-ui, lucide-react.
+  - Hooks: useLibraryData.
+- **onboardingState.ts** (Logic module): ONBOARDING_DONE_KEY, SAMPLE_PLAYLIST_URL, isOnboardingDone, markOnboardingDone, setOnboardingVisibleOnScreen.
+  - Dependencies: react.
+  - Hooks: useIsOnboardingVisible, useSyncExternalStore.
+  - Notes: OWNER: replace with a public educational YouTube playlist URL to enable the sample action
+- **OnboardingWelcome.tsx** (UI component/module): OnboardingWelcome.
+  - Dependencies: @chakra-ui, lucide-react, react-router-dom.
   - No hook usage detected.
 - **PlaylistCard.tsx** (UI component/module): PlaylistCard.
-  - Dependencies: @chakra-ui, lucide-react, react-router-dom.
-  - Hooks: useNavigate.
+  - Dependencies: @chakra-ui, lucide-react, react, react-router-dom.
+  - Hooks: useNavigate, useState.
+- **PlaylistDeleteDialog.tsx** (UI component/module): PlaylistDeleteDialog.
+  - Dependencies: @chakra-ui, lucide-react, react.
+  - Hooks: useEffect, useState.
 - **PlaylistHeader.tsx** (UI component/module): PlaylistHeader.
   - Dependencies: @chakra-ui, lucide-react.
   - No hook usage detected.
@@ -24,17 +46,24 @@
   - Dependencies: @chakra-ui.
   - No hook usage detected.
 - **VideoCard.tsx** (UI component/module): VideoCard.
-  - Dependencies: @chakra-ui, lucide-react, react-router-dom.
-  - Hooks: useNavigate.
+  - Dependencies: @chakra-ui, lucide-react, react, react-router-dom.
+  - Hooks: useNavigate, useState.
 
 ## Data Flow and Dependencies
-- External dependencies referenced here: @chakra-ui, lucide-react, react, react-router-dom.
-- AddVideoForm.tsx imports local modules: ../../services/youtube.
+- External dependencies referenced here: @chakra-ui, lucide-react, react, react-router-dom, vitest.
+- AddVideoForm.tsx imports local modules: ../../hooks/useOnlineStatus, ../../services/youtube, ../../utils/toast.
 - ClipboardAddDialog.tsx imports local modules: ../../components/ui/dialog, ../../hooks/useClipboardYouTubeDetection, ../../utils/duration.
-- LibraryGrid.tsx imports local modules: ../../db/db, ./PlaylistCard, ./VideoCard.
-- PlaylistCard.tsx imports local modules: ../../db/db.
-- PlaylistHeader.tsx imports local modules: ../../db/db.
-- VideoCard.tsx imports local modules: ../../db/db, ../../utils/duration.
+- continueWatching.ts imports local modules: ../../db/db.
+- ContinueWatchingSection.tsx imports local modules: ../../utils/duration, ./continueWatching.
+- libraryFilters.test.ts imports local modules: ../../db/db, ./libraryFilters.
+- libraryFilters.ts imports local modules: ../../db/db, ./LibraryGrid.
+- LibraryGrid.tsx imports local modules: ../../components/ui/VirtualizedGrid, ../../db/db, ../../hooks/useLibraryData, ./PlaylistCard, ./SkeletonCard, ./VideoCard.
+- onboardingState.ts imports local modules: ../../utils/storage.
+- OnboardingWelcome.tsx imports local modules: ./onboardingState.
+- PlaylistCard.tsx imports local modules: ../../db/db, ../../services/playlistAutoSyncLogic, ../../utils/duration, ../../utils/toast, ./PlaylistDeleteDialog.
+- PlaylistDeleteDialog.tsx imports local modules: ../../components/ui/dialog, ../../db/db, ../../utils/duration.
+- PlaylistHeader.tsx imports local modules: ../../db/db, ../../services/playlistAutoSyncLogic, ../../utils/duration.
+- VideoCard.tsx imports local modules: ../../db/db, ../../services/pendingDeletes, ../../services/playlistAutoSyncLogic, ../../utils/duration, ../../utils/toast, ../player/playerConstants.
 
 ## Risks / Follow-ups
-- No obvious high-risk patterns detected from static scan; validate with runtime tests.
+- Files with side effects or environment coupling: AddVideoForm.tsx.

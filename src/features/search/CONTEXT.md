@@ -2,15 +2,28 @@
 
 ## Purpose
 - React modules for presentation and interaction in this feature area.
-- Generated on: 2026-12-02T11:14:27.710Z
+- Generated on: 2026-12-05T20:39:58.403Z
 
 ## File Summaries
-- **SearchResultCard.tsx** (UI component/module): SearchResultCard.
-  - Dependencies: @chakra-ui, lucide-react.
+- **searchHistory.test.ts** (Logic module): No obvious exported symbols.
+  - Dependencies: vitest.
   - No hook usage detected.
+  - Notes: Re-searching an older item in different case moves it to front
+- **searchHistory.ts** (Logic module): RECENT_SEARCHES_KEY, MAX_RECENT_SEARCHES, addRecentSearch, removeRecentSearch, loadRecentSearches.
+  - Dependencies: local modules only.
+  - No hook usage detected.
+- **SearchPreviewModal.tsx** (UI component/module): SearchPreviewModal.
+  - Dependencies: @chakra-ui, lucide-react.
+  - Hooks: useBreakpointValue.
+- **SearchResultCard.tsx** (UI component/module): SearchResultCard.
+  - Dependencies: @chakra-ui, lucide-react, react.
+  - Hooks: useState.
 
 ## Data Flow and Dependencies
-- External dependencies referenced here: @chakra-ui, lucide-react.
+- External dependencies referenced here: @chakra-ui, lucide-react, react, vitest.
+- searchHistory.test.ts imports local modules: ./searchHistory.
+- searchHistory.ts imports local modules: ../../utils/storage.
+- SearchPreviewModal.tsx imports local modules: ../../components/ui/MobileBottomSheet, ../../components/ui/dialog, ../../services/youtube.
 - SearchResultCard.tsx imports local modules: ../../services/youtube.
 
 ## Risks / Follow-ups

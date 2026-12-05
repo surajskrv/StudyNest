@@ -8,23 +8,23 @@ A distraction-free, local-first YouTube study Progressive Web App (PWA) designed
   - Uses privacy-enhanced embeds (`youtube-nocookie.com`) with no recommendations, comments, or annotations.
   - **End-Screen Distraction Shield**: Displays a clean StudyNest completion screen (`Replay` / `Next Lecture`) when a video ends instead of YouTube's suggested videos.
   - **Strict Focus Mode**: Optional toggle that automatically pauses playback if you switch browser tabs.
-  - **Resume & Auto-Watched**: Saves playback position every 5 seconds and automatically marks videos as watched at ≥90% completion.
-  - **Keyboard Shortcuts**: `Space`/`K` (play/pause), `J`/`←` (-10s), `L`/`→` (+10s), `[` / `]` (playback speed).
+  - **Resume, Per-Video Speed & A–B Loop**: Saves playback position every 5 seconds, remembers playback speed per video, supports A–B section looping with timeline highlights, and automatically marks videos as watched at ≥90% completion.
+  - **Chapter Navigation & Keyboard Shortcuts**: `Space`/`K` (play/pause), `J`/`←` (-10s), `L`/`→` (+10s), `[`/`]` or `,`/`.` (speed), `A`/`B`/`Shift+A` (A–B loop), `P`/`N` (chapters), `F` (fullscreen), `Shift+F` (focus mode), `?` (shortcuts help).
 - **Timestamped Study Notes**
-  - Jot down notes or bookmarks at the current video timestamp (`Ctrl+Enter` / `Cmd+Enter`) stored locally in IndexedDB.
+  - Jot down notes or bookmarks at the current video timestamp (`Ctrl+Enter` / `Cmd+Enter`) stored locally in IndexedDB, with search, Markdown export, and instant Undo on delete.
   - Click any note's timestamp badge to jump straight to that moment in the lecture.
 - **Study Search**
-  - Searches strictly within YouTube's **Education** category (`videoCategoryId=27`) with duration pills (`4–20 min`, `> 20 min`, `Any length`) and quick-subject buttons (Physics, Mathematics, Chemistry, JEE, NEET, etc.).
-  - Add videos directly to your library and jump straight into watching.
-- **Personal Library**
-  - Add YouTube videos or playlists by URL (with automatic clipboard detection).
-  - Quick filter pills (`All`, `Unwatched`, `Favorites`, `Playlists`), custom folders, and visual watch-progress bars on video and playlist cards.
+  - Searches strictly within YouTube's **Education** category (`videoCategoryId=27`) with duration/playlist pills, grouped subject suggestions, recent search chips, and an inline non-autoplaying preview modal before adding.
+  - Clearly highlights items already in your library (`Open`) and lets you add videos/playlists directly (`/` to focus search).
+- **Personal Library & Auto-Sync**
+  - Unified toolbar with search (`Ctrl/Cmd+K`), status & subject filters (URL-persisted), sorting, and URL/clipboard add (`Ctrl/Cmd+Shift+A`).
+  - First-run onboarding guide, Undo toasts for accidental video/note/playlist deletions, and automatic background playlist sync (checks for new lectures every 6 hours by default, skips user-deleted videos, and marks newly synced unwatched videos).
 - **Study Analytics**
-  - Tracks *focused* study time (only when playing and the tab is visible/focused).
-  - Includes total study time, active days, **current study streak**, **subject breakdown**, activity heatmap, and CSV export.
-  - Optional background cloud sync via Supabase.
+  - Tracks *focused* study time using local calendar dates (splitting midnight-crossing sessions proportionally across local days).
+  - Includes weekly summary, week-over-week deltas, time-range filter (`7d` / `30d` / `90d` / `All`), best study hours chart, daily goal history, playlist completion estimates, subject breakdown, activity heatmap, and CSV export (`studynest-sessions-YYYY-MM-DD.csv`).
+  - Optional background cloud sync via Supabase with visible status indicators and plain-language error messages.
 - **PWA Support**
-  - Installable as a standalone app with a custom Workbox service worker (caches app shell, API responses, and thumbnails while bypassing video streams to prevent memory bloat).
+  - Installable as a standalone app with separate `any` and `maskable` icons, app shortcuts, install screenshots, self-hosted Inter font, and a custom Workbox service worker (caches app shell, fonts, API responses, and thumbnails while bypassing video streams to prevent memory bloat).
 
 ## Tech Stack
 
@@ -69,9 +69,17 @@ A distraction-free, local-first YouTube study Progressive Web App (PWA) designed
    pnpm preview
    ```
 
-5. **Lint:**
+5. **Lint & Test:**
    ```bash
    pnpm lint
+   pnpm test
+   ```
+
+6. **Regenerate icons, screenshots & context docs (for contributors):**
+   ```bash
+   pnpm generate:icons
+   pnpm capture:screenshots
+   pnpm generate:context
    ```
 
 ## Deploy Publicly (Vercel – Recommended)
@@ -83,4 +91,4 @@ A distraction-free, local-first YouTube study Progressive Web App (PWA) designed
 
 ## Privacy
 
-StudyNest is local-first. Your library, notes, and study history stay in your browser's IndexedDB. Nothing is sent to a server unless you explicitly sign in and use the optional Supabase sync feature.
+StudyNest is local-first. Your library, playlists, notes, and study history stay in your browser's IndexedDB. Nothing is sent to a cloud database unless you explicitly sign in and use the optional Supabase sync feature—when enabled and signed in, only your subject-tagged watch logs and study durations for the last 45 days are synced. Self-hosted fonts are bundled locally so no requests are made to external font hosts.

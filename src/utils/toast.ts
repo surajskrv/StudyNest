@@ -22,6 +22,31 @@ export function showErrorToast(title: string, description?: string) {
     });
 }
 
+export function showActionToast({
+    title,
+    description,
+    actionLabel,
+    onAction,
+    durationMs = 5000,
+}: {
+    title: string;
+    description?: string;
+    actionLabel: string;
+    onAction: () => void;
+    durationMs?: number;
+}): string {
+    return toaster.create({
+        title,
+        description,
+        type: 'success',
+        duration: durationMs,
+        action: {
+            label: actionLabel,
+            onClick: onAction,
+        },
+    });
+}
+
 export function showUndoToast({
     title,
     description,

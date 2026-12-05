@@ -13,11 +13,14 @@ import {
     togglePlaylistWatched,
     toggleVideoFavorite,
     toggleVideoWatched,
+    updatePlaylistSyncSettings,
     updateVideoTag,
     type Playlist,
     type Video,
     type VideoTag,
 } from '../db/db';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { PLAYLIST_SYNCED_EVENT, syncPlaylistById } from '../services/playlistAutoSync';
 import {
     getPendingDeleteIds,
     schedulePendingDelete,
@@ -43,6 +46,8 @@ export function PlaylistPage() {
     const [bulkUpdating, setBulkUpdating] = useState(false);
     const [isDeletePlaylistOpen, setIsDeletePlaylistOpen] = useState(false);
     const [isDeletingPlaylist, setIsDeletingPlaylist] = useState(false);
+    const [isSyncing, setIsSyncing] = useState(false);
+    const isOnline = useOnlineStatus();
 
     const loadData = useCallback(async () => {
         if (!playlistId) return;
@@ -83,6 +88,17 @@ export function PlaylistPage() {
         });
     }, []);
 
+    useEffect(() => {
+        const handleSynced = (e: Event) => {
+            const detail = (e as CustomEvent<{ playlistId?: string }>).detail;
+            if (!detail?.playlistId || detail.playlistId === playlistId) {
+                void loadData();
+            }
+        };
+        window.addEventListener(PLAYLIST_SYNCED_EVENT, handleSynced);
+        return () => window.removeEventListener(PLAYLIST_SYNCED_EVENT, handleSynced);
+    }, [playlistId, loadData]);
+
     const sortedVideos = useMemo(() => {
         return [...videos].sort((a, b) => a.sortOrder - b.sortOrder);
     }, [videos]);
@@ -102,6 +118,28 @@ export function PlaylistPage() {
     );
 
     const watchedCount = useMemo(() => videos.filter((v) => v.watched).length, [videos]);
+
+    const handleSyncNow = async () => {
+        if (!playlistId || isSyncing || !isOnline) return;
+        setIsSyncing(true);
+        try {
+            await syncPlaylistById(playlistId, {
+                manual: true,
+                onOpenPlaylist: (id) => navigate(`/playlist/${id}`),
+            });
+            await loadData();
+        } finally {
+            setIsSyncing(false);
+        }
+    };
+
+    const handleUpdateAutoSync = async (autoSync: boolean, syncIntervalMinutes: number) => {
+        if (!playlistId) return;
+        setPlaylist((prev) =>
+            prev ? { ...prev, autoSync, syncIntervalMinutes } : prev,
+        );
+        await updatePlaylistSyncSettings(playlistId, { autoSync, syncIntervalMinutes });
+    };
 
     const handleDeleteAll = async () => {
         if (!playlistId || !playlist) return;
@@ -331,10 +369,14 @@ export function PlaylistPage() {
                     playlist={playlist}
                     videos={videos}
                     nextVideoId={resumeVideoId}
+                    isOnline={isOnline}
+                    isSyncing={isSyncing}
                     onPlayNext={(id) => navigate(`/watch/${id}`)}
                     onToggleFavorite={() => void handleToggleFavorite()}
                     onToggleWatched={() => void handleToggleWatched()}
                     onDelete={() => setIsDeletePlaylistOpen(true)}
+                    onSyncNow={() => void handleSyncNow()}
+                    onUpdateAutoSync={(auto, mins) => void handleUpdateAutoSync(auto, mins)}
                 />
 
                 {videos.length > 0 && (

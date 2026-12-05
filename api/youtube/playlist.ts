@@ -2,15 +2,17 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { fetchYouTubeWithFallback, getYouTubeApiKeys } from './_keys.js';
 
 const PLAYLIST_ID_REGEX = /^(PL|OL|UU|FL)[a-zA-Z0-9_-]{10,}$/;
+const MAX_PLAYLIST_ITEMS = 500;
 
 interface PlaylistItemSnippet {
     title: string;
     channelTitle: string;
-    thumbnails: {
-        medium: { url: string };
+    thumbnails?: {
+        medium?: { url: string };
+        default?: { url: string };
     };
-    resourceId: {
-        videoId: string;
+    resourceId?: {
+        videoId?: string;
     };
 }
 
@@ -95,6 +97,7 @@ export default async function handler(
         }[] = [];
 
         let pageToken: string | undefined;
+        let truncated = false;
 
         do {
             const response = await fetchYouTubeWithFallback((apiKey) => {
@@ -120,12 +123,28 @@ export default async function handler(
             const data = (await response.json()) as PlaylistItemsResponse;
 
             for (const item of data.items) {
+                const videoId = item.snippet.resourceId?.videoId;
+                if (!videoId) continue;
                 videos.push({
-                    videoId: item.snippet.resourceId.videoId,
+                    videoId,
                     title: item.snippet.title,
                     channelName: item.snippet.channelTitle,
-                    thumbnailUrl: item.snippet.thumbnails.medium.url,
+                    thumbnailUrl:
+                        item.snippet.thumbnails?.medium?.url ??
+                        item.snippet.thumbnails?.default?.url ??
+                        `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
                 });
+                if (videos.length >= MAX_PLAYLIST_ITEMS) {
+                    truncated = Boolean(data.nextPageToken);
+                    break;
+                }
+            }
+
+            if (videos.length >= MAX_PLAYLIST_ITEMS) {
+                if (truncated) {
+                    console.warn(`[playlist] Capped playlist ${playlistId} import at ${MAX_PLAYLIST_ITEMS} items`);
+                }
+                break;
             }
 
             pageToken = data.nextPageToken;
@@ -136,6 +155,7 @@ export default async function handler(
             title: playlistMeta.snippet.title,
             channelName: playlistMeta.snippet.channelTitle,
             videos,
+            truncated,
         });
     } catch {
         res.status(500).json({ error: 'Failed to fetch playlist data' });

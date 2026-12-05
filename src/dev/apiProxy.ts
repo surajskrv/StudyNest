@@ -195,9 +195,11 @@ async function handlePlaylist(
         return;
     }
 
-    // Fetch all items
+    // Fetch all items (capped at 500)
     const videos: { videoId: string; title: string; channelName: string; thumbnailUrl: string }[] = [];
     let pageToken: string | undefined;
+    let truncated = false;
+    const MAX_PLAYLIST_ITEMS = 500;
 
     do {
         const itemsRes = await fetchYouTubeWithFallback((apiKey) => {
@@ -210,20 +212,40 @@ async function handlePlaylist(
             return itemsUrl;
         }, apiKeys);
 
+        if (itemsRes.status === 403) {
+            res.statusCode = 429;
+            res.end(JSON.stringify({ error: 'YouTube API quota exceeded' }));
+            return;
+        }
         if (!itemsRes.ok) break;
 
         const itemsData = await itemsRes.json() as {
-            items: { snippet: { title: string; channelTitle: string; thumbnails: { medium: { url: string } }; resourceId: { videoId: string } } }[];
+            items: { snippet: { title: string; channelTitle: string; thumbnails?: { medium?: { url: string }; default?: { url: string } }; resourceId?: { videoId?: string } } }[];
             nextPageToken?: string;
         };
 
         for (const item of itemsData.items) {
+            const videoId = item.snippet.resourceId?.videoId;
+            if (!videoId) continue;
             videos.push({
-                videoId: item.snippet.resourceId.videoId,
+                videoId,
                 title: item.snippet.title,
                 channelName: item.snippet.channelTitle,
-                thumbnailUrl: item.snippet.thumbnails.medium.url,
+                thumbnailUrl:
+                    item.snippet.thumbnails?.medium?.url ??
+                    item.snippet.thumbnails?.default?.url ??
+                    `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
             });
+            if (videos.length >= MAX_PLAYLIST_ITEMS) {
+                truncated = Boolean(itemsData.nextPageToken);
+                break;
+            }
+        }
+        if (videos.length >= MAX_PLAYLIST_ITEMS) {
+            if (truncated) {
+                console.warn(`[dev-proxy] Capped playlist ${playlistId} at ${MAX_PLAYLIST_ITEMS} items`);
+            }
+            break;
         }
         pageToken = itemsData.nextPageToken;
     } while (pageToken);
@@ -234,6 +256,7 @@ async function handlePlaylist(
         title: playlistMeta.snippet.title,
         channelName: playlistMeta.snippet.channelTitle,
         videos,
+        truncated,
     }));
 }
 
@@ -243,7 +266,6 @@ async function handleSync(
     apiKeys: string[],
 ): Promise<void> {
     const playlistId = url.searchParams.get('id');
-    const since = url.searchParams.get('since');
 
     if (!playlistId || !/^(PL|OL|UU|FL)[a-zA-Z0-9_-]{10,}$/.test(playlistId)) {
         res.statusCode = 400;
@@ -251,45 +273,106 @@ async function handleSync(
         return;
     }
 
-    const response = await fetchYouTubeWithFallback((apiKey) => {
-        const apiUrl = new URL('https://www.googleapis.com/youtube/v3/playlistItems');
-        apiUrl.searchParams.set('part', 'snippet');
-        apiUrl.searchParams.set('playlistId', playlistId);
-        apiUrl.searchParams.set('maxResults', '10');
-        apiUrl.searchParams.set('key', apiKey);
-        return apiUrl;
-    }, apiKeys);
+    const videos: {
+        videoId: string;
+        title: string;
+        channelName: string;
+        thumbnailUrl: string;
+        publishedAt: string;
+    }[] = [];
+    let etag = '';
+    let pageToken: string | undefined;
+    let truncated = false;
+    const MAX_PLAYLIST_ITEMS = 500;
 
-    if (response.status === 403) {
-        res.statusCode = 429;
-        res.end(JSON.stringify({ error: 'YouTube API quota exceeded' }));
-        return;
-    }
+    do {
+        const response = await fetchYouTubeWithFallback((apiKey) => {
+            const apiUrl = new URL('https://www.googleapis.com/youtube/v3/playlistItems');
+            apiUrl.searchParams.set('part', 'snippet');
+            apiUrl.searchParams.set('playlistId', playlistId);
+            apiUrl.searchParams.set('maxResults', '50');
+            apiUrl.searchParams.set('key', apiKey);
+            if (pageToken) apiUrl.searchParams.set('pageToken', pageToken);
+            return apiUrl;
+        }, apiKeys);
 
-    if (!response.ok) {
-        res.statusCode = response.status;
-        res.end(JSON.stringify({ error: 'YouTube API error' }));
-        return;
-    }
+        if (response.status === 404) {
+            res.statusCode = 404;
+            res.end(JSON.stringify({ error: 'Playlist unavailable' }));
+            return;
+        }
 
-    const data = await response.json() as {
-        items: { snippet: { publishedAt: string; resourceId: { videoId: string }; title: string } }[];
-        etag: string;
-    };
+        if (response.status === 403) {
+            try {
+                const text = await response.text();
+                const parsed = JSON.parse(text) as { error?: { errors?: { reason?: string }[] } };
+                const reason = parsed.error?.errors?.[0]?.reason ?? '';
+                if (reason === 'playlistItemsNotAccessible' || reason === 'playlistNotFound') {
+                    res.statusCode = 404;
+                    res.end(JSON.stringify({ error: 'Playlist unavailable' }));
+                    return;
+                }
+            } catch {
+                // Fall through to quota
+            }
+            res.statusCode = 429;
+            res.end(JSON.stringify({ error: 'YouTube API quota exceeded' }));
+            return;
+        }
 
-    const newItems = since
-        ? data.items.filter((item) => item.snippet.publishedAt > since)
-        : data.items;
+        if (!response.ok) {
+            res.statusCode = response.status;
+            res.end(JSON.stringify({ error: 'YouTube API error' }));
+            return;
+        }
+
+        const data = await response.json() as {
+            items: {
+                snippet: {
+                    publishedAt: string;
+                    channelTitle: string;
+                    resourceId?: { videoId?: string };
+                    title: string;
+                    thumbnails?: { medium?: { url: string }; default?: { url: string } };
+                };
+            }[];
+            etag?: string;
+            nextPageToken?: string;
+        };
+        if (!etag && data.etag) etag = data.etag;
+
+        for (const item of data.items ?? []) {
+            const videoId = item.snippet.resourceId?.videoId;
+            if (!videoId) continue;
+            videos.push({
+                videoId,
+                title: item.snippet.title,
+                channelName: item.snippet.channelTitle,
+                thumbnailUrl:
+                    item.snippet.thumbnails?.medium?.url ??
+                    item.snippet.thumbnails?.default?.url ??
+                    `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
+                publishedAt: item.snippet.publishedAt,
+            });
+            if (videos.length >= MAX_PLAYLIST_ITEMS) {
+                truncated = Boolean(data.nextPageToken);
+                break;
+            }
+        }
+        if (videos.length >= MAX_PLAYLIST_ITEMS) {
+            if (truncated) {
+                console.warn(`[dev-proxy] Capped playlist ${playlistId} sync at ${MAX_PLAYLIST_ITEMS} items`);
+            }
+            break;
+        }
+        pageToken = data.nextPageToken;
+    } while (pageToken);
 
     res.statusCode = 200;
     res.end(JSON.stringify({
-        etag: data.etag,
-        hasNewItems: newItems.length > 0,
-        newVideos: newItems.map((item) => ({
-            videoId: item.snippet.resourceId.videoId,
-            title: item.snippet.title,
-            publishedAt: item.snippet.publishedAt,
-        })),
+        etag,
+        videos,
+        truncated,
     }));
 }
 

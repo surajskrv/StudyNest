@@ -21,6 +21,7 @@ import {
     subscribePendingDeletes,
     undoPendingDelete,
 } from '../services/pendingDeletes';
+import { PLAYLIST_SYNCED_EVENT } from '../services/playlistAutoSync';
 import { showErrorToast, showSuccessToast, showUndoToast } from '../utils/toast';
 
 export interface LibraryActions {
@@ -82,6 +83,14 @@ export function useLibraryData() {
             cancelled = true;
         };
     }, []);
+
+    useEffect(() => {
+        const handlePlaylistSynced = () => {
+            void loadData();
+        };
+        window.addEventListener(PLAYLIST_SYNCED_EVENT, handlePlaylistSynced);
+        return () => window.removeEventListener(PLAYLIST_SYNCED_EVENT, handlePlaylistSynced);
+    }, [loadData]);
 
     useEffect(() => {
         return subscribePendingDeletes(() => {

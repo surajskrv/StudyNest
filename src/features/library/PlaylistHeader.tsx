@@ -1,26 +1,51 @@
 import { Box, Flex, Heading, Text, Image, Button, IconButton } from '@chakra-ui/react';
-import { Star, CheckCircle, Trash2, ListVideo, Play } from 'lucide-react';
+import {
+    AlertTriangle,
+    CheckCircle,
+    ListVideo,
+    Play,
+    RefreshCcw,
+    Star,
+    Trash2,
+} from 'lucide-react';
 import type { Playlist, Video } from '../../db/db';
 import { formatDurationHuman } from '../../utils/duration';
+import { formatRelativeSyncLabel } from '../../services/playlistAutoSyncLogic';
 
 interface PlaylistHeaderProps {
     playlist: Playlist;
     videos: Video[];
     nextVideoId?: string;
+    isOnline?: boolean;
+    isSyncing?: boolean;
     onPlayNext: (videoId: string) => void;
     onToggleFavorite: () => void;
     onToggleWatched: () => void;
     onDelete: () => void;
+    onSyncNow?: () => void;
+    onUpdateAutoSync?: (autoSync: boolean, syncIntervalMinutes: number) => void;
 }
+
+const SYNC_INTERVAL_OPTIONS = [
+    { value: 0, label: 'Off' },
+    { value: 60, label: '1h' },
+    { value: 360, label: '6h' },
+    { value: 1440, label: '24h' },
+    { value: 10080, label: 'Weekly' },
+] as const;
 
 export function PlaylistHeader({
     playlist,
     videos,
     nextVideoId,
+    isOnline = true,
+    isSyncing = false,
     onPlayNext,
     onToggleFavorite,
     onToggleWatched,
     onDelete,
+    onSyncNow,
+    onUpdateAutoSync,
 }: PlaylistHeaderProps) {
     const watchedCount = videos.filter((v) => v.watched).length;
     const progressPercent = videos.length > 0 ? Math.round((watchedCount / videos.length) * 100) : 0;
@@ -31,6 +56,10 @@ export function PlaylistHeader({
     );
     const hasProgress =
         watchedCount > 0 || videos.some((v) => (v.lastPositionSeconds ?? 0) > 0);
+
+    const activeIntervalValue = playlist.autoSync
+        ? playlist.syncIntervalMinutes || 360
+        : 0;
 
     return (
         <Flex
@@ -66,7 +95,7 @@ export function PlaylistHeader({
                     borderRadius="lg"
                     flexShrink={0}
                 >
-                    <ListVideo size={48} color="var(--text-muted)" />
+                    <ListVideo size={48} color="var(--text-secondary)" />
                 </Flex>
             )}
 
@@ -80,14 +109,34 @@ export function PlaylistHeader({
                 gap={3}
             >
                 <Box>
-                    <Heading size={{ base: 'md', md: 'lg' }} color="var(--text-primary)" mb={1} lineClamp={2}>
-                        {playlist.title}
-                    </Heading>
+                    <Flex align="center" gap={2} wrap="wrap" mb={1}>
+                        <Heading size={{ base: 'md', md: 'lg' }} color="var(--text-primary)" lineClamp={2}>
+                            {playlist.title}
+                        </Heading>
+                        {playlist.unavailable && (
+                            <Flex
+                                align="center"
+                                gap={1}
+                                px={2}
+                                py={0.5}
+                                borderRadius="full"
+                                bg="rgba(245, 158, 11, 0.14)"
+                                borderWidth="1px"
+                                borderColor="rgba(245, 158, 11, 0.35)"
+                                color="#fde68a"
+                                fontSize="2xs"
+                                fontWeight="600"
+                            >
+                                <AlertTriangle size={11} />
+                                Playlist unavailable
+                            </Flex>
+                        )}
+                    </Flex>
                     <Text color="var(--text-secondary)" fontSize="sm" mb={2} lineClamp={1}>
                         {playlist.channelName}
                     </Text>
                     <Flex align="center" gap={3} wrap="wrap">
-                        <Flex align="center" gap={1.5} color="var(--text-muted)">
+                        <Flex align="center" gap={1.5} color="var(--text-secondary)">
                             <ListVideo size={14} />
                             <Text fontSize="xs" fontWeight="500">{videos.length} videos</Text>
                         </Flex>
@@ -101,7 +150,7 @@ export function PlaylistHeader({
                             </Text>
                         )}
                         {totalDurationSeconds > 0 && (
-                            <Text fontSize="xs" color="var(--text-muted)" fontVariantNumeric="tabular-nums">
+                            <Text fontSize="xs" color="var(--text-secondary)" fontVariantNumeric="tabular-nums">
                                 {remainingDurationSeconds > 0
                                     ? `${formatDurationHuman(remainingDurationSeconds)} left`
                                     : `${formatDurationHuman(totalDurationSeconds)} total`}
@@ -121,55 +170,174 @@ export function PlaylistHeader({
                     )}
                 </Box>
 
-                <Flex gap={2} wrap="wrap" align="center">
-                    {nextVideoId && (
-                        <Button
+                <Flex gap={2} wrap="wrap" align="center" justify="space-between">
+                    <Flex gap={2} wrap="wrap" align="center">
+                        {nextVideoId && (
+                            <Button
+                                size="sm"
+                                bg="var(--accent)"
+                                color="var(--bg-primary)"
+                                _hover={{ bg: 'var(--accent-hover)' }}
+                                onClick={() => onPlayNext(nextVideoId)}
+                                px={4}
+                                gap={1.5}
+                                fontWeight="600"
+                            >
+                                <Play size={14} fill="currentColor" />
+                                {hasProgress ? 'Resume Playlist' : 'Start Playlist'}
+                            </Button>
+                        )}
+                        <IconButton
+                            aria-label={playlist.favorite ? 'Unpin from favorites' : 'Pin to favorites'}
                             size="sm"
-                            bg="var(--accent)"
-                            color="var(--bg-primary)"
-                            _hover={{ bg: 'var(--accent-hover)' }}
-                            onClick={() => onPlayNext(nextVideoId)}
-                            px={4}
-                            gap={1.5}
-                            fontWeight="600"
+                            variant="outline"
+                            borderColor={playlist.favorite ? '#facc15' : 'var(--border-color)'}
+                            color={playlist.favorite ? '#facc15' : 'var(--text-secondary)'}
+                            _hover={{ bg: 'rgba(250,204,21,0.15)', color: '#facc15', borderColor: '#facc15' }}
+                            onClick={onToggleFavorite}
                         >
-                            <Play size={14} fill="currentColor" />
-                            {hasProgress ? 'Resume Playlist' : 'Start Playlist'}
-                        </Button>
+                            <Star size={16} fill={playlist.favorite ? '#facc15' : 'none'} />
+                        </IconButton>
+                        <IconButton
+                            aria-label={playlist.watched ? 'Mark as unwatched' : 'Mark as watched'}
+                            size="sm"
+                            variant="outline"
+                            borderColor={playlist.watched ? '#22c55e' : 'var(--border-color)'}
+                            color={playlist.watched ? '#22c55e' : 'var(--text-secondary)'}
+                            _hover={{ bg: 'rgba(34,197,94,0.15)', color: '#22c55e', borderColor: '#22c55e' }}
+                            onClick={onToggleWatched}
+                        >
+                            <CheckCircle size={16} fill={playlist.watched ? '#22c55e' : 'none'} stroke={playlist.watched ? 'var(--bg-secondary)' : 'currentColor'} />
+                        </IconButton>
+                        <IconButton
+                            aria-label="Delete playlist"
+                            size="sm"
+                            variant="outline"
+                            borderColor="var(--border-color)"
+                            color="var(--text-secondary)"
+                            _hover={{ bg: 'rgba(239,68,68,0.15)', color: '#ef4444', borderColor: '#ef4444' }}
+                            onClick={onDelete}
+                        >
+                            <Trash2 size={16} />
+                        </IconButton>
+                    </Flex>
+
+                    {/* Auto-sync controls */}
+                    {(onSyncNow || onUpdateAutoSync) && (
+                        <Flex align="center" gap={2} wrap="wrap">
+                            {onUpdateAutoSync && (
+                                <>
+                                    <Button
+                                        type="button"
+                                        role="switch"
+                                        aria-checked={Boolean(playlist.autoSync)}
+                                        size="xs"
+                                        variant="outline"
+                                        px={2.5}
+                                        gap={1.5}
+                                        borderColor={
+                                            playlist.autoSync
+                                                ? 'rgba(34, 197, 94, 0.45)'
+                                                : 'var(--border-color)'
+                                        }
+                                        bg={
+                                            playlist.autoSync
+                                                ? 'rgba(34, 197, 94, 0.1)'
+                                                : 'var(--bg-tertiary)'
+                                        }
+                                        color={
+                                            playlist.autoSync ? '#4ade80' : 'var(--text-secondary)'
+                                        }
+                                        _hover={{ borderColor: 'var(--border-hover)' }}
+                                        onClick={() => {
+                                            const nextAuto = !playlist.autoSync;
+                                            const nextInterval = nextAuto
+                                                ? playlist.syncIntervalMinutes > 0
+                                                    ? playlist.syncIntervalMinutes
+                                                    : 360
+                                                : playlist.syncIntervalMinutes || 360;
+                                            onUpdateAutoSync(nextAuto, nextInterval);
+                                        }}
+                                        disabled={Boolean(playlist.unavailable)}
+                                    >
+                                        <Box
+                                            w="7px"
+                                            h="7px"
+                                            borderRadius="full"
+                                            bg={playlist.autoSync ? '#22c55e' : 'var(--text-secondary)'}
+                                        />
+                                        Auto-sync
+                                    </Button>
+
+                                    <select
+                                        aria-label="Auto-sync interval"
+                                        value={activeIntervalValue}
+                                        disabled={Boolean(playlist.unavailable)}
+                                        onChange={(e) => {
+                                            const mins = Number.parseInt(e.target.value, 10);
+                                            if (mins <= 0) {
+                                                onUpdateAutoSync(
+                                                    false,
+                                                    playlist.syncIntervalMinutes || 360,
+                                                );
+                                            } else {
+                                                onUpdateAutoSync(true, mins);
+                                            }
+                                        }}
+                                        style={{
+                                            height: '28px',
+                                            backgroundColor: 'var(--bg-tertiary)',
+                                            color: 'var(--text-primary)',
+                                            border: '1px solid var(--border-color)',
+                                            borderRadius: '6px',
+                                            padding: '0 8px',
+                                            fontSize: '12px',
+                                            cursor: playlist.unavailable ? 'not-allowed' : 'pointer',
+                                        }}
+                                    >
+                                        {SYNC_INTERVAL_OPTIONS.map((opt) => (
+                                            <option key={opt.value} value={opt.value}>
+                                                {opt.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </>
+                            )}
+
+                            <Text fontSize="xs" color="var(--text-secondary)">
+                                {formatRelativeSyncLabel(playlist.lastSyncedAt)}
+                            </Text>
+
+                            {onSyncNow && (
+                                <Button
+                                    type="button"
+                                    size="xs"
+                                    variant="outline"
+                                    bg="var(--bg-tertiary)"
+                                    borderColor="var(--border-color)"
+                                    color="var(--text-primary)"
+                                    _hover={{
+                                        bg: 'var(--bg-hover)',
+                                        borderColor: 'var(--border-hover)',
+                                    }}
+                                    disabled={!isOnline}
+                                    loading={isSyncing}
+                                    loadingText="Syncing"
+                                    onClick={onSyncNow}
+                                    px={2.5}
+                                    gap={1.5}
+                                    title={
+                                        isOnline
+                                            ? 'Check YouTube for new videos'
+                                            : 'Connect to the internet to sync'
+                                    }
+                                >
+                                    <RefreshCcw size={12} />
+                                    Sync now
+                                </Button>
+                            )}
+                        </Flex>
                     )}
-                    <IconButton
-                        aria-label={playlist.favorite ? 'Unpin from favorites' : 'Pin to favorites'}
-                        size="sm"
-                        variant="outline"
-                        borderColor={playlist.favorite ? '#facc15' : 'var(--border-color)'}
-                        color={playlist.favorite ? '#facc15' : 'var(--text-muted)'}
-                        _hover={{ bg: 'rgba(250,204,21,0.15)', color: '#facc15', borderColor: '#facc15' }}
-                        onClick={onToggleFavorite}
-                    >
-                        <Star size={16} fill={playlist.favorite ? '#facc15' : 'none'} />
-                    </IconButton>
-                    <IconButton
-                        aria-label={playlist.watched ? 'Mark as unwatched' : 'Mark as watched'}
-                        size="sm"
-                        variant="outline"
-                        borderColor={playlist.watched ? '#22c55e' : 'var(--border-color)'}
-                        color={playlist.watched ? '#22c55e' : 'var(--text-muted)'}
-                        _hover={{ bg: 'rgba(34,197,94,0.15)', color: '#22c55e', borderColor: '#22c55e' }}
-                        onClick={onToggleWatched}
-                    >
-                        <CheckCircle size={16} fill={playlist.watched ? '#22c55e' : 'none'} stroke={playlist.watched ? 'var(--bg-secondary)' : 'currentColor'} />
-                    </IconButton>
-                    <IconButton
-                        aria-label="Delete playlist"
-                        size="sm"
-                        variant="outline"
-                        borderColor="var(--border-color)"
-                        color="var(--text-muted)"
-                        _hover={{ bg: 'rgba(239,68,68,0.15)', color: '#ef4444', borderColor: '#ef4444' }}
-                        onClick={onDelete}
-                    >
-                        <Trash2 size={16} />
-                    </IconButton>
                 </Flex>
             </Flex>
         </Flex>

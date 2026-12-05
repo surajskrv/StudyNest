@@ -132,6 +132,27 @@ export async function fetchPlaylistData(playlistId: string): Promise<PlaylistRes
     );
 }
 
+export interface PlaylistSyncItem {
+    videoId: string;
+    title: string;
+    channelName: string;
+    thumbnailUrl: string;
+    publishedAt: string;
+}
+
+export interface PlaylistSyncResponse {
+    etag: string;
+    videos: PlaylistSyncItem[];
+    truncated?: boolean;
+}
+
+export async function fetchPlaylistSyncItems(playlistId: string): Promise<PlaylistSyncResponse> {
+    return fetchJsonWithTimeout<PlaylistSyncResponse>(
+        `/api/youtube/sync?id=${encodeURIComponent(playlistId)}`,
+        'Failed to sync playlist',
+    );
+}
+
 // ─── High-Level Operations ───────────────────────────────────────────
 
 export async function addVideoByUrl(url: string): Promise<Video> {
@@ -189,11 +210,13 @@ export async function importPlaylist(url: string): Promise<Playlist> {
         channelName: data.channelName,
         thumbnailUrl: thumbnail,
         lastSyncedAt: new Date().toISOString(),
-        autoSync: false,
-        syncIntervalMinutes: 60,
+        autoSync: true,
+        syncIntervalMinutes: 360,
         sortOrder: nextSort++,
         favorite: false,
         watched: false,
+        removedVideoIds: [],
+        unavailable: false,
     };
 
     await db.playlists.put(playlist);
@@ -214,6 +237,7 @@ export async function importPlaylist(url: string): Promise<Playlist> {
                 tag: null,
                 favorite: false,
                 watched: false,
+                addedBySync: false,
             });
         }
     }

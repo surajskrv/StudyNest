@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { ChakraProvider, defaultSystem, Box, Flex, Text, Button } from '@chakra-ui/react';
 import { Download, WifiOff, X } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
@@ -14,6 +14,7 @@ import { useInstallPrompt } from './hooks/useInstallPrompt';
 import { useIsOnboardingVisible } from './features/library/onboardingState';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { initializeVideoLogSync } from './services/videoLogSync';
+import { initializePlaylistAutoSync } from './services/playlistAutoSync';
 import { flushPendingDeletes } from './services/pendingDeletes';
 import { AppToaster } from './components/ui/Toaster';
 
@@ -88,9 +89,11 @@ function OfflineBanner() {
 
 function AppContent() {
     const location = useLocation();
+    const navigate = useNavigate();
     const prevPathRef = useRef(location.pathname);
 
     useEffect(() => initializeVideoLogSync(), []);
+    useEffect(() => initializePlaylistAutoSync((path) => navigate(path)), [navigate]);
 
     useEffect(() => {
         if (prevPathRef.current !== location.pathname) {

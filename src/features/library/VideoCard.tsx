@@ -11,6 +11,7 @@ import {
 } from '../../db/db';
 import { formatDuration } from '../../utils/duration';
 import { TAG_COLORS, TAG_OPTIONS } from '../player/playerConstants';
+import { isVideoNewFromSync } from '../../services/playlistAutoSyncLogic';
 import { schedulePendingDelete, undoPendingDelete } from '../../services/pendingDeletes';
 import { showErrorToast, showUndoToast } from '../../utils/toast';
 
@@ -237,8 +238,8 @@ export const VideoCard = memo(function VideoCard({
                         </Flex>
                     )}
 
-                    {/* Watched badge */}
-                    {video.watched && (
+                    {/* Watched badge or New sync badge */}
+                    {video.watched ? (
                         <Flex
                             position="absolute"
                             top={2}
@@ -258,7 +259,24 @@ export const VideoCard = memo(function VideoCard({
                                 Watched
                             </Text>
                         </Flex>
-                    )}
+                    ) : isVideoNewFromSync(video) ? (
+                        <Box
+                            position="absolute"
+                            top={2}
+                            right={2}
+                            bg="#0284c7"
+                            color="white"
+                            px={2}
+                            py={0.5}
+                            borderRadius="full"
+                            fontSize="2xs"
+                            fontWeight="700"
+                            letterSpacing="0.02em"
+                            zIndex={3}
+                        >
+                            New
+                        </Box>
+                    ) : null}
 
                     {/* Progress bar */}
                     {(video.watched || (video.durationSeconds > 0 && lastPosition > 0) || hasProgress) && (

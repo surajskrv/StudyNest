@@ -2,17 +2,39 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { fetchYouTubeWithFallback, getYouTubeApiKeys } from './_keys.js';
 
 const PLAYLIST_ID_REGEX = /^(PL|OL|UU|FL)[a-zA-Z0-9_-]{10,}$/;
+const MAX_PLAYLIST_ITEMS = 500;
 
 interface PlaylistItemSnippet {
     publishedAt: string;
-    resourceId: { videoId: string };
+    channelTitle: string;
+    resourceId?: { videoId?: string };
     title: string;
+    thumbnails?: {
+        medium?: { url: string };
+        default?: { url: string };
+    };
 }
 
 interface PlaylistSyncResponse {
     items: { snippet: PlaylistItemSnippet }[];
-    etag: string;
+    etag?: string;
     nextPageToken?: string;
+}
+
+async function classifyForbidden(response: Response): Promise<'quota' | 'unavailable'> {
+    try {
+        const text = await response.text();
+        const parsed = JSON.parse(text) as {
+            error?: { errors?: { reason?: string }[] };
+        };
+        const reason = parsed.error?.errors?.[0]?.reason ?? '';
+        if (reason === 'playlistItemsNotAccessible' || reason === 'playlistNotFound') {
+            return 'unavailable';
+        }
+    } catch {
+        // Fallback to quota on unparseable 403
+    }
+    return 'quota';
 }
 
 export default async function handler(
@@ -25,7 +47,6 @@ export default async function handler(
     }
 
     const playlistId = req.query['id'];
-    const sinceParam = req.query['since']; // ISO timestamp of last sync
 
     if (typeof playlistId !== 'string' || !PLAYLIST_ID_REGEX.test(playlistId)) {
         res.status(400).json({ error: 'Invalid playlist ID format' });
@@ -39,40 +60,85 @@ export default async function handler(
     }
 
     try {
-        const response = await fetchYouTubeWithFallback((apiKey) => {
-            const url = new URL('https://www.googleapis.com/youtube/v3/playlistItems');
-            url.searchParams.set('part', 'snippet');
-            url.searchParams.set('playlistId', playlistId);
-            url.searchParams.set('maxResults', '10');
-            url.searchParams.set('key', apiKey);
-            return url;
-        }, apiKeys);
+        const videos: {
+            videoId: string;
+            title: string;
+            channelName: string;
+            thumbnailUrl: string;
+            publishedAt: string;
+        }[] = [];
 
-        if (response.status === 403) {
-            res.status(429).json({ error: 'YouTube API quota exceeded' });
-            return;
-        }
+        let etag = '';
+        let pageToken: string | undefined;
+        let truncated = false;
 
-        if (!response.ok) {
-            res.status(response.status).json({ error: 'YouTube API error' });
-            return;
-        }
+        do {
+            const response = await fetchYouTubeWithFallback((apiKey) => {
+                const url = new URL('https://www.googleapis.com/youtube/v3/playlistItems');
+                url.searchParams.set('part', 'snippet');
+                url.searchParams.set('playlistId', playlistId);
+                url.searchParams.set('maxResults', '50');
+                url.searchParams.set('key', apiKey);
+                if (pageToken) url.searchParams.set('pageToken', pageToken);
+                return url;
+            }, apiKeys);
 
-        const data = (await response.json()) as PlaylistSyncResponse;
-        const since = typeof sinceParam === 'string' ? sinceParam : null;
+            if (response.status === 404) {
+                res.status(404).json({ error: 'Playlist unavailable' });
+                return;
+            }
 
-        const newItems = since
-            ? data.items.filter((item) => item.snippet.publishedAt > since)
-            : data.items;
+            if (response.status === 403) {
+                const kind = await classifyForbidden(response);
+                if (kind === 'unavailable') {
+                    res.status(404).json({ error: 'Playlist unavailable' });
+                    return;
+                }
+                res.status(429).json({ error: 'YouTube API quota exceeded' });
+                return;
+            }
+
+            if (!response.ok) {
+                res.status(response.status).json({ error: 'YouTube API error' });
+                return;
+            }
+
+            const data = (await response.json()) as PlaylistSyncResponse;
+            if (!etag && data.etag) etag = data.etag;
+
+            for (const item of data.items ?? []) {
+                const videoId = item.snippet.resourceId?.videoId;
+                if (!videoId) continue;
+                videos.push({
+                    videoId,
+                    title: item.snippet.title,
+                    channelName: item.snippet.channelTitle,
+                    thumbnailUrl:
+                        item.snippet.thumbnails?.medium?.url ??
+                        item.snippet.thumbnails?.default?.url ??
+                        `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
+                    publishedAt: item.snippet.publishedAt,
+                });
+                if (videos.length >= MAX_PLAYLIST_ITEMS) {
+                    truncated = Boolean(data.nextPageToken);
+                    break;
+                }
+            }
+
+            if (videos.length >= MAX_PLAYLIST_ITEMS) {
+                if (truncated) {
+                    console.warn(`[sync] Capped playlist ${playlistId} sync at ${MAX_PLAYLIST_ITEMS} items`);
+                }
+                break;
+            }
+
+            pageToken = data.nextPageToken;
+        } while (pageToken);
 
         res.status(200).json({
-            etag: data.etag,
-            hasNewItems: newItems.length > 0,
-            newVideos: newItems.map((item) => ({
-                videoId: item.snippet.resourceId.videoId,
-                title: item.snippet.title,
-                publishedAt: item.snippet.publishedAt,
-            })),
+            etag,
+            videos,
+            truncated,
         });
     } catch {
         res.status(500).json({ error: 'Failed to sync playlist' });

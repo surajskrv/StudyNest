@@ -16,6 +16,7 @@ export default defineConfig({
       manifest: false, // using public/manifest.json
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        globIgnores: ['screenshots/**'],
       },
     }),
   ],

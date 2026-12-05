@@ -1,23 +1,104 @@
 {
+    "id": "/",
     "name": "StudyNest",
     "short_name": "StudyNest",
-    "description": "Distraction-free study space for educational videos",
+    "description": "Distraction-free, local-first YouTube study space for students.",
+    "lang": "en",
     "start_url": "/",
+    "scope": "/",
     "display": "standalone",
+    "display_override": [
+        "standalone"
+    ],
+    "orientation": "any",
     "background_color": "#0a0a0a",
     "theme_color": "#0a0a0a",
+    "categories": [
+        "education",
+        "productivity"
+    ],
     "icons": [
         {
             "src": "/icon-192.png",
             "sizes": "192x192",
             "type": "image/png",
-            "purpose": "any maskable"
+            "purpose": "any"
         },
         {
             "src": "/icon-512.png",
             "sizes": "512x512",
             "type": "image/png",
-            "purpose": "any maskable"
+            "purpose": "any"
+        },
+        {
+            "src": "/icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "/icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ],
+    "shortcuts": [
+        {
+            "name": "Search Lectures",
+            "short_name": "Search",
+            "description": "Search educational YouTube videos and playlists",
+            "url": "/search",
+            "icons": [
+                {
+                    "src": "/icon-192.png",
+                    "sizes": "192x192",
+                    "type": "image/png"
+                }
+            ]
+        },
+        {
+            "name": "Study Analytics",
+            "short_name": "Analytics",
+            "description": "View your study time, streaks, and progress",
+            "url": "/analytics",
+            "icons": [
+                {
+                    "src": "/icon-192.png",
+                    "sizes": "192x192",
+                    "type": "image/png"
+                }
+            ]
+        }
+    ],
+    "screenshots": [
+        {
+            "src": "/screenshots/library-wide.png",
+            "sizes": "1920x1080",
+            "type": "image/png",
+            "form_factor": "wide",
+            "label": "Distraction-free StudyNest Library with filters and progress"
+        },
+        {
+            "src": "/screenshots/analytics-wide.png",
+            "sizes": "1920x1080",
+            "type": "image/png",
+            "form_factor": "wide",
+            "label": "Study Analytics with streaks, goal history, and best study hours"
+        },
+        {
+            "src": "/screenshots/library-narrow.png",
+            "sizes": "1080x1920",
+            "type": "image/png",
+            "form_factor": "narrow",
+            "label": "Mobile Library view with quick filters"
+        },
+        {
+            "src": "/screenshots/player-narrow.png",
+            "sizes": "1080x1920",
+            "type": "image/png",
+            "form_factor": "narrow",
+            "label": "Distraction-free Player with A-B loop and timestamped notes"
         }
     ]
 }

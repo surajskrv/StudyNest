@@ -146,14 +146,14 @@ export function PlayerYouTubeBar({
                 onSeek={onSeekTo}
             />
 
-            <Flex align="center" justify="space-between" gap={{ base: 1, sm: 2 }} mt={0.5}>
+            <Flex align="center" justify="space-between" gap={{ base: 1.5, sm: 2 }} mt={0.5}>
                 {/* Left controls */}
-                <Flex align="center" gap={{ base: 0, md: 1 }} minW={0}>
+                <Flex align="center" gap={{ base: 0.5, md: 1 }} minW={0} flex={1} overflow="hidden">
                     <IconButton
                         aria-label={isPlaying ? 'Pause (Space)' : 'Play (Space)'}
                         size="sm"
-                        minW={{ base: '34px', md: '32px' }}
-                        minH={{ base: '34px', md: '32px' }}
+                        minW={{ base: '30px', md: '32px' }}
+                        minH={{ base: '32px', md: '32px' }}
                         variant="ghost"
                         color="white"
                         _hover={{ bg: 'rgba(255,255,255,0.14)' }}
@@ -166,12 +166,14 @@ export function PlayerYouTubeBar({
                         <IconButton
                             aria-label="Previous video"
                             size="sm"
+                            minW={{ base: '28px', md: '32px' }}
                             variant="ghost"
                             color="white"
                             _hover={{ bg: 'rgba(255,255,255,0.14)' }}
                             onClick={onPrevVideo}
+                            display={{ base: 'none', sm: 'inline-flex' }}
                         >
-                            <SkipBack size={16} fill="white" />
+                            <SkipBack size={15} fill="white" />
                         </IconButton>
                     )}
 
@@ -179,12 +181,14 @@ export function PlayerYouTubeBar({
                         <IconButton
                             aria-label="Next video"
                             size="sm"
+                            minW={{ base: '28px', md: '32px' }}
                             variant="ghost"
                             color="white"
                             _hover={{ bg: 'rgba(255,255,255,0.14)' }}
                             onClick={onNextVideo}
+                            display={{ base: 'none', sm: 'inline-flex' }}
                         >
-                            <SkipForward size={16} fill="white" />
+                            <SkipForward size={15} fill="white" />
                         </IconButton>
                     )}
 
@@ -222,12 +226,13 @@ export function PlayerYouTubeBar({
                         <IconButton
                             aria-label={isMuted ? 'Unmute (M)' : 'Mute (M)'}
                             size="sm"
+                            minW={{ base: '28px', md: '32px' }}
                             variant="ghost"
                             color="white"
                             _hover={{ bg: 'rgba(255,255,255,0.14)' }}
                             onClick={onToggleMute}
                         >
-                            <VolumeIcon size={17} />
+                            <VolumeIcon size={16} />
                         </IconButton>
                         <Box
                             w={volumeHovered ? '68px' : { base: '0px', md: '56px' }}
@@ -250,7 +255,7 @@ export function PlayerYouTubeBar({
 
                     {/* Timestamp */}
                     <Text
-                        fontSize="xs"
+                        fontSize={{ base: '2xs', sm: 'xs' }}
                         fontFamily="mono"
                         color="rgba(255,255,255,0.9)"
                         ml={1}
@@ -318,7 +323,7 @@ export function PlayerYouTubeBar({
                 </Flex>
 
                 {/* Right controls */}
-                <Flex align="center" gap={{ base: 0.5, md: 1 }} position="relative">
+                <Flex align="center" gap={{ base: 0.5, md: 1 }} position="relative" flexShrink={0}>
                     {!focusMode && (
                         <IconButton
                             aria-label="Toggle captions"

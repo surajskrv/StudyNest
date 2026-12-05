@@ -75,7 +75,9 @@ export function ContinueWatchingSection({ items }: ContinueWatchingSectionProps)
                     return (
                         <Flex
                             key={`${item.kind}-${id}`}
-                            minW={{ base: '84%', sm: '320px', md: '0' }}
+                            w={{ base: '88%', sm: '320px', md: 'auto' }}
+                            minW={{ base: '88%', sm: '320px', md: '0' }}
+                            maxW={{ base: '88%', sm: '320px', md: 'none' }}
                             flexShrink={{ base: 0, md: 1 }}
                             bg="var(--bg-secondary)"
                             borderWidth="1px"

@@ -63,10 +63,7 @@ export function PlaylistPage() {
     }, [playlistId]);
 
     const sortedVideos = useMemo(() => {
-        return [...videos].sort((a, b) => {
-            if (a.watched !== b.watched) return a.watched ? 1 : -1;
-            return a.sortOrder - b.sortOrder;
-        });
+        return [...videos].sort((a, b) => a.sortOrder - b.sortOrder);
     }, [videos]);
 
     const resumeVideoId = useMemo(() => {

@@ -15,7 +15,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube.com https://www.youtube-nocookie.com; img-src 'self' https://*.ytimg.com https://img.youtube.com data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://www.youtube.com https://*.ytimg.com https://*.supabase.co wss://*.supabase.co;"
+          "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube.com https://www.youtube-nocookie.com; img-src 'self' https://*.ytimg.com https://img.youtube.com data:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://www.youtube.com https://*.ytimg.com https://*.supabase.co wss://*.supabase.co;"
         },
         {
           "key": "X-Content-Type-Options",

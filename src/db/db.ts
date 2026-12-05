@@ -276,6 +276,47 @@ export async function getPlaylistById(id: string): Promise<Playlist | undefined>
     return db.playlists.get(id);
 }
 
+export interface PlaylistDeletionSummary {
+    videoCount: number;
+    noteCount: number;
+    sessionCount: number;
+    totalFocusedSeconds: number;
+}
+
+export async function getPlaylistDeletionSummary(
+    id: string,
+): Promise<PlaylistDeletionSummary> {
+    const videos = await db.videos.where('playlistId').equals(id).toArray();
+    const videoIds = videos.map((v) => v.id);
+    if (videoIds.length === 0) {
+        return { videoCount: 0, noteCount: 0, sessionCount: 0, totalFocusedSeconds: 0 };
+    }
+    const [noteCount, sessions] = await Promise.all([
+        db.videoNotes.where('videoId').anyOf(videoIds).count(),
+        db.studySessions.where('videoId').anyOf(videoIds).toArray(),
+    ]);
+    const totalFocusedSeconds = sessions.reduce(
+        (sum, s) => sum + Math.max(0, s.focusedDurationSeconds),
+        0,
+    );
+    return {
+        videoCount: videos.length,
+        noteCount,
+        sessionCount: sessions.length,
+        totalFocusedSeconds,
+    };
+}
+
+export async function deletePlaylistKeepVideos(id: string): Promise<void> {
+    await db.transaction('rw', [db.playlists, db.videos], async () => {
+        await db.videos.where('playlistId').equals(id).modify({
+            sourceType: 'manual',
+            playlistId: null,
+        });
+        await db.playlists.delete(id);
+    });
+}
+
 export async function deletePlaylistWithVideos(id: string): Promise<void> {
     await db.transaction('rw', [db.playlists, db.videos, db.studySessions, db.sessionEvents, db.videoNotes], async () => {
         const videos = await db.videos.where('playlistId').equals(id).toArray();

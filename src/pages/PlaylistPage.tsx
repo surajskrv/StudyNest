@@ -6,6 +6,7 @@ import {
     db,
     getPlaylistById,
     getVideosByPlaylist,
+    deletePlaylistKeepVideos,
     deletePlaylistWithVideos,
     deleteVideo,
     togglePlaylistFavorite,
@@ -17,10 +18,17 @@ import {
     type Video,
     type VideoTag,
 } from '../db/db';
-import { showErrorToast, showSuccessToast } from '../utils/toast';
+import {
+    getPendingDeleteIds,
+    schedulePendingDelete,
+    subscribePendingDeletes,
+    undoPendingDelete,
+} from '../services/pendingDeletes';
+import { showErrorToast, showSuccessToast, showUndoToast } from '../utils/toast';
 import { VideoCard } from '../features/library/VideoCard';
 import { SkeletonCard } from '../features/library/SkeletonCard';
 import { PlaylistHeader } from '../features/library/PlaylistHeader';
+import { PlaylistDeleteDialog } from '../features/library/PlaylistDeleteDialog';
 import { VirtualizedGrid } from '../components/ui/VirtualizedGrid';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 
@@ -33,6 +41,8 @@ export function PlaylistPage() {
     const [hideWatched, setHideWatched] = useState(false);
     const [confirmBulkOpen, setConfirmBulkOpen] = useState(false);
     const [bulkUpdating, setBulkUpdating] = useState(false);
+    const [isDeletePlaylistOpen, setIsDeletePlaylistOpen] = useState(false);
+    const [isDeletingPlaylist, setIsDeletingPlaylist] = useState(false);
 
     const loadData = useCallback(async () => {
         if (!playlistId) return;
@@ -40,8 +50,9 @@ export function PlaylistPage() {
             getPlaylistById(playlistId),
             getVideosByPlaylist(playlistId),
         ]);
+        const pendingVideos = getPendingDeleteIds('video');
         setPlaylist(pl ?? null);
-        setVideos(vids);
+        setVideos(vids.filter((v) => !pendingVideos.has(v.id)));
         setIsLoading(false);
     }, [playlistId]);
 
@@ -53,14 +64,24 @@ export function PlaylistPage() {
             getVideosByPlaylist(playlistId),
         ]).then(([pl, vids]) => {
             if (cancelled) return;
+            const pendingVideos = getPendingDeleteIds('video');
             setPlaylist(pl ?? null);
-            setVideos(vids);
+            setVideos(vids.filter((v) => !pendingVideos.has(v.id)));
             setIsLoading(false);
         });
         return () => {
             cancelled = true;
         };
     }, [playlistId]);
+
+    useEffect(() => {
+        return subscribePendingDeletes(() => {
+            const pendingVideos = getPendingDeleteIds('video');
+            if (pendingVideos.size > 0) {
+                setVideos((prev) => prev.filter((v) => !pendingVideos.has(v.id)));
+            }
+        });
+    }, []);
 
     const sortedVideos = useMemo(() => {
         return [...videos].sort((a, b) => a.sortOrder - b.sortOrder);
@@ -82,10 +103,34 @@ export function PlaylistPage() {
 
     const watchedCount = useMemo(() => videos.filter((v) => v.watched).length, [videos]);
 
-    const handleDelete = async () => {
-        if (!playlistId) return;
-        await deletePlaylistWithVideos(playlistId);
-        navigate('/');
+    const handleDeleteAll = async () => {
+        if (!playlistId || !playlist) return;
+        setIsDeletingPlaylist(true);
+        try {
+            await deletePlaylistWithVideos(playlistId);
+            setIsDeletePlaylistOpen(false);
+            showSuccessToast('Removed from library', playlist.title);
+            navigate('/');
+        } catch {
+            showErrorToast('Failed to delete playlist');
+        } finally {
+            setIsDeletingPlaylist(false);
+        }
+    };
+
+    const handleDeleteKeepVideos = async () => {
+        if (!playlistId || !playlist) return;
+        setIsDeletingPlaylist(true);
+        try {
+            await deletePlaylistKeepVideos(playlistId);
+            setIsDeletePlaylistOpen(false);
+            showSuccessToast('Removed playlist', `Kept videos from "${playlist.title}" as standalone`);
+            navigate('/');
+        } catch {
+            showErrorToast('Failed to remove playlist');
+        } finally {
+            setIsDeletingPlaylist(false);
+        }
     };
 
     const handleToggleFavorite = async () => {
@@ -190,21 +235,36 @@ export function PlaylistPage() {
             deleted = prev[idx];
             return prev.filter((v) => v.id !== id);
         });
-        showSuccessToast('Removed from library', title);
-        try {
-            await deleteVideo(id);
-        } catch {
-            if (deleted) {
-                const restore = deleted;
-                setVideos((prev) => {
-                    if (prev.some((v) => v.id === restore.id)) return prev;
-                    const next = [...prev];
-                    next.splice(Math.min(idx, next.length), 0, restore);
-                    return next;
-                });
-            }
-            showErrorToast('Failed to delete video');
-        }
+
+        const restore = () => {
+            if (!deleted) return;
+            const restoreVideo = deleted;
+            setVideos((prev) => {
+                if (prev.some((v) => v.id === restoreVideo.id)) return prev;
+                const next = [...prev];
+                next.splice(Math.min(Math.max(0, idx), next.length), 0, restoreVideo);
+                return next;
+            });
+        };
+
+        const key = schedulePendingDelete({
+            kind: 'video',
+            id,
+            delayMs: 6000,
+            commit: () => deleteVideo(id),
+            onUndo: restore,
+            onError: () => {
+                showErrorToast('Failed to delete video');
+            },
+        });
+
+        showUndoToast({
+            title: `Removed "${title}"`,
+            durationMs: 6000,
+            onUndo: () => {
+                undoPendingDelete(key);
+            },
+        });
     }, []);
 
     if (isLoading) {
@@ -274,7 +334,7 @@ export function PlaylistPage() {
                     onPlayNext={(id) => navigate(`/watch/${id}`)}
                     onToggleFavorite={() => void handleToggleFavorite()}
                     onToggleWatched={() => void handleToggleWatched()}
-                    onDelete={() => void handleDelete()}
+                    onDelete={() => setIsDeletePlaylistOpen(true)}
                 />
 
                 {videos.length > 0 && (
@@ -368,6 +428,16 @@ export function PlaylistPage() {
                     />
                 )}
             </Box>
+
+            <PlaylistDeleteDialog
+                open={isDeletePlaylistOpen}
+                playlistId={playlist.id}
+                playlistTitle={playlist.title}
+                isLoading={isDeletingPlaylist}
+                onDeleteAll={handleDeleteAll}
+                onKeepVideos={handleDeleteKeepVideos}
+                onCancel={() => setIsDeletePlaylistOpen(false)}
+            />
 
             <ConfirmDialog
                 open={confirmBulkOpen}

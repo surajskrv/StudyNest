@@ -14,8 +14,12 @@ import { v4 as uuidv4 } from 'uuid';
 import { addVideoNote, deleteVideoNote, getVideoNotes, type VideoNote } from '../../db/db';
 import { formatDuration } from '../../utils/duration';
 import { MobileBottomSheet } from '../../components/ui/MobileBottomSheet';
-import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
-import { showSuccessToast } from '../../utils/toast';
+import {
+    getPendingDeleteIds,
+    schedulePendingDelete,
+    undoPendingDelete,
+} from '../../services/pendingDeletes';
+import { showErrorToast, showSuccessToast, showUndoToast } from '../../utils/toast';
 
 interface VideoNotesPanelProps {
     videoId: string;
@@ -58,21 +62,23 @@ export function VideoNotesPanel({
     const [noteQuery, setNoteQuery] = useState('');
     const [saving, setSaving] = useState(false);
     const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
-    const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
-    const [deleting, setDeleting] = useState(false);
 
     const loadNotes = useCallback(async () => {
         const items = await getVideoNotes(videoId);
-        setNotes(items);
-        onNotesChange?.(items);
+        const pendingNotes = getPendingDeleteIds('note');
+        const visible = items.filter((n) => !pendingNotes.has(n.id));
+        setNotes(visible);
+        onNotesChange?.(visible);
     }, [videoId, onNotesChange]);
 
     useEffect(() => {
         let cancelled = false;
         void getVideoNotes(videoId).then((items) => {
             if (cancelled) return;
-            setNotes(items);
-            onNotesChange?.(items);
+            const pendingNotes = getPendingDeleteIds('note');
+            const visible = items.filter((n) => !pendingNotes.has(n.id));
+            setNotes(visible);
+            onNotesChange?.(visible);
         });
         return () => {
             cancelled = true;
@@ -101,17 +107,48 @@ export function VideoNotesPanel({
         }
     }, [draft, saving, getCurrentTime, videoId, loadNotes]);
 
-    const handleConfirmDelete = useCallback(async () => {
-        if (!pendingDeleteId) return;
-        setDeleting(true);
-        try {
-            await deleteVideoNote(pendingDeleteId);
-            setPendingDeleteId(null);
-            await loadNotes();
-        } finally {
-            setDeleting(false);
-        }
-    }, [pendingDeleteId, loadNotes]);
+    const handleDeleteNote = useCallback(
+        (noteToDelete: VideoNote) => {
+            let removedIndex = -1;
+            setNotes((prev) => {
+                removedIndex = prev.findIndex((n) => n.id === noteToDelete.id);
+                const next = prev.filter((n) => n.id !== noteToDelete.id);
+                onNotesChange?.(next);
+                return next;
+            });
+
+            const restore = () => {
+                setNotes((prev) => {
+                    if (prev.some((n) => n.id === noteToDelete.id)) return prev;
+                    const next = [...prev];
+                    next.splice(Math.min(Math.max(0, removedIndex), next.length), 0, noteToDelete);
+                    next.sort((a, b) => a.timestampSeconds - b.timestampSeconds);
+                    onNotesChange?.(next);
+                    return next;
+                });
+            };
+
+            const key = schedulePendingDelete({
+                kind: 'note',
+                id: noteToDelete.id,
+                delayMs: 6000,
+                commit: () => deleteVideoNote(noteToDelete.id),
+                onUndo: restore,
+                onError: () => {
+                    showErrorToast('Failed to delete note');
+                },
+            });
+
+            showUndoToast({
+                title: 'Removed note',
+                durationMs: 6000,
+                onUndo: () => {
+                    undoPendingDelete(key);
+                },
+            });
+        },
+        [onNotesChange],
+    );
 
     const handleExportNotes = useCallback(() => {
         if (notes.length === 0) return;
@@ -366,7 +403,7 @@ export function VideoNotesPanel({
                                     variant="ghost"
                                     color="var(--text-muted)"
                                     _hover={{ color: '#ef4444', bg: 'rgba(239,68,68,0.12)' }}
-                                    onClick={() => setPendingDeleteId(note.id)}
+                                    onClick={() => handleDeleteNote(note)}
                                     flexShrink={0}
                                 >
                                     <Trash2 size={14} />
@@ -478,17 +515,6 @@ export function VideoNotesPanel({
 
                 {notesContent}
             </Box>
-
-            <ConfirmDialog
-                open={pendingDeleteId !== null}
-                title="Delete this note?"
-                description="This timestamped note will be permanently removed."
-                confirmLabel="Delete"
-                destructive
-                isLoading={deleting}
-                onConfirm={handleConfirmDelete}
-                onCancel={() => setPendingDeleteId(null)}
-            />
         </>
     );
 }

@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { ChakraProvider, defaultSystem, Box, Flex, Text, Button } from '@chakra-ui/react';
 import { Download, WifiOff, X } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
@@ -13,6 +13,7 @@ import { SearchPage } from './pages/SearchPage';
 import { useInstallPrompt } from './hooks/useInstallPrompt';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { initializeVideoLogSync } from './services/videoLogSync';
+import { flushPendingDeletes } from './services/pendingDeletes';
 import { AppToaster } from './components/ui/Toaster';
 
 function InstallBanner() {
@@ -84,7 +85,25 @@ function OfflineBanner() {
 }
 
 function AppContent() {
+    const location = useLocation();
+    const prevPathRef = useRef(location.pathname);
+
     useEffect(() => initializeVideoLogSync(), []);
+
+    useEffect(() => {
+        if (prevPathRef.current !== location.pathname) {
+            prevPathRef.current = location.pathname;
+            void flushPendingDeletes();
+        }
+    }, [location.pathname]);
+
+    useEffect(() => {
+        const handlePageHide = () => {
+            void flushPendingDeletes();
+        };
+        window.addEventListener('pagehide', handlePageHide);
+        return () => window.removeEventListener('pagehide', handlePageHide);
+    }, []);
 
     return (
         <Box minH="100vh" display="flex" flexDirection="column" bg="var(--bg-primary)">

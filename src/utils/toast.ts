@@ -21,3 +21,28 @@ export function showErrorToast(title: string, description?: string) {
         type: 'error',
     });
 }
+
+export function showUndoToast({
+    title,
+    description,
+    durationMs = 6000,
+    onUndo,
+}: {
+    title: string;
+    description?: string;
+    durationMs?: number;
+    onUndo: () => void;
+}): string {
+    return toaster.create({
+        title,
+        description,
+        type: 'info',
+        duration: durationMs,
+        action: {
+            label: 'Undo',
+            onClick: () => {
+                onUndo();
+            },
+        },
+    });
+}

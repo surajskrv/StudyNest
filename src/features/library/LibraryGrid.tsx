@@ -8,9 +8,9 @@ import { SkeletonCard } from './SkeletonCard';
 import { VirtualizedGrid } from '../../components/ui/VirtualizedGrid';
 
 export type LibraryFilter =
-    | 'continue_watching'
     | 'all'
-    | 'not_started'
+    | 'unwatched'
+    | 'in_progress'
     | 'completed'
     | 'favorites'
     | 'playlists';
@@ -32,9 +32,9 @@ interface LibraryGridProps {
 
 function getFilteredEmptySubtext(searchQuery: string, activeFilter: LibraryFilter): string {
     const filterNames: Record<LibraryFilter, string> = {
-        continue_watching: 'Continue Watching',
         all: 'Library',
-        not_started: 'Not Started',
+        unwatched: 'Unwatched',
+        in_progress: 'In progress',
         completed: 'Completed',
         favorites: 'Favorites',
         playlists: 'Playlists',
@@ -47,18 +47,18 @@ function getFilteredEmptySubtext(searchQuery: string, activeFilter: LibraryFilte
     }
 
     switch (activeFilter) {
-        case 'continue_watching':
+        case 'unwatched':
+            return 'All items in your library are completed.';
+        case 'in_progress':
             return 'No videos or playlists are currently in progress.';
-        case 'not_started':
-            return 'No unstarted items — everything here has been started or completed.';
         case 'completed':
             return 'No completed videos or playlists yet.';
         case 'favorites':
             return 'No favorites yet. Click the star icon on any video or playlist to pin it here.';
         case 'playlists':
-            return 'No playlists in your library yet. Paste a YouTube playlist URL above to import one.';
+            return 'No playlists in your library yet. Add a YouTube playlist URL to import one.';
         default:
-            return 'Try adjusting your search or active filter.';
+            return 'Try adjusting your search or active filters.';
     }
 }
 
@@ -115,7 +115,7 @@ export function LibraryGrid({
                 </Flex>
 
                 <Text color="var(--text-primary)" fontSize="md" fontWeight="600">
-                    {isFiltered ? 'No matching items' : 'Your library is empty'}
+                    {isFiltered ? 'No videos match these filters' : 'Your library is empty'}
                 </Text>
 
                 {isFiltered ? (
@@ -123,25 +123,22 @@ export function LibraryGrid({
                         <Text color="var(--text-secondary)" fontSize="sm" maxW="420px">
                             {getFilteredEmptySubtext(searchQuery, activeFilter)}
                         </Text>
-                        {onResetFilters && (searchQuery || activeFilter !== 'all') && (
+                        {onResetFilters && (
                             <Button
                                 type="button"
                                 size="xs"
                                 mt={1}
                                 variant="outline"
                                 borderColor="var(--border-color)"
-                                color="var(--text-secondary)"
+                                color="var(--text-primary)"
                                 _hover={{
                                     bg: 'var(--bg-hover)',
-                                    color: 'var(--text-primary)',
                                     borderColor: 'var(--border-hover)',
                                 }}
                                 onClick={onResetFilters}
                                 px={3.5}
                             >
-                                {!searchQuery && activeFilter === 'continue_watching'
-                                    ? 'View all items'
-                                    : 'Clear filters'}
+                                Clear filters
                             </Button>
                         )}
                     </>

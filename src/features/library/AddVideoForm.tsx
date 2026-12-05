@@ -1,4 +1,4 @@
-import { useState, useCallback, type FormEvent } from 'react';
+import { useState, useCallback, useEffect, useRef, type FormEvent } from 'react';
 import { Box, Input, Button, Text, Flex } from '@chakra-ui/react';
 import { Plus, Link as LinkIcon, AlertCircle } from 'lucide-react';
 import { parseYouTubeUrl, addVideoByUrl, importPlaylist } from '../../services/youtube';
@@ -7,13 +7,23 @@ import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 
 interface AddVideoFormProps {
     onAdded: () => void;
+    autoFocus?: boolean;
 }
 
-export function AddVideoForm({ onAdded }: AddVideoFormProps) {
+export function AddVideoForm({ onAdded, autoFocus = false }: AddVideoFormProps) {
     const [url, setUrl] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const isOnline = useOnlineStatus();
+    const inputRef = useRef<HTMLInputElement | null>(null);
+
+    useEffect(() => {
+        if (!autoFocus) return;
+        const timer = window.setTimeout(() => {
+            inputRef.current?.focus();
+        }, 40);
+        return () => window.clearTimeout(timer);
+    }, [autoFocus]);
 
     const handleSubmit = useCallback(
         async (e: FormEvent) => {
@@ -76,6 +86,7 @@ export function AddVideoForm({ onAdded }: AddVideoFormProps) {
                             <LinkIcon size={16} color="var(--text-muted)" />
                         </Box>
                         <Input
+                            ref={inputRef}
                             value={url}
                             onChange={(e) => {
                                 setUrl(e.target.value);

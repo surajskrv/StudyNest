@@ -26,6 +26,8 @@ const SHORTCUTS = [
     { keys: 'Shift + F', action: 'Toggle Focus Mode' },
     { keys: 'Esc', action: 'Exit Focus Mode or close dialog' },
     { keys: 'Ctrl / ⌘ + Enter', action: 'Save timestamped note (while typing)' },
+    { keys: 'Ctrl / ⌘ + K', action: 'Focus library search (on Library page)' },
+    { keys: 'Ctrl / ⌘ + Shift + A', action: 'Add video or playlist (on Library page)' },
     { keys: '?', action: 'Show this keyboard shortcuts list' },
 ] as const;
 

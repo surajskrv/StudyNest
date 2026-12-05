@@ -18,6 +18,7 @@ import { isSubjectTag } from '../services/videoLogTypes';
 import type { YouTubePlayer } from '../features/player/PlayerEmbed';
 import { VIDEO_END_RESET_THRESHOLD_SECONDS } from '../features/player/playerConstants';
 import { today } from '../utils/date';
+import { computeTodayFocusedSeconds } from '../utils/studyStats';
 import { showErrorToast } from '../utils/toast';
 
 interface UsePlayerVideoOptions {
@@ -65,10 +66,7 @@ export function usePlayerVideo({
         void Promise.all([getVideoById(videoId), getSessionsByVideoId(videoId)])
             .then(([v, sessions]) => {
                 if (cancelled) return;
-                const todayKey = today();
-                const baseline = sessions
-                    .filter((s) => s.startTime.slice(0, 10) === todayKey)
-                    .reduce((sum, s) => sum + s.focusedDurationSeconds, 0);
+                const baseline = computeTodayFocusedSeconds(sessions);
 
                 setVideo(v ?? null);
                 setLoadError(null);

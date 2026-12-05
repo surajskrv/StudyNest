@@ -6,6 +6,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "test": "vitest run",
     "preview": "vite preview",
     "generate:context": "node scripts/generate-contexts.mjs"
   },
@@ -44,6 +45,7 @@
     "typescript-eslint": "^8.57.1",
     "vite": "^8.0.1",
     "vite-plugin-pwa": "^1.2.0",
+    "vitest": "^5.1.2",
     "workbox-core": "^7.4.0",
     "workbox-expiration": "^7.4.0",
     "workbox-precaching": "^7.4.0",

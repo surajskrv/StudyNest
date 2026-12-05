@@ -6,6 +6,20 @@ export function toDateString(date: Date): string {
     return `${y}-${m}-${d}`;
 }
 
+/**
+ * Parse an ISO timestamp (or YYYY-MM-DD calendar key) into a YYYY-MM-DD string
+ * in the device's local timezone. Returns '' for invalid input.
+ */
+export function localDateKey(iso: string): string {
+    if (typeof iso !== 'string') return '';
+    const trimmed = iso.trim();
+    if (!trimmed) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+    const parsed = new Date(trimmed);
+    if (Number.isNaN(parsed.getTime())) return '';
+    return toDateString(parsed);
+}
+
 /** Get today's date as YYYY-MM-DD */
 export function today(): string {
     return toDateString(new Date());

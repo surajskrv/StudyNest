@@ -1,5 +1,7 @@
 import { getCurrentSessionUser } from './auth';
 import { getStudySessions, getVideos } from '../db/db';
+import { toDateString } from '../utils/date';
+import { splitSessionByLocalDay } from '../utils/studyStats';
 import { getSupabaseClient } from './supabaseClient';
 import { makeVideoLogKey } from './videoLogMerge';
 import { isValidVideoWatchEntry, type VideoWatchEntry } from './videoLogTypes';
@@ -104,18 +106,11 @@ function normalizeEntry(entry: VideoWatchEntry): VideoWatchEntry {
     };
 }
 
-function formatLocalDate(date: Date): string {
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, '0');
-    const d = String(date.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-}
-
 function getHistoryCutoffDate(): string {
     const d = new Date();
     d.setHours(0, 0, 0, 0);
     d.setDate(d.getDate() - (HISTORY_WINDOW_DAYS - 1));
-    return formatLocalDate(d);
+    return toDateString(d);
 }
 
 export function initializeVideoLogSync(): () => void {
@@ -192,32 +187,38 @@ export async function queueVideoLogsFromStudyHistory(): Promise<number> {
     const videoMap = new Map(videos.map((video) => [video.id, video] as const));
     const aggregate = new Map<string, VideoWatchEntry>();
 
+    // Synced watch logs are keyed by (video_id, local watched_date) over the last 45 days.
+    // Switching from UTC slicing to local dates changes keys for the active 45-day window;
+    // older UTC-keyed rows on the server age out naturally after 45 days, and local aggregation
+    // uses Math.max per (video_id, watched_date) so today's total is never double-counted.
     for (const session of sessions) {
-        const watchedDate = session.startTime.slice(0, 10);
-        if (watchedDate < cutoff) continue;
-
         const video = videoMap.get(session.videoId);
         if (!video || !video.tag) continue;
         if (video.tag !== 'physics' && video.tag !== 'chemistry' && video.tag !== 'maths') continue;
 
-        const key = `${session.videoId}::${watchedDate}`;
-        const current = aggregate.get(key);
-        if (!current) {
-            aggregate.set(key, {
-                video_id: session.videoId,
-                video_name: video.title,
-                subject: video.tag,
-                watched_seconds: Math.max(0, Math.floor(session.focusedDurationSeconds)),
-                watched_date: watchedDate,
-            });
-            continue;
-        }
+        for (const slice of splitSessionByLocalDay(session)) {
+            const watchedDate = slice.date;
+            if (watchedDate < cutoff) continue;
 
-        current.watched_seconds = Math.max(
-            0,
-            Math.floor(current.watched_seconds + session.focusedDurationSeconds),
-        );
-        current.video_name = video.title || current.video_name;
+            const key = `${session.videoId}::${watchedDate}`;
+            const current = aggregate.get(key);
+            if (!current) {
+                aggregate.set(key, {
+                    video_id: session.videoId,
+                    video_name: video.title,
+                    subject: video.tag,
+                    watched_seconds: Math.max(0, Math.floor(slice.seconds)),
+                    watched_date: watchedDate,
+                });
+                continue;
+            }
+
+            current.watched_seconds = Math.max(
+                0,
+                Math.floor(current.watched_seconds + slice.seconds),
+            );
+            current.video_name = video.title || current.video_name;
+        }
     }
 
     for (const entry of aggregate.values()) {

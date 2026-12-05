@@ -20,6 +20,7 @@ import { useStudySummary } from '../hooks/useStudySummary';
 import { flushVideoLogsNow, queueVideoLogsFromStudyHistory } from '../services/videoLogSync';
 import { formatDurationHuman } from '../utils/duration';
 import {
+    bucketSessionsByLocalDay,
     computeCurrentStreak,
     DAILY_GOAL_OPTIONS,
     setDailyGoalMinutes,
@@ -61,9 +62,9 @@ export function AnalyticsPage() {
 
     const stats = useMemo(() => {
         const totalSeconds = sessions.reduce((sum, s) => sum + s.focusedDurationSeconds, 0);
-        const daySet = new Set(sessions.map((s) => s.startTime.slice(0, 10)));
+        const dayMap = bucketSessionsByLocalDay(sessions);
         const currentStreak = computeCurrentStreak(sessions);
-        return { totalSeconds, totalDays: daySet.size, totalSessions: sessions.length, currentStreak };
+        return { totalSeconds, totalDays: dayMap.size, totalSessions: sessions.length, currentStreak };
     }, [sessions]);
 
     const subjectBreakdown = useMemo(() => {

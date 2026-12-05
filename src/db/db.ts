@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import { bucketSessionsByLocalDay } from '../utils/studyStats';
 
 // ─── Type Definitions ────────────────────────────────────────────────
 
@@ -316,16 +317,10 @@ export async function getLatestActivityByVideo(): Promise<Record<string, number>
 /** Aggregate study minutes per day for heatmap */
 export async function getDailyStudyMinutes(): Promise<{ date: string; totalMinutes: number }[]> {
     const sessions = await db.studySessions.toArray();
-    const dayMap = new Map<string, number>();
-
-    for (const session of sessions) {
-        const date = session.startTime.slice(0, 10); // YYYY-MM-DD
-        const current = dayMap.get(date) ?? 0;
-        dayMap.set(date, current + session.focusedDurationSeconds / 60);
-    }
+    const dayMap = bucketSessionsByLocalDay(sessions);
 
     return Array.from(dayMap.entries())
-        .map(([date, totalMinutes]) => ({ date, totalMinutes: Math.round(totalMinutes) }))
+        .map(([date, totalSeconds]) => ({ date, totalMinutes: Math.round(totalSeconds / 60) }))
         .sort((a, b) => a.date.localeCompare(b.date));
 }
 

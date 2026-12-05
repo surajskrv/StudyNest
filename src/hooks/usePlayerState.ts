@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, type RefObject } from 'react';
-import type { Video } from '../db/db';
+import { updateVideoPlaybackRate, type Video, type VideoChapter } from '../db/db';
 import type { YouTubePlayer } from '../features/player/PlayerEmbed';
 import {
     MUTED_STORAGE_KEY,
@@ -9,6 +9,13 @@ import {
     RESUME_SAVE_INTERVAL_MS,
     VOLUME_STORAGE_KEY,
 } from '../features/player/playerConstants';
+import {
+    applySetLoopA,
+    applySetLoopB,
+    findCurrentChapterIndex,
+    getNextChapterTarget,
+    getPreviousChapterTarget,
+} from '../features/player/playbackControlsLogic';
 import { usePlayerKeyboard } from './usePlayerKeyboard';
 import { getSafeResumePosition } from './usePlayerVideo';
 import { formatDuration } from '../utils/duration';
@@ -21,6 +28,14 @@ function readStoredPlaybackRate(): number {
     return !Number.isNaN(parsed) && parsed >= 0.25 && parsed <= 4 ? parsed : 1;
 }
 
+function resolveInitialPlaybackRate(loaded: Video | null): number {
+    const perVideo = loaded?.playbackRate;
+    if (typeof perVideo === 'number' && Number.isFinite(perVideo) && perVideo >= 0.25 && perVideo <= 4) {
+        return perVideo;
+    }
+    return readStoredPlaybackRate();
+}
+
 function readStoredVolume(): number {
     const raw = safeGetStorage(VOLUME_STORAGE_KEY);
     if (!raw) return 100;
@@ -31,6 +46,7 @@ function readStoredVolume(): number {
 interface UsePlayerStateOptions {
     videoId: string | undefined;
     video: Video | null;
+    chapters?: VideoChapter[];
     playerRef: RefObject<YouTubePlayer | null>;
     playerWrapperRef: RefObject<HTMLDivElement | null>;
     focusMode?: boolean;
@@ -46,6 +62,7 @@ interface UsePlayerStateOptions {
 export function usePlayerState({
     videoId,
     video,
+    chapters = [],
     playerRef,
     playerWrapperRef,
     focusMode = false,
@@ -73,11 +90,24 @@ export function usePlayerState({
 
     const hudTimerRef = useRef<number | null>(null);
     const fullscreenIdleTimerRef = useRef<number | null>(null);
+    const speedSaveTimerRef = useRef<number | null>(null);
+    const pendingSpeedSaveRef = useRef<{ videoId: string; rate: number } | null>(null);
     const captionsEnforcedRef = useRef(false);
     const captionsEnabledRef = useRef(false);
 
     useEffect(() => {
         captionsEnforcedRef.current = false;
+        return () => {
+            if (speedSaveTimerRef.current !== null) {
+                window.clearTimeout(speedSaveTimerRef.current);
+                speedSaveTimerRef.current = null;
+            }
+            if (pendingSpeedSaveRef.current) {
+                const { videoId: pendingId, rate } = pendingSpeedSaveRef.current;
+                pendingSpeedSaveRef.current = null;
+                void updateVideoPlaybackRate(pendingId, rate);
+            }
+        };
     }, [videoId]);
 
     const applyLoadedVideoState = useCallback(
@@ -91,8 +121,12 @@ export function usePlayerState({
             setLoopB(null);
             setCurrentTime(loaded?.lastPositionSeconds ?? 0);
             setVideoDuration(loaded?.durationSeconds ?? 0);
+            const resolvedRate = resolveInitialPlaybackRate(loaded);
+            setPlaybackRate(resolvedRate);
+            onPlaybackRateTracked(resolvedRate);
+            playerRef.current?.setPlaybackRate?.(resolvedRate);
         },
-        [],
+        [onPlaybackRateTracked, playerRef],
     );
 
     const showHudMessage = useCallback((message: string) => {
@@ -133,12 +167,10 @@ export function usePlayerState({
                 disablePlayerCaptions(player);
             }
 
-            const savedRate = readStoredPlaybackRate();
-            if (savedRate !== 1) {
-                player.setPlaybackRate?.(savedRate);
-                setPlaybackRate(savedRate);
-                onPlaybackRateTracked(savedRate);
-            }
+            const savedRate = resolveInitialPlaybackRate(video);
+            player.setPlaybackRate?.(savedRate);
+            setPlaybackRate(savedRate);
+            onPlaybackRateTracked(savedRate);
 
             const savedVolume = readStoredVolume();
             const savedMuted = safeGetStorage(MUTED_STORAGE_KEY) === '1';
@@ -159,7 +191,7 @@ export function usePlayerState({
             setCurrentTime(resumeTime);
             onSyncSavedPosition(resumeTime);
         },
-        [playerRef, video?.lastPositionSeconds, disablePlayerCaptions, onSyncSavedPosition, onPlaybackRateTracked],
+        [playerRef, video, disablePlayerCaptions, onSyncSavedPosition, onPlaybackRateTracked],
     );
 
     const handleStateChange = useCallback(
@@ -246,8 +278,23 @@ export function usePlayerState({
             safeSetStorage(PLAYBACK_RATE_STORAGE_KEY, String(rate));
             onPlaybackRateTracked(rate);
             showHudMessage(`${rate}x`);
+
+            if (videoId) {
+                pendingSpeedSaveRef.current = { videoId, rate };
+                if (speedSaveTimerRef.current !== null) {
+                    window.clearTimeout(speedSaveTimerRef.current);
+                }
+                speedSaveTimerRef.current = window.setTimeout(() => {
+                    speedSaveTimerRef.current = null;
+                    const pending = pendingSpeedSaveRef.current;
+                    pendingSpeedSaveRef.current = null;
+                    if (pending) {
+                        void updateVideoPlaybackRate(pending.videoId, pending.rate);
+                    }
+                }, 400);
+            }
         },
-        [playerRef, onPlaybackRateTracked, showHudMessage],
+        [playerRef, videoId, onPlaybackRateTracked, showHudMessage],
     );
 
     const handleVolumeChange = useCallback(
@@ -322,20 +369,26 @@ export function usePlayerState({
 
     const handleSetLoopA = useCallback(() => {
         const t = Math.floor(playerRef.current?.getCurrentTime?.() ?? 0);
-        setLoopA(t);
-        if (loopB !== null && loopB <= t) setLoopB(null);
-        showHudMessage(`Loop A: ${formatDuration(t)}`);
+        const next = applySetLoopA(loopB, t);
+        setLoopA(next.loopA);
+        setLoopB(next.loopB);
+        if (next.swapped && next.loopB !== null) {
+            showHudMessage(`Loop: ${formatDuration(next.loopA)} – ${formatDuration(next.loopB)}`);
+        } else {
+            showHudMessage(`Loop A: ${formatDuration(next.loopA)}`);
+        }
     }, [playerRef, loopB, showHudMessage]);
 
     const handleSetLoopB = useCallback(() => {
         const t = Math.floor(playerRef.current?.getCurrentTime?.() ?? 0);
-        if (loopA !== null && t <= loopA) {
-            showHudMessage('Loop B must be after A');
+        const next = applySetLoopB(loopA, t);
+        if (!next) {
+            showHudMessage('Loop must be at least 1s');
             return;
         }
-        if (loopA === null) setLoopA(0);
-        setLoopB(t);
-        showHudMessage(`Loop B: ${formatDuration(t)}`);
+        setLoopA(next.loopA);
+        setLoopB(next.loopB);
+        showHudMessage(`Loop: ${formatDuration(next.loopA)} – ${formatDuration(next.loopB)}`);
     }, [playerRef, loopA, showHudMessage]);
 
     const handleClearLoop = useCallback(() => {
@@ -343,6 +396,31 @@ export function usePlayerState({
         setLoopB(null);
         showHudMessage('Loop cleared');
     }, [showHudMessage]);
+
+    const handlePrevChapter = useCallback(() => {
+        if (chapters.length === 0) return;
+        const current = playerRef.current?.getCurrentTime?.() ?? currentTime;
+        const target = getPreviousChapterTarget(chapters, current);
+        if (target === null) return;
+        handleSeekTo(target);
+        const targetIdx = findCurrentChapterIndex(chapters, target);
+        const title = targetIdx >= 0 ? chapters[targetIdx]?.title : undefined;
+        showHudMessage(title ? `Chapter: ${title}` : `Chapter ${formatDuration(target)}`);
+    }, [chapters, playerRef, currentTime, handleSeekTo, showHudMessage]);
+
+    const handleNextChapter = useCallback(() => {
+        if (chapters.length === 0) return;
+        const current = playerRef.current?.getCurrentTime?.() ?? currentTime;
+        const target = getNextChapterTarget(chapters, current);
+        if (target === null) {
+            showHudMessage('Last chapter');
+            return;
+        }
+        handleSeekTo(target);
+        const targetIdx = findCurrentChapterIndex(chapters, target);
+        const title = targetIdx >= 0 ? chapters[targetIdx]?.title : undefined;
+        showHudMessage(title ? `Chapter: ${title}` : `Chapter ${formatDuration(target)}`);
+    }, [chapters, playerRef, currentTime, handleSeekTo, showHudMessage]);
 
     const handleToggleCaptions = useCallback(() => {
         const player = playerRef.current;
@@ -361,7 +439,7 @@ export function usePlayerState({
     }, [playerRef, showHudMessage, disablePlayerCaptions]);
 
     useEffect(() => {
-        if (loopA === null || loopB === null || loopB <= loopA) return;
+        if (!isPlaying || loopA === null || loopB === null || loopB - loopA < 1) return;
         const interval = window.setInterval(() => {
             const player = playerRef.current;
             if (!player) return;
@@ -373,7 +451,7 @@ export function usePlayerState({
             }
         }, 250);
         return () => window.clearInterval(interval);
-    }, [loopA, loopB, playerRef]);
+    }, [isPlaying, loopA, loopB, playerRef]);
 
     useEffect(() => {
         const interval = window.setInterval(() => {
@@ -435,6 +513,7 @@ export function usePlayerState({
         playerRef,
         isFullscreen,
         focusMode,
+        hasActiveLoop: loopA !== null || loopB !== null,
         onActivity: bumpFullscreenHud,
         onTogglePlayPause: handleTogglePlayPause,
         onSeekRelative: handleSeekRelative,
@@ -445,6 +524,11 @@ export function usePlayerState({
         onExitFocusMode,
         onToggleShortcutsHelp,
         onSetSpeed: handleSetSpeed,
+        onSetLoopA: handleSetLoopA,
+        onSetLoopB: handleSetLoopB,
+        onClearLoop: handleClearLoop,
+        onPrevChapter: handlePrevChapter,
+        onNextChapter: handleNextChapter,
     });
 
     return {
@@ -478,6 +562,8 @@ export function usePlayerState({
         handleSetLoopA,
         handleSetLoopB,
         handleClearLoop,
+        handlePrevChapter,
+        handleNextChapter,
         handleToggleCaptions,
     };
 }

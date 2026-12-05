@@ -25,6 +25,8 @@ interface PlayerMainProps {
     volume: number;
     isMuted: boolean;
     playbackRate: number;
+    loopA?: number | null;
+    loopB?: number | null;
     hasPrev: boolean;
     hasNext: boolean;
     hudMessage: string | null;
@@ -45,6 +47,11 @@ interface PlayerMainProps {
     onVolumeChange: (volume: number) => void;
     onStepVolume: (delta: number) => void;
     onSetSpeed: (rate: number) => void;
+    onSetLoopA?: () => void;
+    onSetLoopB?: () => void;
+    onClearLoop?: () => void;
+    onPrevChapter?: () => void;
+    onNextChapter?: () => void;
     onToggleCaptions: () => void;
     onOpenChapters: () => void;
     onToggleTheater: () => void;
@@ -72,6 +79,8 @@ export function PlayerMain({
     volume,
     isMuted,
     playbackRate,
+    loopA = null,
+    loopB = null,
     hasPrev,
     hasNext,
     hudMessage,
@@ -92,6 +101,11 @@ export function PlayerMain({
     onVolumeChange,
     onStepVolume,
     onSetSpeed,
+    onSetLoopA,
+    onSetLoopB,
+    onClearLoop,
+    onPrevChapter,
+    onNextChapter,
     onToggleCaptions,
     onOpenChapters,
     onToggleTheater,
@@ -181,6 +195,8 @@ export function PlayerMain({
                 volume={volume}
                 isMuted={isMuted}
                 playbackRate={playbackRate}
+                loopA={loopA}
+                loopB={loopB}
                 hasPrev={hasPrev}
                 hasNext={hasNext}
                 onTogglePlayPause={onTogglePlayPause}
@@ -191,6 +207,11 @@ export function PlayerMain({
                 onToggleMute={onToggleMute}
                 onVolumeChange={onVolumeChange}
                 onSetSpeed={onSetSpeed}
+                onSetLoopA={onSetLoopA}
+                onSetLoopB={onSetLoopB}
+                onClearLoop={onClearLoop}
+                onPrevChapter={onPrevChapter}
+                onNextChapter={onNextChapter}
                 onToggleCaptions={onToggleCaptions}
                 onOpenChapters={onOpenChapters}
                 onToggleTheater={onToggleTheater}

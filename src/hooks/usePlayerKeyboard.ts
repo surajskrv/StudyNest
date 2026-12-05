@@ -1,11 +1,13 @@
 import { useEffect } from 'react';
 import type { YouTubePlayer } from '../features/player/PlayerEmbed';
-import { PLAYBACK_RATES, VOLUME_STEP } from '../features/player/playerConstants';
+import { VOLUME_STEP } from '../features/player/playerConstants';
+import { nudgePlaybackRate } from '../features/player/playbackControlsLogic';
 
 interface UsePlayerKeyboardOptions {
     playerRef: React.RefObject<YouTubePlayer | null>;
     isFullscreen: boolean;
     focusMode?: boolean;
+    hasActiveLoop?: boolean;
     onActivity?: () => void;
     onTogglePlayPause: () => void;
     onSeekRelative: (deltaSeconds: number) => void;
@@ -16,12 +18,18 @@ interface UsePlayerKeyboardOptions {
     onExitFocusMode?: () => void;
     onToggleShortcutsHelp?: () => void;
     onSetSpeed: (rate: number) => void;
+    onSetLoopA?: () => void;
+    onSetLoopB?: () => void;
+    onClearLoop?: () => void;
+    onPrevChapter?: () => void;
+    onNextChapter?: () => void;
 }
 
 export function usePlayerKeyboard({
     playerRef,
     isFullscreen,
     focusMode = false,
+    hasActiveLoop = false,
     onActivity,
     onTogglePlayPause,
     onSeekRelative,
@@ -32,6 +40,11 @@ export function usePlayerKeyboard({
     onExitFocusMode,
     onToggleShortcutsHelp,
     onSetSpeed,
+    onSetLoopA,
+    onSetLoopB,
+    onClearLoop,
+    onPrevChapter,
+    onNextChapter,
 }: UsePlayerKeyboardOptions) {
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
@@ -46,6 +59,15 @@ export function usePlayerKeyboard({
                 return;
             }
 
+            // Ignore player shortcuts while any modal dialog is open
+            if (document.querySelector('[role="dialog"], [role="alertdialog"]')) {
+                return;
+            }
+
+            if (e.ctrlKey || e.metaKey || e.altKey) {
+                return;
+            }
+
             const player = playerRef.current;
             if (!player) return;
 
@@ -53,13 +75,15 @@ export function usePlayerKeyboard({
                 onActivity?.();
             }
 
-            if (e.key === ' ' || e.key.toLowerCase() === 'k') {
+            const lower = e.key.toLowerCase();
+
+            if (e.key === ' ' || lower === 'k') {
                 e.preventDefault();
                 onTogglePlayPause();
-            } else if (e.key.toLowerCase() === 'j' || e.key === 'ArrowLeft') {
+            } else if (lower === 'j' || e.key === 'ArrowLeft') {
                 e.preventDefault();
                 onSeekRelative(-10);
-            } else if (e.key.toLowerCase() === 'l' || e.key === 'ArrowRight') {
+            } else if (lower === 'l' || e.key === 'ArrowRight') {
                 e.preventDefault();
                 onSeekRelative(10);
             } else if (e.key === 'ArrowUp') {
@@ -68,31 +92,51 @@ export function usePlayerKeyboard({
             } else if (e.key === 'ArrowDown') {
                 e.preventDefault();
                 onStepVolume(-VOLUME_STEP);
-            } else if (e.key.toLowerCase() === 'm') {
+            } else if (lower === 'm') {
                 e.preventDefault();
                 onToggleMute();
-            } else if (e.key.toLowerCase() === 'f' && e.shiftKey) {
+            } else if (lower === 'f' && e.shiftKey) {
                 e.preventDefault();
                 onToggleFocusMode?.();
-            } else if (e.key === 'Escape' && focusMode && !isFullscreen) {
+            } else if (lower === 'a' && e.shiftKey) {
+                if (hasActiveLoop) {
+                    e.preventDefault();
+                    onClearLoop?.();
+                }
+            } else if (lower === 'a' && !e.shiftKey) {
                 e.preventDefault();
-                onExitFocusMode?.();
-            } else if (e.key.toLowerCase() === 'f') {
+                onSetLoopA?.();
+            } else if (lower === 'b' && !e.shiftKey) {
+                e.preventDefault();
+                onSetLoopB?.();
+            } else if (lower === 'n' && !e.shiftKey) {
+                e.preventDefault();
+                onNextChapter?.();
+            } else if (lower === 'p' && !e.shiftKey) {
+                e.preventDefault();
+                onPrevChapter?.();
+            } else if (e.key === 'Escape' && !isFullscreen) {
+                if (hasActiveLoop) {
+                    e.preventDefault();
+                    onClearLoop?.();
+                } else if (focusMode) {
+                    e.preventDefault();
+                    onExitFocusMode?.();
+                }
+            } else if (lower === 'f') {
                 e.preventDefault();
                 onToggleFullscreen();
             } else if (e.key === '?') {
                 e.preventDefault();
                 onToggleShortcutsHelp?.();
-            } else if (e.key === '[' || e.key === ']') {
+            } else if (e.key === '[' || e.key === ',') {
                 e.preventDefault();
                 const currentRate = player.getPlaybackRate?.() ?? 1;
-                const idx = PLAYBACK_RATES.indexOf(currentRate);
-                const nextIdx =
-                    e.key === ']'
-                        ? Math.min(PLAYBACK_RATES.length - 1, idx === -1 ? 3 : idx + 1)
-                        : Math.max(0, idx === -1 ? 1 : idx - 1);
-                const nextRate = PLAYBACK_RATES[nextIdx] ?? 1;
-                onSetSpeed(nextRate);
+                onSetSpeed(nudgePlaybackRate(currentRate, -1));
+            } else if (e.key === ']' || e.key === '.') {
+                e.preventDefault();
+                const currentRate = player.getPlaybackRate?.() ?? 1;
+                onSetSpeed(nudgePlaybackRate(currentRate, 1));
             }
         };
 
@@ -102,6 +146,7 @@ export function usePlayerKeyboard({
         playerRef,
         isFullscreen,
         focusMode,
+        hasActiveLoop,
         onActivity,
         onTogglePlayPause,
         onSeekRelative,
@@ -112,5 +157,10 @@ export function usePlayerKeyboard({
         onExitFocusMode,
         onToggleShortcutsHelp,
         onSetSpeed,
+        onSetLoopA,
+        onSetLoopB,
+        onClearLoop,
+        onPrevChapter,
+        onNextChapter,
     ]);
 }

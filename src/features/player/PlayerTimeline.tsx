@@ -8,6 +8,8 @@ interface PlayerTimelineProps {
     duration: number;
     chapters?: VideoChapter[];
     notes?: VideoNote[];
+    loopA?: number | null;
+    loopB?: number | null;
     onSeek: (seconds: number) => void;
 }
 
@@ -22,6 +24,8 @@ export function PlayerTimeline({
     duration,
     chapters = [],
     notes = [],
+    loopA = null,
+    loopB = null,
     onSeek,
 }: PlayerTimelineProps) {
     const barRef = useRef<HTMLDivElement | null>(null);
@@ -196,6 +200,51 @@ export function PlayerTimeline({
                         </Box>
                     );
                 })}
+
+                {/* A-B Loop highlight range */}
+                {loopA !== null && loopB !== null && loopB > loopA && (() => {
+                    const startPct = Math.max(0, Math.min(100, (loopA / safeDuration) * 100));
+                    const endPct = Math.max(startPct, Math.min(100, (loopB / safeDuration) * 100));
+                    return (
+                        <>
+                            <Box
+                                position="absolute"
+                                top="-1px"
+                                bottom="-1px"
+                                left={`${startPct}%`}
+                                width={`${Math.max(0.5, endPct - startPct)}%`}
+                                bg="rgba(56, 189, 248, 0.55)"
+                                borderRadius="full"
+                                pointerEvents="none"
+                                zIndex={2}
+                            />
+                            <Box
+                                position="absolute"
+                                top="50%"
+                                left={`${startPct}%`}
+                                w="3px"
+                                h="10px"
+                                bg="#38bdf8"
+                                borderRadius="full"
+                                transform="translate(-50%, -50%)"
+                                pointerEvents="none"
+                                zIndex={3}
+                            />
+                            <Box
+                                position="absolute"
+                                top="50%"
+                                left={`${endPct}%`}
+                                w="3px"
+                                h="10px"
+                                bg="#38bdf8"
+                                borderRadius="full"
+                                transform="translate(-50%, -50%)"
+                                pointerEvents="none"
+                                zIndex={3}
+                            />
+                        </>
+                    );
+                })()}
 
                 {/* Saved note bookmark markers */}
                 {notes.map((note) => {

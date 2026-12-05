@@ -1,7 +1,7 @@
 import { Link as RouterLink } from 'react-router-dom';
 import { Badge, Box, Button, Flex, Heading, Text } from '@chakra-ui/react';
 import { AlertCircle, CheckCircle2, Clock } from 'lucide-react';
-import type { Video, VideoTag } from '../../db/db';
+import type { Video, VideoChapter, VideoTag } from '../../db/db';
 import { PlayerStudyTools } from './PlayerStudyTools';
 import { TAG_COLORS, TAG_OPTIONS } from './playerConstants';
 import { formatDuration, formatDurationHuman } from '../../utils/duration';
@@ -17,11 +17,15 @@ interface PlayerDetailsProps {
     dailyGoalMinutes: number;
     loopA: number | null;
     loopB: number | null;
+    chapters?: VideoChapter[];
+    currentTime?: number;
     onToggleWatched: () => void;
     onSelectTag: (tag: NonNullable<VideoTag>) => void;
     onSetLoopA: () => void;
     onSetLoopB: () => void;
     onClearLoop: () => void;
+    onPrevChapter?: () => void;
+    onNextChapter?: () => void;
 }
 
 export function PlayerDetails({
@@ -35,11 +39,15 @@ export function PlayerDetails({
     dailyGoalMinutes,
     loopA,
     loopB,
+    chapters = [],
+    currentTime = 0,
     onToggleWatched,
     onSelectTag,
     onSetLoopA,
     onSetLoopB,
     onClearLoop,
+    onPrevChapter,
+    onNextChapter,
 }: PlayerDetailsProps) {
     return (
         <>
@@ -168,9 +176,13 @@ export function PlayerDetails({
             <PlayerStudyTools
                 loopA={loopA}
                 loopB={loopB}
+                chapters={chapters}
+                currentTime={currentTime}
                 onSetLoopA={onSetLoopA}
                 onSetLoopB={onSetLoopB}
                 onClearLoop={onClearLoop}
+                onPrevChapter={onPrevChapter}
+                onNextChapter={onNextChapter}
             />
 
             {video && (
@@ -209,9 +221,8 @@ export function PlayerDetails({
                 </Flex>
             )}
 
-            <Text fontSize="xs" color="var(--text-muted)" mt={3}>
-                Shortcuts: Space/K play-pause • J/L or ←/→ seek ±10s • ↑/↓ volume • M mute • [/]
-                speed • F fullscreen • Shift+F focus mode
+            <Text fontSize="xs" color="var(--text-secondary)" mt={3}>
+                Shortcuts: Space/K play-pause • J/L or ←/→ ±10s • [/] or ,/. speed • A/B loop • P/N chapters • F fullscreen • Shift+F focus mode
             </Text>
         </>
     );

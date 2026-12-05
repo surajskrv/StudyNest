@@ -18,6 +18,8 @@ import { exportSessionsToCSV } from '../utils/exportCsv';
 import { useAuthSession } from '../hooks/useAuthSession';
 import { useStudySummary } from '../hooks/useStudySummary';
 import { flushVideoLogsNow, queueVideoLogsFromStudyHistory } from '../services/videoLogSync';
+import { describeSyncError } from '../services/syncErrors';
+import { useVideoLogSyncStatus } from '../hooks/useVideoLogSyncStatus';
 import { formatDurationHuman } from '../utils/duration';
 import {
     bucketSessionsByLocalDay,
@@ -36,6 +38,7 @@ const SUBJECT_META: Record<string, { label: string; color: string }> = {
 
 export function AnalyticsPage() {
     const { user, isConfigured } = useAuthSession();
+    const syncStatus = useVideoLogSyncStatus();
     const { todaySeconds, dailyGoalMinutes } = useStudySummary();
     const [dailyData, setDailyData] = useState<{ date: string; totalMinutes: number }[]>([]);
     const [sessions, setSessions] = useState<StudySession[]>([]);
@@ -95,6 +98,14 @@ export function AnalyticsPage() {
         }
     }, []);
 
+    const handleSyncNow = useCallback(async () => {
+        await queueVideoLogsFromStudyHistory();
+        const result = await flushVideoLogsNow();
+        if (!result.ok && result.reason === 'error') setIsSyncDialogOpen(true);
+    }, []);
+
+    const syncErrorDetail = describeSyncError(syncStatus.lastError);
+
     return (
         <Box maxW="1280px" mx="auto" py={{ base: 5, md: 7 }} px={{ base: 3, md: 6 }}>
             <Flex
@@ -114,11 +125,7 @@ export function AnalyticsPage() {
                         backgroundColor="var(--accent)"
                         color="var(--bg-primary)"
                         _hover={{ bg: 'var(--accent-hover)' }}
-                        onClick={async () => {
-                            await queueVideoLogsFromStudyHistory();
-                            const result = await flushVideoLogsNow();
-                            if (!result.ok) setIsSyncDialogOpen(true);
-                        }}
+                        onClick={() => void handleSyncNow()}
                         disabled={!isConfigured || !user}
                         px={4}
                         gap={1.5}
@@ -332,26 +339,39 @@ export function AnalyticsPage() {
                     <DialogHeader pb={3}>
                         <DialogTitle>
                             <Flex align="center" gap={2} color="var(--text-primary)">
-                                <AlertCircle size={20} color="var(--text-secondary)" />
-                                <Text fontWeight="600" fontSize="lg">Sync Failed</Text>
+                                <AlertCircle size={20} color="#fca5a5" />
+                                <Text fontWeight="600" fontSize="lg">{syncErrorDetail.title}</Text>
                             </Flex>
                         </DialogTitle>
                     </DialogHeader>
                     <DialogBody pb={6}>
                         <Text color="var(--text-secondary)" fontSize="sm" lineHeight="1.6">
-                            Sync failed. Confirm you are signed in and your Supabase environment variables are correct, then retry.
+                            {syncErrorDetail.message}
                         </Text>
                     </DialogBody>
-                    <DialogFooter>
+                    <DialogFooter gap={2}>
+                        <Button
+                            size="sm"
+                            px={3}
+                            variant="ghost"
+                            color="var(--text-secondary)"
+                            _hover={{ bg: 'var(--bg-hover)', color: 'var(--text-primary)' }}
+                            onClick={() => setIsSyncDialogOpen(false)}
+                        >
+                            Close
+                        </Button>
                         <Button
                             size="sm"
                             px={4}
                             bg="var(--accent)"
                             color="var(--bg-primary)"
                             _hover={{ bg: 'var(--accent-hover)' }}
-                            onClick={() => setIsSyncDialogOpen(false)}
+                            onClick={() => {
+                                setIsSyncDialogOpen(false);
+                                void handleSyncNow();
+                            }}
                         >
-                            Understood
+                            Retry
                         </Button>
                     </DialogFooter>
                 </DialogContent>

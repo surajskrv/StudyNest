@@ -17,7 +17,8 @@ interface SyncStatus {
 
 interface FlushResult {
     ok: boolean;
-    reason: 'synced' | 'noop' | 'no_user' | 'not_configured' | 'error';
+    reason: 'synced' | 'noop' | 'no_user' | 'not_configured' | 'offline' | 'error';
+    error?: string;
 }
 
 const FLUSH_INTERVAL_MS = 300_000;
@@ -128,7 +129,11 @@ export function initializeVideoLogSync(): () => void {
         void flushVideoLogsNow();
     };
     const onOnline = () => {
-        void flushVideoLogsNow();
+        if (dirtyMap.size > 0 || status.state === 'error') {
+            clearRetryTimer();
+            retryDelayMs = RETRY_MIN_MS;
+            void flushVideoLogsNow();
+        }
     };
 
     document.addEventListener('visibilitychange', onVisibilityChange);
@@ -253,6 +258,14 @@ export async function flushVideoLogsNow(): Promise<FlushResult> {
         return { ok: false, reason: 'not_configured' };
     }
 
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        if (dirtyMap.size > 0 && status.state !== 'queued') {
+            setState('queued');
+            schedulePeriodicFlush();
+        }
+        return { ok: false, reason: 'offline' };
+    }
+
     if (dirtyMap.size === 0) {
         setState('idle');
         clearPeriodicFlush();
@@ -301,10 +314,15 @@ export async function flushVideoLogsNow(): Promise<FlushResult> {
         return { ok: true, reason: 'synced' };
     } catch (error) {
         const message = error instanceof Error ? error.message : 'Unknown sync error';
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            setState('queued');
+            schedulePeriodicFlush();
+            return { ok: false, reason: 'offline' };
+        }
         setState('error', message);
         schedulePeriodicFlush();
         scheduleRetry();
-        return { ok: false, reason: 'error' };
+        return { ok: false, reason: 'error', error: message };
     } finally {
         isFlushing = false;
     }

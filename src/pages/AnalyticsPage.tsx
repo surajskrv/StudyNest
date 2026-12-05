@@ -44,20 +44,24 @@ export function AnalyticsPage() {
     const [sessions, setSessions] = useState<StudySession[]>([]);
     const [videoMap, setVideoMap] = useState<Map<string, Video>>(new Map());
     const [exporting, setExporting] = useState(false);
+    const [isLoading, setIsLoading] = useState(true);
     const [isSyncDialogOpen, setIsSyncDialogOpen] = useState(false);
 
     useEffect(() => {
         let cancelled = false;
-        void Promise.all([getDailyStudyMinutes(), getStudySessions(), getVideos()]).then(
-            ([daily, allSessions, allVideos]) => {
+        void Promise.all([getDailyStudyMinutes(), getStudySessions(), getVideos()])
+            .then(([daily, allSessions, allVideos]) => {
                 if (cancelled) return;
                 setDailyData(daily);
                 setSessions(allSessions);
                 const map = new Map<string, Video>();
                 for (const v of allVideos) map.set(v.id, v);
                 setVideoMap(map);
-            },
-        );
+                setIsLoading(false);
+            })
+            .catch(() => {
+                if (!cancelled) setIsLoading(false);
+            });
         return () => {
             cancelled = true;
         };
@@ -153,6 +157,56 @@ export function AnalyticsPage() {
                 </Flex>
             </Flex>
 
+            {!isLoading && sessions.length === 0 ? (
+                <Flex
+                    direction="column"
+                    align="center"
+                    justify="center"
+                    py={{ base: 12, md: 16 }}
+                    px={6}
+                    bg="var(--bg-secondary)"
+                    borderWidth="1px"
+                    borderColor="var(--border-color)"
+                    borderRadius="2xl"
+                    textAlign="center"
+                    gap={3}
+                >
+                    <Flex
+                        align="center"
+                        justify="center"
+                        w={12}
+                        h={12}
+                        borderRadius="full"
+                        bg="var(--bg-tertiary)"
+                        borderWidth="1px"
+                        borderColor="var(--border-color)"
+                        color="var(--text-secondary)"
+                    >
+                        <BarChart3 size={22} />
+                    </Flex>
+                    <Heading size="md" color="var(--text-primary)">
+                        No study activity yet
+                    </Heading>
+                    <Text color="var(--text-secondary)" fontSize="sm" maxW="420px">
+                        Watch any video in your library to start tracking focused study time, daily streaks, and subject breakdowns.
+                    </Text>
+                    <RouterLink to="/">
+                        <Button
+                            type="button"
+                            size="sm"
+                            mt={1}
+                            bg="var(--accent)"
+                            color="var(--bg-primary)"
+                            _hover={{ bg: 'var(--accent-hover)' }}
+                            px={4}
+                            fontWeight="600"
+                        >
+                            Go to Library
+                        </Button>
+                    </RouterLink>
+                </Flex>
+            ) : (
+                <>
             <SimpleGrid columns={{ base: 2, md: 4 }} gap={3} mb={6}>
                 <StatCard label="Total Study Time" value={formatDurationHuman(stats.totalSeconds)} icon={<Clock size={14} />} />
                 <StatCard label="Active Days" value={stats.totalDays} icon={<Calendar size={14} />} />
@@ -326,6 +380,8 @@ export function AnalyticsPage() {
                     </Box>
                 )}
             </Box>
+                </>
+            )}
 
             <DialogRoot open={isSyncDialogOpen} onOpenChange={(e) => setIsSyncDialogOpen(e.open)} placement="center">
                 <DialogContent

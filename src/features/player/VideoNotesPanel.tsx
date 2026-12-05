@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Box, Flex, Text, Button, Textarea, IconButton, Input } from '@chakra-ui/react';
 import {
     BookmarkPlus,
@@ -62,6 +62,7 @@ export function VideoNotesPanel({
     const [noteQuery, setNoteQuery] = useState('');
     const [saving, setSaving] = useState(false);
     const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+    const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
     const loadNotes = useCallback(async () => {
         const items = await getVideoNotes(videoId);
@@ -188,6 +189,7 @@ export function VideoNotesPanel({
         <>
             <Flex direction={{ base: 'column', sm: 'row' }} gap={2.5} mb={4}>
                 <Textarea
+                    ref={textareaRef}
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                     onKeyDown={handleKeyDown}
@@ -305,12 +307,24 @@ export function VideoNotesPanel({
                     borderStyle="dashed"
                     borderRadius="lg"
                     textAlign="center"
-                    gap={1.5}
+                    gap={2}
                 >
-                    <StickyNote size={18} color="var(--text-muted)" />
-                    <Text fontSize="xs" color="var(--text-secondary)">
-                        No notes yet. Add one at the current timestamp.
+                    <StickyNote size={20} color="var(--text-secondary)" />
+                    <Text fontSize="xs" color="var(--text-secondary)" maxW="320px">
+                        No notes yet. Type above and press Ctrl/⌘+Enter to save at the current timestamp.
                     </Text>
+                    <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        borderColor="var(--border-color)"
+                        color="var(--text-primary)"
+                        _hover={{ bg: 'var(--bg-hover)', borderColor: 'var(--border-hover)' }}
+                        onClick={() => textareaRef.current?.focus()}
+                        px={3}
+                    >
+                        Write a note
+                    </Button>
                 </Flex>
             ) : filteredNotes.length === 0 ? (
                 <Flex

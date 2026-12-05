@@ -11,6 +11,7 @@ import { AnalyticsPage } from './pages/AnalyticsPage';
 import { PlaylistPage } from './pages/PlaylistPage';
 import { SearchPage } from './pages/SearchPage';
 import { useInstallPrompt } from './hooks/useInstallPrompt';
+import { useIsOnboardingVisible } from './features/library/onboardingState';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { initializeVideoLogSync } from './services/videoLogSync';
 import { flushPendingDeletes } from './services/pendingDeletes';
@@ -18,7 +19,8 @@ import { AppToaster } from './components/ui/Toaster';
 
 function InstallBanner() {
     const { canPrompt, promptInstall, dismiss } = useInstallPrompt();
-    if (!canPrompt) return null;
+    const isOnboardingVisible = useIsOnboardingVisible();
+    if (!canPrompt || isOnboardingVisible) return null;
 
     return (
         <Flex

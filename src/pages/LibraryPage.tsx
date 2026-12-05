@@ -36,6 +36,13 @@ import {
     type LibraryStatusFilter,
     type TagFilter,
 } from '../features/library/libraryFilters';
+import { OnboardingWelcome } from '../features/library/OnboardingWelcome';
+import {
+    isOnboardingDone,
+    markOnboardingDone,
+    SAMPLE_PLAYLIST_URL,
+    setOnboardingVisibleOnScreen,
+} from '../features/library/onboardingState';
 import { TAG_OPTIONS } from '../features/player/playerConstants';
 import { useClipboardYouTubeDetection } from '../hooks/useClipboardYouTubeDetection';
 import { useLibraryData } from '../hooks/useLibraryData';
@@ -86,6 +93,8 @@ export function LibraryPage() {
     const [draftStatus, setDraftStatus] = useState<LibraryStatusFilter>(urlFilters.status);
     const [draftTag, setDraftTag] = useState<TagFilter>(urlFilters.tag);
     const [isAddOpen, setIsAddOpen] = useState(false);
+    const [onboardingDismissed, setOnboardingDismissed] = useState(() => isOnboardingDone());
+    const [isLoadingSample, setIsLoadingSample] = useState(false);
 
     const [isAddingFromClipboard, setIsAddingFromClipboard] = useState(false);
     const [clipboardAddError, setClipboardAddError] = useState<string | null>(null);
@@ -193,6 +202,8 @@ export function LibraryPage() {
                     ? await addVideoByUrl(detectedContent.url)
                     : await importPlaylist(detectedContent.url);
             dismissClipboard();
+            markOnboardingDone();
+            setOnboardingDismissed(true);
             showSuccessToast('Added to library', added.title);
             void loadData();
         } catch (err) {
@@ -221,6 +232,37 @@ export function LibraryPage() {
             videos.some((v) => v.sourceType === 'manual' || !v.playlistId),
         [videos, playlists],
     );
+
+    const showOnboarding = !isLoading && !hasAnyLibraryItems && !onboardingDismissed;
+
+    useEffect(() => {
+        setOnboardingVisibleOnScreen(showOnboarding);
+        return () => setOnboardingVisibleOnScreen(false);
+    }, [showOnboarding]);
+
+    const handleDismissOnboarding = useCallback(() => {
+        markOnboardingDone();
+        setOnboardingDismissed(true);
+    }, []);
+
+    const handleTrySample = useCallback(async () => {
+        if (!SAMPLE_PLAYLIST_URL.trim() || !isOnline || isLoadingSample) return;
+        setIsLoadingSample(true);
+        try {
+            const added = await importPlaylist(SAMPLE_PLAYLIST_URL.trim());
+            markOnboardingDone();
+            setOnboardingDismissed(true);
+            showSuccessToast('Sample playlist added', added.title);
+            void loadData();
+        } catch (err) {
+            showErrorToast(
+                'Could not load sample playlist',
+                err instanceof Error ? err.message : 'Please try again.',
+            );
+        } finally {
+            setIsLoadingSample(false);
+        }
+    }, [isOnline, isLoadingSample, loadData]);
 
     const continueWatchingItems = useMemo(
         () => computeContinueWatchingItems(videos, playlists, latestActivityByVideo, 6),
@@ -692,21 +734,33 @@ export function LibraryPage() {
                 )}
 
                 {/* Continue Watching Section (hidden when empty or when searching/filtering) */}
-                {!hasSearchOrFilters && (
+                {!hasSearchOrFilters && !showOnboarding && (
                     <ContinueWatchingSection items={continueWatchingItems} />
                 )}
 
-                {/* Main Library Grid */}
-                <LibraryGrid
-                    items={orderedItems}
-                    searchQuery={effectiveQuery.trim()}
-                    isLoading={isLoading}
-                    activeFilter={urlFilters.status}
-                    hasAnyItems={hasAnyLibraryItems}
-                    onResetFilters={handleResetFilters}
-                    onUpdate={() => void loadData()}
-                    actions={actions}
-                />
+                {/* First-Run Onboarding or Main Library Grid */}
+                {showOnboarding ? (
+                    <OnboardingWelcome
+                        isOnline={isOnline}
+                        isLoadingSample={isLoadingSample}
+                        onPasteLink={() => setIsAddOpen(true)}
+                        onTrySample={() => void handleTrySample()}
+                        onDismiss={handleDismissOnboarding}
+                    />
+                ) : (
+                    <LibraryGrid
+                        items={orderedItems}
+                        searchQuery={effectiveQuery.trim()}
+                        isLoading={isLoading}
+                        activeFilter={urlFilters.status}
+                        hasAnyItems={hasAnyLibraryItems}
+                        isOnline={isOnline}
+                        onResetFilters={handleResetFilters}
+                        onOpenAdd={() => setIsAddOpen(true)}
+                        onUpdate={() => void loadData()}
+                        actions={actions}
+                    />
+                )}
             </Box>
 
             {/* Mobile Filter Bottom Sheet */}
@@ -787,6 +841,8 @@ export function LibraryPage() {
                             <AddVideoForm
                                 autoFocus={isAddOpen}
                                 onAdded={() => {
+                                    markOnboardingDone();
+                                    setOnboardingDismissed(true);
                                     setIsAddOpen(false);
                                     void loadData();
                                 }}
@@ -806,6 +862,8 @@ export function LibraryPage() {
                     <AddVideoForm
                         autoFocus={isAddOpen}
                         onAdded={() => {
+                            markOnboardingDone();
+                            setOnboardingDismissed(true);
                             setIsAddOpen(false);
                             void loadData();
                         }}

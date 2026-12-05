@@ -1,5 +1,5 @@
 import { Text, Flex, Button, SimpleGrid } from '@chakra-ui/react';
-import { Library, SearchX } from 'lucide-react';
+import { Library, Plus, SearchX } from 'lucide-react';
 import type { Video, Playlist } from '../../db/db';
 import type { LibraryActions } from '../../hooks/useLibraryData';
 import { VideoCard } from './VideoCard';
@@ -25,7 +25,9 @@ interface LibraryGridProps {
     isLoading?: boolean;
     activeFilter?: LibraryFilter;
     hasAnyItems?: boolean;
+    isOnline?: boolean;
     onResetFilters?: () => void;
+    onOpenAdd?: () => void;
     onUpdate: () => void;
     actions?: LibraryActions;
 }
@@ -68,7 +70,9 @@ export function LibraryGrid({
     isLoading = false,
     activeFilter = 'all',
     hasAnyItems = false,
+    isOnline = true,
     onResetFilters,
+    onOpenAdd,
     onUpdate,
     actions,
 }: LibraryGridProps) {
@@ -108,7 +112,7 @@ export function LibraryGrid({
                     bg="var(--bg-tertiary)"
                     borderWidth="1px"
                     borderColor="var(--border-color)"
-                    color="var(--text-muted)"
+                    color="var(--text-secondary)"
                     mb={1}
                 >
                     {isFiltered ? <SearchX size={22} /> : <Library size={22} />}
@@ -145,11 +149,33 @@ export function LibraryGrid({
                 ) : (
                     <>
                         <Text color="var(--text-secondary)" fontSize="sm" maxW="420px">
-                            Save YouTube lectures and playlists in a clean, distraction-free study space.
+                            {isOnline
+                                ? 'Save YouTube lectures and playlists in a clean, distraction-free study space.'
+                                : "You're offline. Connect to the internet to add YouTube videos or playlists; saved items stay available offline."}
                         </Text>
-                        <Text color="var(--text-muted)" fontSize="xs" maxW="420px">
-                            Paste a YouTube playlist or video URL above to get started.
-                        </Text>
+                        {onOpenAdd && (
+                            <Button
+                                type="button"
+                                size="sm"
+                                mt={1}
+                                bg="var(--accent)"
+                                color="var(--bg-primary)"
+                                _hover={{ bg: 'var(--accent-hover)' }}
+                                disabled={!isOnline}
+                                onClick={onOpenAdd}
+                                px={4}
+                                gap={1.5}
+                                fontWeight="600"
+                                title={
+                                    isOnline
+                                        ? 'Add a YouTube video or playlist'
+                                        : 'Connect to the internet to add new items'
+                                }
+                            >
+                                <Plus size={15} />
+                                Add video or playlist
+                            </Button>
+                        )}
                     </>
                 )}
             </Flex>

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, Link as RouterLink } from 'react-router-dom';
 import { Box, Button, Flex, Text, SimpleGrid } from '@chakra-ui/react';
-import { ArrowLeft, CheckCheck, Eye, EyeOff } from 'lucide-react';
+import { ArrowLeft, CheckCheck, Eye, EyeOff, ListVideo } from 'lucide-react';
 import {
     db,
     getPlaylistById,
@@ -397,18 +397,60 @@ export function PlaylistPage() {
                         borderColor="var(--border-color)"
                         borderRadius="xl"
                         textAlign="center"
-                        gap={2}
+                        gap={3}
                     >
-                        <Text color="var(--text-primary)" fontSize="sm" fontWeight="600">
+                        <Flex
+                            align="center"
+                            justify="center"
+                            w={12}
+                            h={12}
+                            borderRadius="full"
+                            bg="var(--bg-tertiary)"
+                            borderWidth="1px"
+                            borderColor="var(--border-color)"
+                            color="var(--text-secondary)"
+                        >
+                            <ListVideo size={22} />
+                        </Flex>
+                        <Text color="var(--text-primary)" fontSize="md" fontWeight="600">
                             {videos.length > 0 && hideWatched
                                 ? 'All lectures in this playlist are watched'
                                 : 'This playlist has no videos'}
                         </Text>
-                        <Text color="var(--text-muted)" fontSize="xs">
+                        <Text color="var(--text-secondary)" fontSize="sm" maxW="400px">
                             {videos.length > 0 && hideWatched
-                                ? 'Toggle "Show watched" above to view completed lectures.'
+                                ? 'Show watched lectures to review or rewatch completed videos.'
                                 : 'All videos were removed or none could be imported.'}
                         </Text>
+                        {videos.length > 0 && hideWatched ? (
+                            <Button
+                                type="button"
+                                size="xs"
+                                variant="outline"
+                                borderColor="var(--border-color)"
+                                color="var(--text-primary)"
+                                _hover={{ bg: 'var(--bg-hover)', borderColor: 'var(--border-hover)' }}
+                                onClick={() => setHideWatched(false)}
+                                px={3.5}
+                                gap={1.5}
+                            >
+                                <Eye size={13} />
+                                Show watched ({watchedCount})
+                            </Button>
+                        ) : (
+                            <RouterLink to="/">
+                                <Button
+                                    type="button"
+                                    size="xs"
+                                    bg="var(--accent)"
+                                    color="var(--bg-primary)"
+                                    _hover={{ bg: 'var(--accent-hover)' }}
+                                    px={4}
+                                >
+                                    Back to Library
+                                </Button>
+                            </RouterLink>
+                        )}
                     </Flex>
                 ) : (
                     <VirtualizedGrid

@@ -54,6 +54,16 @@ interface PlaylistResponse {
 
 const API_TIMEOUT_MS = 15000;
 
+export class ApiHttpError extends Error {
+    readonly status: number;
+
+    constructor(message: string, status: number) {
+        super(message);
+        this.name = 'ApiHttpError';
+        this.status = status;
+    }
+}
+
 async function fetchJsonWithTimeout<T>(url: string, fallbackError: string): Promise<T> {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), API_TIMEOUT_MS);
@@ -70,7 +80,7 @@ async function fetchJsonWithTimeout<T>(url: string, fallbackError: string): Prom
             } catch {
                 if (text.trim()) message = text.trim().slice(0, 200);
             }
-            throw new Error(message);
+            throw new ApiHttpError(message, res.status);
         }
 
         try {
@@ -217,6 +227,7 @@ export interface SearchResult {
   id: string;
   type?: 'video' | 'playlist';
   title: string;
+  description?: string;
   channelName: string;
   thumbnailUrl: string;
   publishedAt: string;

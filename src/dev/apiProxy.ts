@@ -350,6 +350,7 @@ async function handleSearch(
             id: { videoId?: string; playlistId?: string };
             snippet: {
                 title: string;
+                description?: string;
                 channelTitle: string;
                 thumbnails: { medium?: { url: string }; high?: { url: string } };
                 publishedAt: string;
@@ -366,6 +367,7 @@ async function handleSearch(
                 id,
                 type: searchType,
                 title: item.snippet.title,
+                description: item.snippet.description || '',
                 channelName: item.snippet.channelTitle,
                 thumbnailUrl:
                     item.snippet.thumbnails.medium?.url ||

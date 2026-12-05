@@ -2,9 +2,26 @@
 
 ## Purpose
 - React modules for presentation and interaction in this feature area.
-- Generated on: 2026-12-02T11:14:27.702Z
+- Generated on: 2026-12-05T20:39:58.385Z
 
 ## File Summaries
+- **analyticsSelectors.test.ts** (Logic module): No obvious exported symbols.
+  - Dependencies: vitest.
+  - No hook usage detected.
+  - Notes: Sunday Dec 6, 2026 -> Monday is Nov 30, 2026
+- **analyticsSelectors.ts** (Logic module): AnalyticsRange, ANALYTICS_RANGE_STORAGE_KEY, loadAnalyticsRange, saveAnalyticsRange, DeltaSummary.
+  - Dependencies: local modules only.
+  - No hook usage detected.
+  - Notes: * Returns local Monday of the week containing `referenceDate`.
+- **BestStudyHoursCard.tsx** (UI component/module): BestStudyHoursCard.
+  - Dependencies: @chakra-ui, lucide-react.
+  - No hook usage detected.
+- **DailyGoalHistoryCard.tsx** (UI component/module): DailyGoalHistoryCard.
+  - Dependencies: @chakra-ui.
+  - No hook usage detected.
+- **PlaylistCompletionCard.tsx** (UI component/module): PlaylistCompletionCard.
+  - Dependencies: @chakra-ui, lucide-react, react-router-dom.
+  - No hook usage detected.
 - **StatCard.tsx** (UI component/module): StatCard.
   - Dependencies: @chakra-ui, react.
   - No hook usage detected.
@@ -16,7 +33,12 @@
   - No hook usage detected.
 
 ## Data Flow and Dependencies
-- External dependencies referenced here: @chakra-ui, react.
+- External dependencies referenced here: @chakra-ui, lucide-react, react, react-router-dom, vitest.
+- analyticsSelectors.test.ts imports local modules: ../../db/db, ../../utils/date, ./analyticsSelectors.
+- analyticsSelectors.ts imports local modules: ../../db/db, ../../utils/date, ../../utils/duration, ../../utils/storage, ../../utils/studyStats.
+- BestStudyHoursCard.tsx imports local modules: ../../utils/duration, ./analyticsSelectors.
+- DailyGoalHistoryCard.tsx imports local modules: ../../utils/duration, ./analyticsSelectors.
+- PlaylistCompletionCard.tsx imports local modules: ../../utils/duration, ./analyticsSelectors.
 - StudyHeatmap.tsx imports local modules: ../../utils/date, ../../utils/duration.
 - SubjectBreakdownCard.tsx imports local modules: ../../utils/duration.
 

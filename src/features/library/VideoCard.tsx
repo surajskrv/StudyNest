@@ -11,8 +11,9 @@ import {
 } from '../../db/db';
 import { formatDuration } from '../../utils/duration';
 import { TAG_COLORS, TAG_OPTIONS } from '../player/playerConstants';
-import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
-import { showErrorToast, showSuccessToast } from '../../utils/toast';
+import { isVideoNewFromSync } from '../../services/playlistAutoSyncLogic';
+import { schedulePendingDelete, undoPendingDelete } from '../../services/pendingDeletes';
+import { showErrorToast, showUndoToast } from '../../utils/toast';
 
 interface VideoCardProps {
     video: Video;
@@ -32,8 +33,6 @@ export const VideoCard = memo(function VideoCard({
     onDelete,
 }: VideoCardProps) {
     const navigate = useNavigate();
-    const [isDeleteOpen, setIsDeleteOpen] = useState(false);
-    const [isDeleting, setIsDeleting] = useState(false);
     const [tagPickerOpen, setTagPickerOpen] = useState(false);
     const [failedThumbnailUrl, setFailedThumbnailUrl] = useState<string | null>(null);
     const showFallbackThumbnail =
@@ -41,29 +40,33 @@ export const VideoCard = memo(function VideoCard({
 
     const handleDeleteClick = (e: React.MouseEvent) => {
         e.stopPropagation();
-        setIsDeleteOpen(true);
-    };
-
-    const handleConfirmDelete = async () => {
         if (onDelete) {
-            setIsDeleteOpen(false);
-            await onDelete(video.id, video.title);
+            void onDelete(video.id, video.title);
             return;
         }
-        setIsDeleting(true);
-        try {
-            await deleteVideo(video.id);
-            setIsDeleteOpen(false);
-            showSuccessToast('Removed from library', video.title);
-            onUpdate();
-        } catch (err) {
-            showErrorToast(
-                'Failed to delete video',
-                err instanceof Error ? err.message : 'Please try again.',
-            );
-        } finally {
-            setIsDeleting(false);
-        }
+        const key = schedulePendingDelete({
+            kind: 'video',
+            id: video.id,
+            delayMs: 6000,
+            commit: async () => {
+                await deleteVideo(video.id);
+                onUpdate();
+            },
+            onUndo: onUpdate,
+            onError: (err) => {
+                showErrorToast(
+                    'Failed to delete video',
+                    err instanceof Error ? err.message : 'Please try again.',
+                );
+            },
+        });
+        showUndoToast({
+            title: `Removed "${video.title}"`,
+            durationMs: 6000,
+            onUndo: () => {
+                undoPendingDelete(key);
+            },
+        });
     };
 
     const handleToggleFavorite = async (e: React.MouseEvent) => {
@@ -235,8 +238,8 @@ export const VideoCard = memo(function VideoCard({
                         </Flex>
                     )}
 
-                    {/* Watched badge */}
-                    {video.watched && (
+                    {/* Watched badge or New sync badge */}
+                    {video.watched ? (
                         <Flex
                             position="absolute"
                             top={2}
@@ -256,7 +259,24 @@ export const VideoCard = memo(function VideoCard({
                                 Watched
                             </Text>
                         </Flex>
-                    )}
+                    ) : isVideoNewFromSync(video) ? (
+                        <Box
+                            position="absolute"
+                            top={2}
+                            right={2}
+                            bg="#0284c7"
+                            color="white"
+                            px={2}
+                            py={0.5}
+                            borderRadius="full"
+                            fontSize="2xs"
+                            fontWeight="700"
+                            letterSpacing="0.02em"
+                            zIndex={3}
+                        >
+                            New
+                        </Box>
+                    ) : null}
 
                     {/* Progress bar */}
                     {(video.watched || (video.durationSeconds > 0 && lastPosition > 0) || hasProgress) && (
@@ -441,17 +461,6 @@ export const VideoCard = memo(function VideoCard({
                     </Flex>
                 </Flex>
             </Box>
-
-            <ConfirmDialog
-                open={isDeleteOpen}
-                title="Delete this video?"
-                description={`This will remove "${video.title}" and its study progress from your library. This action cannot be undone.`}
-                confirmLabel="Delete"
-                destructive
-                isLoading={isDeleting}
-                onConfirm={handleConfirmDelete}
-                onCancel={() => setIsDeleteOpen(false)}
-            />
         </>
     );
 });

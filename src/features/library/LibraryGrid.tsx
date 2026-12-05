@@ -1,5 +1,5 @@
 import { Text, Flex, Button, SimpleGrid } from '@chakra-ui/react';
-import { Library, SearchX } from 'lucide-react';
+import { Library, Plus, SearchX } from 'lucide-react';
 import type { Video, Playlist } from '../../db/db';
 import type { LibraryActions } from '../../hooks/useLibraryData';
 import { VideoCard } from './VideoCard';
@@ -8,9 +8,9 @@ import { SkeletonCard } from './SkeletonCard';
 import { VirtualizedGrid } from '../../components/ui/VirtualizedGrid';
 
 export type LibraryFilter =
-    | 'continue_watching'
     | 'all'
-    | 'not_started'
+    | 'unwatched'
+    | 'in_progress'
     | 'completed'
     | 'favorites'
     | 'playlists';
@@ -25,16 +25,18 @@ interface LibraryGridProps {
     isLoading?: boolean;
     activeFilter?: LibraryFilter;
     hasAnyItems?: boolean;
+    isOnline?: boolean;
     onResetFilters?: () => void;
+    onOpenAdd?: () => void;
     onUpdate: () => void;
     actions?: LibraryActions;
 }
 
 function getFilteredEmptySubtext(searchQuery: string, activeFilter: LibraryFilter): string {
     const filterNames: Record<LibraryFilter, string> = {
-        continue_watching: 'Continue Watching',
         all: 'Library',
-        not_started: 'Not Started',
+        unwatched: 'Unwatched',
+        in_progress: 'In progress',
         completed: 'Completed',
         favorites: 'Favorites',
         playlists: 'Playlists',
@@ -47,18 +49,18 @@ function getFilteredEmptySubtext(searchQuery: string, activeFilter: LibraryFilte
     }
 
     switch (activeFilter) {
-        case 'continue_watching':
+        case 'unwatched':
+            return 'All items in your library are completed.';
+        case 'in_progress':
             return 'No videos or playlists are currently in progress.';
-        case 'not_started':
-            return 'No unstarted items — everything here has been started or completed.';
         case 'completed':
             return 'No completed videos or playlists yet.';
         case 'favorites':
             return 'No favorites yet. Click the star icon on any video or playlist to pin it here.';
         case 'playlists':
-            return 'No playlists in your library yet. Paste a YouTube playlist URL above to import one.';
+            return 'No playlists in your library yet. Add a YouTube playlist URL to import one.';
         default:
-            return 'Try adjusting your search or active filter.';
+            return 'Try adjusting your search or active filters.';
     }
 }
 
@@ -68,7 +70,9 @@ export function LibraryGrid({
     isLoading = false,
     activeFilter = 'all',
     hasAnyItems = false,
+    isOnline = true,
     onResetFilters,
+    onOpenAdd,
     onUpdate,
     actions,
 }: LibraryGridProps) {
@@ -108,14 +112,14 @@ export function LibraryGrid({
                     bg="var(--bg-tertiary)"
                     borderWidth="1px"
                     borderColor="var(--border-color)"
-                    color="var(--text-muted)"
+                    color="var(--text-secondary)"
                     mb={1}
                 >
                     {isFiltered ? <SearchX size={22} /> : <Library size={22} />}
                 </Flex>
 
                 <Text color="var(--text-primary)" fontSize="md" fontWeight="600">
-                    {isFiltered ? 'No matching items' : 'Your library is empty'}
+                    {isFiltered ? 'No videos match these filters' : 'Your library is empty'}
                 </Text>
 
                 {isFiltered ? (
@@ -123,36 +127,55 @@ export function LibraryGrid({
                         <Text color="var(--text-secondary)" fontSize="sm" maxW="420px">
                             {getFilteredEmptySubtext(searchQuery, activeFilter)}
                         </Text>
-                        {onResetFilters && (searchQuery || activeFilter !== 'all') && (
+                        {onResetFilters && (
                             <Button
                                 type="button"
                                 size="xs"
                                 mt={1}
                                 variant="outline"
                                 borderColor="var(--border-color)"
-                                color="var(--text-secondary)"
+                                color="var(--text-primary)"
                                 _hover={{
                                     bg: 'var(--bg-hover)',
-                                    color: 'var(--text-primary)',
                                     borderColor: 'var(--border-hover)',
                                 }}
                                 onClick={onResetFilters}
                                 px={3.5}
                             >
-                                {!searchQuery && activeFilter === 'continue_watching'
-                                    ? 'View all items'
-                                    : 'Clear filters'}
+                                Clear filters
                             </Button>
                         )}
                     </>
                 ) : (
                     <>
                         <Text color="var(--text-secondary)" fontSize="sm" maxW="420px">
-                            Save YouTube lectures and playlists in a clean, distraction-free study space.
+                            {isOnline
+                                ? 'Save YouTube lectures and playlists in a clean, distraction-free study space.'
+                                : "You're offline. Connect to the internet to add YouTube videos or playlists; saved items stay available offline."}
                         </Text>
-                        <Text color="var(--text-muted)" fontSize="xs" maxW="420px">
-                            Paste a YouTube playlist or video URL above to get started.
-                        </Text>
+                        {onOpenAdd && (
+                            <Button
+                                type="button"
+                                size="sm"
+                                mt={1}
+                                bg="var(--accent)"
+                                color="var(--bg-primary)"
+                                _hover={{ bg: 'var(--accent-hover)' }}
+                                disabled={!isOnline}
+                                onClick={onOpenAdd}
+                                px={4}
+                                gap={1.5}
+                                fontWeight="600"
+                                title={
+                                    isOnline
+                                        ? 'Add a YouTube video or playlist'
+                                        : 'Connect to the internet to add new items'
+                                }
+                            >
+                                <Plus size={15} />
+                                Add video or playlist
+                            </Button>
+                        )}
                     </>
                 )}
             </Flex>

@@ -3,6 +3,7 @@ import { Box, Flex, Text, Image, IconButton, Button } from '@chakra-ui/react';
 import { X, CheckCircle2 } from 'lucide-react';
 import type { Video, VideoChapter } from '../../db/db';
 import { formatDuration } from '../../utils/duration';
+import { findCurrentChapterIndex } from './playbackControlsLogic';
 
 interface InThisVideoPanelProps {
     videoId: string;
@@ -62,11 +63,8 @@ export function InThisVideoPanel({
               ? 'chapters'
               : selectedTab;
 
-    let activeChapterTime = -1;
-    for (const ch of chapters) {
-        if (ch.timeSeconds <= currentTime + 1) activeChapterTime = ch.timeSeconds;
-        else break;
-    }
+    const activeIdx = findCurrentChapterIndex(chapters, currentTime);
+    const activeChapterTime = activeIdx >= 0 ? (chapters[activeIdx]?.timeSeconds ?? -1) : -1;
 
     return (
         <Box

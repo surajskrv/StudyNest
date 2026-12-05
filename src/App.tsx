@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { BrowserRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { ChakraProvider, defaultSystem, Box, Flex, Text, Button } from '@chakra-ui/react';
 import { Download, WifiOff, X } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
@@ -11,13 +11,17 @@ import { AnalyticsPage } from './pages/AnalyticsPage';
 import { PlaylistPage } from './pages/PlaylistPage';
 import { SearchPage } from './pages/SearchPage';
 import { useInstallPrompt } from './hooks/useInstallPrompt';
+import { useIsOnboardingVisible } from './features/library/onboardingState';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { initializeVideoLogSync } from './services/videoLogSync';
+import { initializePlaylistAutoSync } from './services/playlistAutoSync';
+import { flushPendingDeletes } from './services/pendingDeletes';
 import { AppToaster } from './components/ui/Toaster';
 
 function InstallBanner() {
     const { canPrompt, promptInstall, dismiss } = useInstallPrompt();
-    if (!canPrompt) return null;
+    const isOnboardingVisible = useIsOnboardingVisible();
+    if (!canPrompt || isOnboardingVisible) return null;
 
     return (
         <Flex
@@ -84,7 +88,27 @@ function OfflineBanner() {
 }
 
 function AppContent() {
+    const location = useLocation();
+    const navigate = useNavigate();
+    const prevPathRef = useRef(location.pathname);
+
     useEffect(() => initializeVideoLogSync(), []);
+    useEffect(() => initializePlaylistAutoSync((path) => navigate(path)), [navigate]);
+
+    useEffect(() => {
+        if (prevPathRef.current !== location.pathname) {
+            prevPathRef.current = location.pathname;
+            void flushPendingDeletes();
+        }
+    }, [location.pathname]);
+
+    useEffect(() => {
+        const handlePageHide = () => {
+            void flushPendingDeletes();
+        };
+        window.addEventListener('pagehide', handlePageHide);
+        return () => window.removeEventListener('pagehide', handlePageHide);
+    }, []);
 
     return (
         <Box minH="100vh" display="flex" flexDirection="column" bg="var(--bg-primary)">

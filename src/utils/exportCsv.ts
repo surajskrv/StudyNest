@@ -1,5 +1,6 @@
 import { db, type StudySession, type Video } from '../db/db';
 import { today } from './date';
+import { splitSessionByLocalDay } from './studyStats';
 
 export async function exportSessionsToCSV(): Promise<void> {
     const sessions = await db.studySessions.orderBy('startTime').toArray();
@@ -20,19 +21,26 @@ export async function exportSessionsToCSV(): Promise<void> {
         'playbackRate',
     ];
 
-    const rows = sessions.map((s: StudySession) => {
+    const rows: string[][] = [];
+    for (const s of sessions as StudySession[]) {
         const video = videoMap.get(s.videoId);
-        return [
-            s.startTime.slice(0, 10),
-            s.videoId,
-            video?.title ?? '',
-            video?.channelName ?? '',
-            s.startTime,
-            s.endTime,
-            (s.focusedDurationSeconds / 60).toFixed(1),
-            s.playbackRate.toString(),
-        ];
-    });
+        const slices = splitSessionByLocalDay(s);
+        if (slices.length === 0) {
+            continue;
+        }
+        for (const slice of slices) {
+            rows.push([
+                slice.date,
+                s.videoId,
+                video?.title ?? '',
+                video?.channelName ?? '',
+                s.startTime,
+                s.endTime,
+                (slice.seconds / 60).toFixed(1),
+                s.playbackRate.toString(),
+            ]);
+        }
+    }
 
     const csvContent = [headers, ...rows]
         .map((row) => row.map(escapeCSV).join(','))

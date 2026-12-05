@@ -3,9 +3,15 @@ import { Box, Text, Image, IconButton, Flex } from '@chakra-ui/react';
 import { Trash2, Star, CheckCircle, ListVideo, ChevronRight, Play } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { Playlist, Video } from '../../db/db';
-import { deletePlaylistWithVideos, togglePlaylistFavorite, togglePlaylistWatched } from '../../db/db';
+import {
+    deletePlaylistKeepVideos,
+    deletePlaylistWithVideos,
+    togglePlaylistFavorite,
+    togglePlaylistWatched,
+} from '../../db/db';
 import { formatDurationHuman } from '../../utils/duration';
-import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { isVideoNewFromSync } from '../../services/playlistAutoSyncLogic';
+import { PlaylistDeleteDialog } from './PlaylistDeleteDialog';
 import { showErrorToast, showSuccessToast } from '../../utils/toast';
 
 interface PlaylistCardProps {
@@ -14,7 +20,11 @@ interface PlaylistCardProps {
     onUpdate: () => void;
     onToggleFavorite?: (playlistId: string) => void | Promise<void>;
     onToggleWatched?: (playlistId: string) => void | Promise<void>;
-    onDelete?: (playlistId: string, title: string) => void | Promise<void>;
+    onDelete?: (
+        playlistId: string,
+        title: string,
+        mode?: 'all' | 'keep_videos',
+    ) => void | Promise<void>;
 }
 
 export const PlaylistCard = memo(function PlaylistCard({
@@ -40,7 +50,7 @@ export const PlaylistCard = memo(function PlaylistCard({
     const handleConfirmDelete = async () => {
         if (onDelete) {
             setIsDeleteOpen(false);
-            await onDelete(playlist.id, playlist.title);
+            await onDelete(playlist.id, playlist.title, 'all');
             return;
         }
         setIsDeleting(true);
@@ -52,6 +62,28 @@ export const PlaylistCard = memo(function PlaylistCard({
         } catch (err) {
             showErrorToast(
                 'Failed to delete playlist',
+                err instanceof Error ? err.message : 'Please try again.',
+            );
+        } finally {
+            setIsDeleting(false);
+        }
+    };
+
+    const handleKeepVideos = async () => {
+        if (onDelete) {
+            setIsDeleteOpen(false);
+            await onDelete(playlist.id, playlist.title, 'keep_videos');
+            return;
+        }
+        setIsDeleting(true);
+        try {
+            await deletePlaylistKeepVideos(playlist.id);
+            setIsDeleteOpen(false);
+            showSuccessToast('Removed playlist', `Kept videos from "${playlist.title}" as standalone`);
+            onUpdate();
+        } catch (err) {
+            showErrorToast(
+                'Failed to remove playlist',
                 err instanceof Error ? err.message : 'Please try again.',
             );
         } finally {
@@ -95,6 +127,7 @@ export const PlaylistCard = memo(function PlaylistCard({
         sortedByOrder.find((v) => !v.watched && (v.lastPositionSeconds ?? 0) > 0) ??
         sortedByOrder.find((v) => !v.watched);
     const hasProgress = watchedCount > 0 || sortedByOrder.some((v) => (v.lastPositionSeconds ?? 0) > 0);
+    const newSyncCount = videos.filter((v) => isVideoNewFromSync(v)).length;
 
     return (
         <>
@@ -219,8 +252,8 @@ export const PlaylistCard = memo(function PlaylistCard({
                         </Flex>
                     )}
 
-                    {/* Watched badge */}
-                    {playlist.watched && (
+                    {/* Watched badge or New sync badge */}
+                    {playlist.watched ? (
                         <Flex
                             position="absolute"
                             top={2}
@@ -240,7 +273,24 @@ export const PlaylistCard = memo(function PlaylistCard({
                                 Watched
                             </Text>
                         </Flex>
-                    )}
+                    ) : newSyncCount > 0 ? (
+                        <Box
+                            position="absolute"
+                            top={2}
+                            right={2}
+                            bg="#0284c7"
+                            color="white"
+                            px={2}
+                            py={0.5}
+                            borderRadius="full"
+                            fontSize="2xs"
+                            fontWeight="700"
+                            letterSpacing="0.02em"
+                            zIndex={3}
+                        >
+                            {newSyncCount > 1 ? `${newSyncCount} new` : 'New'}
+                        </Box>
+                    ) : null}
 
                     {/* Playlist completion progress bar */}
                     {videos.length > 0 && (watchedCount > 0 || playlist.watched) && (
@@ -400,14 +450,13 @@ export const PlaylistCard = memo(function PlaylistCard({
                 </Flex>
             </Box>
 
-            <ConfirmDialog
+            <PlaylistDeleteDialog
                 open={isDeleteOpen}
-                title="Delete this playlist?"
-                description="This will remove the playlist and all its videos from your library. This action cannot be undone."
-                confirmLabel="Delete"
-                destructive
+                playlistId={playlist.id}
+                playlistTitle={playlist.title}
                 isLoading={isDeleting}
-                onConfirm={handleConfirmDelete}
+                onDeleteAll={handleConfirmDelete}
+                onKeepVideos={handleKeepVideos}
                 onCancel={() => setIsDeleteOpen(false)}
             />
         </>

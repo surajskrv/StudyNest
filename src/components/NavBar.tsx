@@ -12,9 +12,12 @@ import {
 } from './ui/dialog';
 import { SettingsDialog } from './SettingsDialog';
 import { useAuthSession } from '../hooks/useAuthSession';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useVideoLogSyncStatus } from '../hooks/useVideoLogSyncStatus';
 import { useStudySummary } from '../hooks/useStudySummary';
 import { flushVideoLogsNow, queueVideoLogsFromStudyHistory } from '../services/videoLogSync';
+import { describeSyncError, resolveSyncView } from '../services/syncErrors';
+import { SyncStatusChip } from './SyncStatusBadge';
 import { formatDurationHuman } from '../utils/duration';
 import { safeGetStorage, safeSetStorage } from '../utils/storage';
 
@@ -26,36 +29,42 @@ const NAV_ITEMS = [
 
 export function NavBar() {
     const location = useLocation();
+    const isOnline = useOnlineStatus();
     const { user, isLoading: isAuthLoading, isConfigured } = useAuthSession();
     const syncStatus = useVideoLogSyncStatus();
     const { currentStreak, todaySeconds, dailyGoalMinutes } = useStudySummary(location.pathname);
     const [isSyncing, setIsSyncing] = useState(false);
     const [isErrorDialogOpen, setIsErrorDialogOpen] = useState(false);
+    const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [isDebugVisible, setIsDebugVisible] = useState<boolean>(
         () => safeGetStorage('studynest_debug_visible') === '1',
     );
 
     const handleSyncNow = async () => {
-        if (!isConfigured || !user || isSyncing) return;
+        if (!isConfigured || !user || !isOnline || isSyncing) return;
         setIsSyncing(true);
         try {
             await queueVideoLogsFromStudyHistory();
             const result = await flushVideoLogsNow();
-            if (!result.ok && result.reason === 'error') setIsErrorDialogOpen(true);
+            if (!result.ok && result.reason === 'error') {
+                setShowTechnicalDetails(false);
+                setIsErrorDialogOpen(true);
+            }
         } catch (e) {
             console.error('Failed to sync logs:', e);
+            setShowTechnicalDetails(false);
             setIsErrorDialogOpen(true);
         } finally {
             setIsSyncing(false);
         }
     };
 
-    const showSettingsDot =
-        syncStatus.state === 'error' ||
-        syncStatus.state === 'syncing' ||
-        syncStatus.state === 'queued';
-    const settingsDotColor = syncStatus.state === 'error' ? '#ef4444' : '#f59e0b';
+    const syncDotColor = resolveSyncView(
+        { isConfigured, isOnline, user, isSyncing, syncStatus },
+        0,
+    ).dotColor;
+    const syncErrorDetail = describeSyncError(syncStatus.lastError);
     const hasStudyStats = currentStreak > 0 || dailyGoalMinutes > 0 || todaySeconds >= 60;
 
     const toggleDebugPanel = () => {
@@ -190,6 +199,16 @@ export function NavBar() {
                         </>
                     )}
 
+                    <SyncStatusChip
+                        isConfigured={isConfigured}
+                        isOnline={isOnline}
+                        user={user}
+                        isSyncing={isSyncing}
+                        syncStatus={syncStatus}
+                        onOpenSettings={() => setIsSettingsOpen(true)}
+                        onRetry={() => void handleSyncNow()}
+                    />
+
                     {NAV_ITEMS.map(({ to, label, icon: Icon }) => {
                         const isActive = location.pathname === to;
                         return (
@@ -234,10 +253,10 @@ export function NavBar() {
                         _hover={{ bg: 'var(--bg-hover)', color: 'var(--text-primary)' }}
                         onClick={() => setIsSettingsOpen(true)}
                         aria-label="Open settings"
-                        title={syncStatus.state === 'error' ? 'Settings · Cloud Sync Error' : 'Settings'}
+                        title={syncDotColor === '#ef4444' ? 'Settings · Cloud Sync Error' : 'Settings'}
                     >
                         <Settings size={16} />
-                        {showSettingsDot && (
+                        {syncDotColor && (
                             <Box
                                 position="absolute"
                                 top="4px"
@@ -245,7 +264,7 @@ export function NavBar() {
                                 h="7px"
                                 w="7px"
                                 borderRadius="full"
-                                bg={settingsDotColor}
+                                bg={syncDotColor}
                                 border="1px solid var(--bg-secondary)"
                             />
                         )}
@@ -258,6 +277,7 @@ export function NavBar() {
                 onClose={() => setIsSettingsOpen(false)}
                 user={user}
                 isConfigured={isConfigured}
+                isOnline={isOnline}
                 isAuthLoading={isAuthLoading}
                 isSyncing={isSyncing}
                 onSyncNow={() => void handleSyncNow()}
@@ -278,27 +298,86 @@ export function NavBar() {
                     <DialogHeader pb={3}>
                         <DialogTitle>
                             <Flex align="center" gap={2} color="var(--text-primary)">
-                                <AlertCircle size={20} color="var(--text-secondary)" />
-                                <Text fontWeight="600" fontSize="lg">Sync Failed</Text>
+                                <AlertCircle size={20} color="#fca5a5" />
+                                <Text fontWeight="600" fontSize="lg">{syncErrorDetail.title}</Text>
                             </Flex>
                         </DialogTitle>
                     </DialogHeader>
-                    <DialogBody pb={6}>
+                    <DialogBody pb={5}>
                         <Text color="var(--text-secondary)" fontSize="sm" lineHeight="1.6">
-                            Sync failed. Confirm you are signed in and your Supabase environment variables are correct, then retry.
+                            {syncErrorDetail.message}
                         </Text>
+                        {isDebugVisible && syncStatus.lastError && (
+                            <Box mt={3}>
+                                <Button
+                                    type="button"
+                                    size="xs"
+                                    variant="ghost"
+                                    color="var(--text-secondary)"
+                                    _hover={{ bg: 'var(--bg-hover)', color: 'var(--text-primary)' }}
+                                    px={0}
+                                    onClick={() => setShowTechnicalDetails((prev) => !prev)}
+                                >
+                                    {showTechnicalDetails ? 'Hide technical details' : 'Technical details'}
+                                </Button>
+                                {showTechnicalDetails && (
+                                    <Box
+                                        mt={1.5}
+                                        p={2.5}
+                                        borderRadius="md"
+                                        bg="var(--bg-tertiary)"
+                                        borderWidth="1px"
+                                        borderColor="var(--border-color)"
+                                    >
+                                        <Text fontSize="xs" fontFamily="mono" color="var(--text-secondary)" wordBreak="break-word">
+                                            {syncStatus.lastError}
+                                        </Text>
+                                    </Box>
+                                )}
+                            </Box>
+                        )}
                     </DialogBody>
-                    <DialogFooter>
+                    <DialogFooter gap={2}>
                         <Button
                             size="sm"
-                            px={4}
-                            bg="var(--accent)"
-                            color="var(--bg-primary)"
-                            _hover={{ bg: 'var(--accent-hover)' }}
+                            px={3}
+                            variant="ghost"
+                            color="var(--text-secondary)"
+                            _hover={{ bg: 'var(--bg-hover)', color: 'var(--text-primary)' }}
                             onClick={() => setIsErrorDialogOpen(false)}
                         >
-                            Understood
+                            Close
                         </Button>
+                        {syncErrorDetail.action === 'sign_in' ? (
+                            <Button
+                                size="sm"
+                                px={4}
+                                bg="var(--accent)"
+                                color="var(--bg-primary)"
+                                _hover={{ bg: 'var(--accent-hover)' }}
+                                onClick={() => {
+                                    setIsErrorDialogOpen(false);
+                                    setIsSettingsOpen(true);
+                                }}
+                            >
+                                Sign in
+                            </Button>
+                        ) : (
+                            <Button
+                                size="sm"
+                                px={4}
+                                bg="var(--accent)"
+                                color="var(--bg-primary)"
+                                _hover={{ bg: 'var(--accent-hover)' }}
+                                loading={isSyncing}
+                                onClick={() => {
+                                    setIsErrorDialogOpen(false);
+                                    void handleSyncNow();
+                                }}
+                            >
+                                Retry
+                            </Button>
+                        )}
                     </DialogFooter>
                 </DialogContent>
             </DialogRoot>

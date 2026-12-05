@@ -54,6 +54,16 @@ interface PlaylistResponse {
 
 const API_TIMEOUT_MS = 15000;
 
+export class ApiHttpError extends Error {
+    readonly status: number;
+
+    constructor(message: string, status: number) {
+        super(message);
+        this.name = 'ApiHttpError';
+        this.status = status;
+    }
+}
+
 async function fetchJsonWithTimeout<T>(url: string, fallbackError: string): Promise<T> {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), API_TIMEOUT_MS);
@@ -70,7 +80,7 @@ async function fetchJsonWithTimeout<T>(url: string, fallbackError: string): Prom
             } catch {
                 if (text.trim()) message = text.trim().slice(0, 200);
             }
-            throw new Error(message);
+            throw new ApiHttpError(message, res.status);
         }
 
         try {
@@ -119,6 +129,27 @@ export async function fetchPlaylistData(playlistId: string): Promise<PlaylistRes
     return fetchJsonWithTimeout<PlaylistResponse>(
         `/api/youtube/playlist?id=${encodeURIComponent(playlistId)}`,
         'Failed to fetch playlist',
+    );
+}
+
+export interface PlaylistSyncItem {
+    videoId: string;
+    title: string;
+    channelName: string;
+    thumbnailUrl: string;
+    publishedAt: string;
+}
+
+export interface PlaylistSyncResponse {
+    etag: string;
+    videos: PlaylistSyncItem[];
+    truncated?: boolean;
+}
+
+export async function fetchPlaylistSyncItems(playlistId: string): Promise<PlaylistSyncResponse> {
+    return fetchJsonWithTimeout<PlaylistSyncResponse>(
+        `/api/youtube/sync?id=${encodeURIComponent(playlistId)}`,
+        'Failed to sync playlist',
     );
 }
 
@@ -179,11 +210,13 @@ export async function importPlaylist(url: string): Promise<Playlist> {
         channelName: data.channelName,
         thumbnailUrl: thumbnail,
         lastSyncedAt: new Date().toISOString(),
-        autoSync: false,
-        syncIntervalMinutes: 60,
+        autoSync: true,
+        syncIntervalMinutes: 360,
         sortOrder: nextSort++,
         favorite: false,
         watched: false,
+        removedVideoIds: [],
+        unavailable: false,
     };
 
     await db.playlists.put(playlist);
@@ -204,6 +237,7 @@ export async function importPlaylist(url: string): Promise<Playlist> {
                 tag: null,
                 favorite: false,
                 watched: false,
+                addedBySync: false,
             });
         }
     }
@@ -217,6 +251,7 @@ export interface SearchResult {
   id: string;
   type?: 'video' | 'playlist';
   title: string;
+  description?: string;
   channelName: string;
   thumbnailUrl: string;
   publishedAt: string;

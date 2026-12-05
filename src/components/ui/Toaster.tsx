@@ -4,6 +4,7 @@ import {
     ToastRoot,
     ToastTitle,
     ToastDescription,
+    ToastActionTrigger,
     ToastCloseTrigger,
     Box,
     Flex,
@@ -47,14 +48,14 @@ export function AppToaster() {
                         px={4}
                         py={3}
                         css={{
-                            '&[data-type=success], &[data-type=error], &[data-type=warning]': {
+                            '&[data-type=success], &[data-type=error], &[data-type=warning], &[data-type=info]': {
                                 backgroundColor: 'var(--bg-secondary)',
                                 color: 'var(--text-primary)',
                             },
                         }}
                     >
-                        <Flex align="flex-start" gap={3} w="100%" pr={5}>
-                            <Box flexShrink={0} mt="2px">
+                        <Flex align="center" gap={3} w="100%" pr={5}>
+                            <Box flexShrink={0}>
                                 <ToastStatusIcon type={toast.type} />
                             </Box>
                             <Box flex={1} minW={0}>
@@ -69,9 +70,34 @@ export function AppToaster() {
                                     </ToastDescription>
                                 )}
                             </Box>
+                            {toast.action && (
+                                <ToastActionTrigger
+                                    px={2.5}
+                                    py={1}
+                                    borderRadius="md"
+                                    bg="var(--accent)"
+                                    color="var(--bg-primary)"
+                                    fontSize="xs"
+                                    fontWeight="600"
+                                    cursor="pointer"
+                                    flexShrink={0}
+                                    _hover={{ bg: 'var(--accent-hover)' }}
+                                    _focusVisible={{
+                                        outline: '2px solid var(--accent)',
+                                        outlineOffset: '2px',
+                                    }}
+                                    onClick={() => {
+                                        toast.action?.onClick();
+                                        toaster.dismiss(toast.id);
+                                    }}
+                                >
+                                    {toast.action.label}
+                                </ToastActionTrigger>
+                            )}
                         </Flex>
                         <ToastCloseTrigger
-                            color="var(--text-muted)"
+                            aria-label="Dismiss notification"
+                            color="var(--text-secondary)"
                             _hover={{ color: 'var(--text-primary)', bg: 'var(--bg-hover)' }}
                         />
                     </ToastRoot>

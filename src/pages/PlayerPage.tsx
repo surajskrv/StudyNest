@@ -92,6 +92,7 @@ export function PlayerPage() {
     const player = usePlayerState({
         videoId,
         video,
+        chapters,
         playerRef,
         playerWrapperRef,
         focusMode,
@@ -309,6 +310,8 @@ export function PlayerPage() {
                                 volume={player.volume}
                                 isMuted={player.isMuted}
                                 playbackRate={player.playbackRate}
+                                loopA={player.loopA}
+                                loopB={player.loopB}
                                 hasPrev={Boolean(prevVideo)}
                                 hasNext={Boolean(nextVideo)}
                                 hudMessage={player.hudMessage}
@@ -332,6 +335,11 @@ export function PlayerPage() {
                                 onVolumeChange={player.handleVolumeChange}
                                 onStepVolume={player.handleStepVolume}
                                 onSetSpeed={player.handleSetSpeed}
+                                onSetLoopA={player.handleSetLoopA}
+                                onSetLoopB={player.handleSetLoopB}
+                                onClearLoop={player.handleClearLoop}
+                                onPrevChapter={player.handlePrevChapter}
+                                onNextChapter={player.handleNextChapter}
                                 onToggleCaptions={player.handleToggleCaptions}
                                 onOpenChapters={() => {
                                     if (player.isFullscreen) {
@@ -360,11 +368,15 @@ export function PlayerPage() {
                                     dailyGoalMinutes={dailyGoalMinutes}
                                     loopA={player.loopA}
                                     loopB={player.loopB}
+                                    chapters={chapters}
+                                    currentTime={player.currentTime}
                                     onToggleWatched={() => void handleToggleWatched()}
                                     onSelectTag={(tag) => void handleTagClick(tag)}
                                     onSetLoopA={player.handleSetLoopA}
                                     onSetLoopB={player.handleSetLoopB}
                                     onClearLoop={player.handleClearLoop}
+                                    onPrevChapter={player.handlePrevChapter}
+                                    onNextChapter={player.handleNextChapter}
                                 />
 
                                 <VideoNotesPanel

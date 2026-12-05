@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import { bucketSessionsByLocalDay } from '../utils/studyStats';
 
 // ─── Type Definitions ────────────────────────────────────────────────
 
@@ -24,6 +25,8 @@ export interface Video {
     watched: boolean;
     lastPositionSeconds?: number;
     chapters?: VideoChapter[];
+    addedBySync?: boolean;
+    playbackRate?: number;
 }
 
 export interface Playlist {
@@ -37,7 +40,11 @@ export interface Playlist {
     sortOrder: number;
     favorite: boolean;
     watched: boolean;
+    removedVideoIds?: string[];
+    unavailable?: boolean;
 }
+
+export const AUTOSYNC_UPGRADED_TOAST_KEY = 'studynest_autosync_upgraded_toast';
 
 export interface StudySession {
     id: string; // uuid
@@ -73,15 +80,15 @@ export interface VideoNote {
 
 // ─── Database ────────────────────────────────────────────────────────
 
-class StudyNestDB extends Dexie {
+export class StudyNestDB extends Dexie {
     videos!: Table<Video, string>;
     playlists!: Table<Playlist, string>;
     studySessions!: Table<StudySession, string>;
     sessionEvents!: Table<SessionEvent, number>;
     videoNotes!: Table<VideoNote, string>;
 
-    constructor() {
-        super('studynest');
+    constructor(dbName = 'studynest') {
+        super(dbName);
 
         this.version(1).stores({
             videos: 'id, playlistId, sortOrder, addedAt',
@@ -191,6 +198,41 @@ class StudyNestDB extends Dexie {
                 delete playlist.customFolderId;
             });
         });
+
+        // v10: Add playlist auto-sync fields (removedVideoIds, unavailable, autoSync defaults),
+        // video addedBySync flag, and per-video playbackRate memory.
+        this.version(10).stores({
+            videos: 'id, playlistId, sortOrder, addedAt',
+            playlists: 'id, sortOrder',
+            studySessions: 'id, videoId, startTime',
+            sessionEvents: '++id, sessionId, eventType, timestamp',
+            videoNotes: 'id, videoId, timestampSeconds, createdAt',
+        }).upgrade(async tx => {
+            let upgradedPlaylists = false;
+            await tx.table('playlists').toCollection().modify((playlist: Record<string, unknown>) => {
+                if (playlist.removedVideoIds === undefined) playlist.removedVideoIds = [];
+                if (playlist.unavailable === undefined) playlist.unavailable = false;
+                if (playlist.autoSync === false) {
+                    playlist.autoSync = true;
+                    playlist.syncIntervalMinutes = 360;
+                    upgradedPlaylists = true;
+                } else if (playlist.syncIntervalMinutes === undefined) {
+                    playlist.syncIntervalMinutes = 360;
+                }
+            });
+            await tx.table('videos').toCollection().modify((video: Record<string, unknown>) => {
+                if (video.addedBySync === undefined) video.addedBySync = false;
+            });
+            if (upgradedPlaylists && typeof localStorage !== 'undefined') {
+                try {
+                    if (!localStorage.getItem(AUTOSYNC_UPGRADED_TOAST_KEY)) {
+                        localStorage.setItem(AUTOSYNC_UPGRADED_TOAST_KEY, 'pending');
+                    }
+                } catch {
+                    // Ignore storage errors inside IndexedDB upgrade
+                }
+            }
+        });
     }
 }
 
@@ -244,6 +286,17 @@ export async function updateVideoLastPosition(id: string, lastPositionSeconds: n
     });
 }
 
+export async function updateVideoPlaybackRate(id: string, playbackRate: number): Promise<void> {
+    await db.videos.update(id, { playbackRate });
+}
+
+export async function updatePlaylistSyncSettings(
+    id: string,
+    patch: Partial<Pick<Playlist, 'autoSync' | 'syncIntervalMinutes' | 'unavailable' | 'lastSyncedAt' | 'removedVideoIds'>>,
+): Promise<void> {
+    await db.playlists.update(id, patch);
+}
+
 export async function togglePlaylistWatched(id: string): Promise<boolean> {
     const playlist = await db.playlists.get(id);
     if (!playlist) return false;
@@ -253,7 +306,21 @@ export async function togglePlaylistWatched(id: string): Promise<boolean> {
 }
 
 export async function deleteVideo(id: string): Promise<void> {
-    await db.transaction('rw', [db.videos, db.studySessions, db.sessionEvents, db.videoNotes], async () => {
+    await db.transaction('rw', [db.videos, db.playlists, db.studySessions, db.sessionEvents, db.videoNotes], async () => {
+        const existingVideo = await db.videos.get(id);
+        if (existingVideo?.playlistId) {
+            const playlist = await db.playlists.get(existingVideo.playlistId);
+            if (playlist) {
+                const prevRemoved = Array.isArray(playlist.removedVideoIds)
+                    ? playlist.removedVideoIds
+                    : [];
+                if (!prevRemoved.includes(id)) {
+                    await db.playlists.update(playlist.id, {
+                        removedVideoIds: [...prevRemoved, id],
+                    });
+                }
+            }
+        }
         const sessions = await db.studySessions.where('videoId').equals(id).toArray();
         const sessionIds = sessions.map((s) => s.id);
         await db.sessionEvents.where('sessionId').anyOf(sessionIds).delete();
@@ -273,6 +340,47 @@ export async function getPlaylists(): Promise<Playlist[]> {
 
 export async function getPlaylistById(id: string): Promise<Playlist | undefined> {
     return db.playlists.get(id);
+}
+
+export interface PlaylistDeletionSummary {
+    videoCount: number;
+    noteCount: number;
+    sessionCount: number;
+    totalFocusedSeconds: number;
+}
+
+export async function getPlaylistDeletionSummary(
+    id: string,
+): Promise<PlaylistDeletionSummary> {
+    const videos = await db.videos.where('playlistId').equals(id).toArray();
+    const videoIds = videos.map((v) => v.id);
+    if (videoIds.length === 0) {
+        return { videoCount: 0, noteCount: 0, sessionCount: 0, totalFocusedSeconds: 0 };
+    }
+    const [noteCount, sessions] = await Promise.all([
+        db.videoNotes.where('videoId').anyOf(videoIds).count(),
+        db.studySessions.where('videoId').anyOf(videoIds).toArray(),
+    ]);
+    const totalFocusedSeconds = sessions.reduce(
+        (sum, s) => sum + Math.max(0, s.focusedDurationSeconds),
+        0,
+    );
+    return {
+        videoCount: videos.length,
+        noteCount,
+        sessionCount: sessions.length,
+        totalFocusedSeconds,
+    };
+}
+
+export async function deletePlaylistKeepVideos(id: string): Promise<void> {
+    await db.transaction('rw', [db.playlists, db.videos], async () => {
+        await db.videos.where('playlistId').equals(id).modify({
+            sourceType: 'manual',
+            playlistId: null,
+        });
+        await db.playlists.delete(id);
+    });
 }
 
 export async function deletePlaylistWithVideos(id: string): Promise<void> {
@@ -316,16 +424,10 @@ export async function getLatestActivityByVideo(): Promise<Record<string, number>
 /** Aggregate study minutes per day for heatmap */
 export async function getDailyStudyMinutes(): Promise<{ date: string; totalMinutes: number }[]> {
     const sessions = await db.studySessions.toArray();
-    const dayMap = new Map<string, number>();
-
-    for (const session of sessions) {
-        const date = session.startTime.slice(0, 10); // YYYY-MM-DD
-        const current = dayMap.get(date) ?? 0;
-        dayMap.set(date, current + session.focusedDurationSeconds / 60);
-    }
+    const dayMap = bucketSessionsByLocalDay(sessions);
 
     return Array.from(dayMap.entries())
-        .map(([date, totalMinutes]) => ({ date, totalMinutes: Math.round(totalMinutes) }))
+        .map(([date, totalSeconds]) => ({ date, totalMinutes: Math.round(totalSeconds / 60) }))
         .sort((a, b) => a.date.localeCompare(b.date));
 }
 

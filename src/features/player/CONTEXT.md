@@ -2,19 +2,38 @@
 
 ## Purpose
 - React modules for presentation and interaction in this feature area.
-- Generated on: 2026-12-02T11:14:27.709Z
+- Generated on: 2026-12-05T20:39:58.400Z
 
 ## File Summaries
+- **FocusModeBar.tsx** (UI component/module): FocusModeBar.
+  - Dependencies: @chakra-ui, lucide-react, react.
+  - No hook usage detected.
 - **InThisVideoPanel.tsx** (UI component/module): InThisVideoPanel.
   - Dependencies: @chakra-ui, lucide-react, react.
   - Hooks: useState.
+- **playbackControlsLogic.test.ts** (Logic module): No obvious exported symbols.
+  - Dependencies: vitest.
+  - No hook usage detected.
+- **playbackControlsLogic.ts** (Logic module): LoopRange, normalizeLoopRange, applySetLoopA, applySetLoopB, findCurrentChapterIndex.
+  - Dependencies: local modules only.
+  - No hook usage detected.
+  - Notes: * Normalize and validate an A-B loop range. * Swaps A and B if B < A, and requires at least 1 second between them.
 - **playerConstants.ts** (Logic module): TAG_OPTIONS, TAG_COLORS, PLAYER_STATE_ENDED, PLAYER_STATE_PLAYING, RESUME_SAVE_INTERVAL_MS.
   - Dependencies: lucide-react.
+  - No hook usage detected.
+- **PlayerDetails.tsx** (UI component/module): PlayerDetails.
+  - Dependencies: @chakra-ui, lucide-react, react-router-dom.
   - No hook usage detected.
 - **PlayerEmbed.tsx** (UI component/module): YouTubePlayer, PlayerEmbed.
   - Dependencies: @chakra-ui, lucide-react, react.
   - Hooks: useEffect, useLayoutEffect, useMemo, useRef, useState.
   - Notes: Store callbacks in refs to avoid re-triggering effects
+- **PlayerHeader.tsx** (UI component/module): PlayerHeader.
+  - Dependencies: @chakra-ui, lucide-react, react.
+  - No hook usage detected.
+- **PlayerMain.tsx** (UI component/module): PlayerMain.
+  - Dependencies: @chakra-ui, react.
+  - Hooks: useEffect, useRef.
 - **PlayerOverlays.tsx** (UI component/module): PlayerHudToast, LectureCompleteOverlay.
   - Dependencies: @chakra-ui, lucide-react.
   - No hook usage detected.
@@ -27,18 +46,33 @@
 - **PlayerYouTubeBar.tsx** (UI component/module): PlayerYouTubeBar.
   - Dependencies: @chakra-ui, lucide-react, react.
   - Hooks: useMemo, useState.
+- **SessionSummaryDialog.tsx** (UI component/module): SessionSummaryDialog.
+  - Dependencies: @chakra-ui, lucide-react.
+  - No hook usage detected.
+- **ShortcutsHelpDialog.tsx** (UI component/module): ShortcutsHelpDialog.
+  - Dependencies: @chakra-ui, lucide-react.
+  - No hook usage detected.
 - **VideoNotesPanel.tsx** (UI component/module): VideoNotesPanel.
   - Dependencies: @chakra-ui, lucide-react, react, uuid.
-  - Hooks: useCallback, useEffect, useState.
+  - Hooks: useCallback, useEffect, useMemo, useRef, useState.
 
 ## Data Flow and Dependencies
-- External dependencies referenced here: @chakra-ui, lucide-react, react, uuid.
-- InThisVideoPanel.tsx imports local modules: ../../db/db, ../../utils/duration.
+- External dependencies referenced here: @chakra-ui, lucide-react, react, react-router-dom, uuid, vitest.
+- FocusModeBar.tsx imports local modules: ../../utils/duration.
+- InThisVideoPanel.tsx imports local modules: ../../db/db, ../../utils/duration, ./playbackControlsLogic.
+- playbackControlsLogic.test.ts imports local modules: ../../db/db, ./playbackControlsLogic.
+- playbackControlsLogic.ts imports local modules: ../../db/db, ./playerConstants.
 - playerConstants.ts imports local modules: ../../db/db.
-- PlayerStudyTools.tsx imports local modules: ../../utils/duration.
+- PlayerDetails.tsx imports local modules: ../../db/db, ../../utils/duration, ./PlayerStudyTools, ./playerConstants.
+- PlayerHeader.tsx imports local modules: ../../db/db.
+- PlayerMain.tsx imports local modules: ../../db/db, ./PlayerEmbed, ./PlayerOverlays, ./PlayerYouTubeBar, ./playerConstants.
+- PlayerOverlays.tsx imports local modules: ../../utils/duration.
+- PlayerStudyTools.tsx imports local modules: ../../db/db, ../../utils/duration, ./playbackControlsLogic.
 - PlayerTimeline.tsx imports local modules: ../../db/db, ../../utils/duration.
-- PlayerYouTubeBar.tsx imports local modules: ../../db/db, ../../utils/duration, ./PlayerTimeline, ./playerConstants.
-- VideoNotesPanel.tsx imports local modules: ../../db/db, ../../utils/duration.
+- PlayerYouTubeBar.tsx imports local modules: ../../db/db, ../../utils/duration, ./PlayerTimeline, ./playbackControlsLogic, ./playerConstants.
+- SessionSummaryDialog.tsx imports local modules: ../../components/ui/dialog, ../../utils/duration.
+- ShortcutsHelpDialog.tsx imports local modules: ../../components/ui/dialog.
+- VideoNotesPanel.tsx imports local modules: ../../components/ui/MobileBottomSheet, ../../db/db, ../../services/pendingDeletes, ../../utils/duration, ../../utils/toast.
 
 ## Risks / Follow-ups
-- Files with side effects or environment coupling: PlayerEmbed.tsx.
+- Files with side effects or environment coupling: PlayerEmbed.tsx, PlayerMain.tsx.

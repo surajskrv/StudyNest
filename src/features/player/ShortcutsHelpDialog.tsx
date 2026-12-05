@@ -21,11 +21,16 @@ const SHORTCUTS = [
     { keys: 'L / →', action: 'Forward 10 seconds' },
     { keys: '↑ / ↓', action: 'Increase or decrease volume' },
     { keys: 'M', action: 'Mute or unmute audio' },
-    { keys: '[ / ]', action: 'Decrease or increase playback speed' },
+    { keys: '[ / ] or , / .', action: 'Decrease or increase playback speed' },
+    { keys: 'A / B', action: 'Set A–B loop start / end' },
+    { keys: 'Shift + A', action: 'Clear active A–B loop' },
+    { keys: 'P / N', action: 'Previous or next chapter' },
     { keys: 'F', action: 'Toggle fullscreen' },
     { keys: 'Shift + F', action: 'Toggle Focus Mode' },
-    { keys: 'Esc', action: 'Exit Focus Mode or close dialog' },
+    { keys: 'Esc', action: 'Clear loop, exit Focus Mode, or close dialog' },
     { keys: 'Ctrl / ⌘ + Enter', action: 'Save timestamped note (while typing)' },
+    { keys: 'Ctrl / ⌘ + K', action: 'Focus library search (on Library page)' },
+    { keys: 'Ctrl / ⌘ + Shift + A', action: 'Add video or playlist (on Library page)' },
     { keys: '?', action: 'Show this keyboard shortcuts list' },
 ] as const;
 

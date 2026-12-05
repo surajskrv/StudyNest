@@ -68,9 +68,10 @@ export function StudyHeatmap({ data }: StudyHeatmapProps) {
     }, [data]);
 
     const totalWeeks = (cells[cells.length - 1]?.weekIndex ?? 0) + 1;
+    const activeDayCount = cells.filter((c) => c.minutes > 0).length;
 
     return (
-        <Box>
+        <Box role="region" aria-label={`Study activity heatmap covering ${activeDayCount} active days in the past year`}>
             {/* Month labels */}
             <Box
                 display="grid"
@@ -83,7 +84,7 @@ export function StudyHeatmap({ data }: StudyHeatmapProps) {
                     <Text
                         key={`${label.month}-${label.weekIndex}`}
                         fontSize="10px"
-                        color="var(--text-muted)"
+                        color="var(--text-secondary)"
                         gridColumn={label.weekIndex + 1}
                         whiteSpace="nowrap"
                     >
@@ -105,7 +106,7 @@ export function StudyHeatmap({ data }: StudyHeatmapProps) {
                         <Text
                             key={day}
                             fontSize="10px"
-                            color="var(--text-muted)"
+                            color="var(--text-secondary)"
                             lineHeight="14px"
                             textAlign="right"
                             pr="4px"
@@ -142,11 +143,11 @@ export function StudyHeatmap({ data }: StudyHeatmapProps) {
 
             {/* Legend */}
             <Box display="flex" alignItems="center" gap="4px" mt={3} justifyContent="flex-end">
-                <Text fontSize="10px" color="var(--text-muted)">Less</Text>
+                <Text fontSize="10px" color="var(--text-secondary)">Less</Text>
                 {INTENSITY_COLORS.map((color, i) => (
                     <Box key={i} w="12px" h="12px" borderRadius="2px" bg={color} />
                 ))}
-                <Text fontSize="10px" color="var(--text-muted)">More</Text>
+                <Text fontSize="10px" color="var(--text-secondary)">More</Text>
             </Box>
         </Box>
     );

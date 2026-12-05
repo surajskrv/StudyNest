@@ -1,16 +1,49 @@
-import { useState, useCallback, useMemo } from 'react';
-import { Box, Heading, Flex, Text, Input, IconButton } from '@chakra-ui/react';
-import { History, Library, Search, X } from 'lucide-react';
-import type { VideoTag } from '../db/db';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
-    LibraryGrid,
-    type LibraryFilter,
-    type LibraryGridItem,
-} from '../features/library/LibraryGrid';
+    Box,
+    Button,
+    Flex,
+    Heading,
+    IconButton,
+    Input,
+    Text,
+    useBreakpointValue,
+} from '@chakra-ui/react';
+import { Library, Plus, Search, SlidersHorizontal, X } from 'lucide-react';
+import {
+    DialogBody,
+    DialogCloseTrigger,
+    DialogContent,
+    DialogHeader,
+    DialogRoot,
+    DialogTitle,
+} from '../components/ui/dialog';
+import { MobileBottomSheet } from '../components/ui/MobileBottomSheet';
+import { LibraryGrid } from '../features/library/LibraryGrid';
 import { AddVideoForm } from '../features/library/AddVideoForm';
 import { ClipboardAddDialog } from '../features/library/ClipboardAddDialog';
+import { ContinueWatchingSection } from '../features/library/ContinueWatchingSection';
+import { computeContinueWatchingItems } from '../features/library/continueWatching';
+import {
+    buildLibrarySearchParams,
+    countActiveFilters,
+    DEFAULT_LIBRARY_FILTERS,
+    filterAndSortLibraryItems,
+    parseLibrarySearchParams,
+    type LibraryFilterState,
+    type LibrarySort,
+    type LibraryStatusFilter,
+    type TagFilter,
+} from '../features/library/libraryFilters';
+import { OnboardingWelcome } from '../features/library/OnboardingWelcome';
+import {
+    isOnboardingDone,
+    markOnboardingDone,
+    SAMPLE_PLAYLIST_URL,
+    setOnboardingVisibleOnScreen,
+} from '../features/library/onboardingState';
 import { TAG_OPTIONS } from '../features/player/playerConstants';
-import { FilterPills } from '../components/ui/FilterPills';
 import { useClipboardYouTubeDetection } from '../hooks/useClipboardYouTubeDetection';
 import { useLibraryData } from '../hooks/useLibraryData';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
@@ -18,51 +51,127 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { addVideoByUrl, importPlaylist } from '../services/youtube';
 import { showErrorToast, showSuccessToast } from '../utils/toast';
 
-type LibrarySort = 'recent' | 'recently_watched' | 'title' | 'progress' | 'duration';
-type TagFilter = 'all' | NonNullable<VideoTag>;
+const STATUS_OPTIONS: { value: LibraryStatusFilter; label: string }[] = [
+    { value: 'all', label: 'All' },
+    { value: 'unwatched', label: 'Unwatched' },
+    { value: 'in_progress', label: 'In progress' },
+    { value: 'completed', label: 'Completed' },
+    { value: 'favorites', label: 'Favorites' },
+    { value: 'playlists', label: 'Playlists' },
+];
 
-function getItemProgressStatus(item: LibraryGridItem): 'in_progress' | 'not_started' | 'completed' {
-    if (item.data.watched) return 'completed';
-    if (item.type === 'video') {
-        return (item.data.lastPositionSeconds ?? 0) > 0 ? 'in_progress' : 'not_started';
-    }
-    const watchedCount = item.videos.filter((v) => v.watched).length;
-    if (item.videos.length > 0 && watchedCount >= item.videos.length) return 'completed';
-    const anyProgress = watchedCount > 0 || item.videos.some((v) => (v.lastPositionSeconds ?? 0) > 0);
-    return anyProgress ? 'in_progress' : 'not_started';
+const SORT_OPTIONS: { value: LibrarySort; label: string }[] = [
+    { value: 'recent', label: 'Sort: Recently Added' },
+    { value: 'recently_watched', label: 'Sort: Recently Watched' },
+    { value: 'progress', label: 'Sort: Progress' },
+    { value: 'title', label: 'Sort: Title (A–Z)' },
+    { value: 'duration', label: 'Sort: Duration' },
+];
+
+function getStatusLabel(status: LibraryStatusFilter): string {
+    return STATUS_OPTIONS.find((o) => o.value === status)?.label ?? status;
 }
 
-function getItemDuration(item: LibraryGridItem): number {
-    if (item.type === 'video') return item.data.durationSeconds || 0;
-    return item.videos.reduce((sum, v) => sum + (v.durationSeconds || 0), 0);
-}
-
-function getItemActivity(
-    item: LibraryGridItem,
-    latestActivityByVideo: Record<string, number>,
-): number {
-    if (item.type === 'video') {
-        return latestActivityByVideo[item.data.id] ?? 0;
-    }
-    let maxTs = 0;
-    for (const v of item.videos) {
-        const ts = latestActivityByVideo[v.id] ?? 0;
-        if (ts > maxTs) maxTs = ts;
-    }
-    return maxTs;
+function getTagLabel(tag: TagFilter): string {
+    if (tag === 'all') return 'All Subjects';
+    return TAG_OPTIONS.find((t) => t.value === tag)?.label ?? tag;
 }
 
 export function LibraryPage() {
     const { videos, playlists, latestActivityByVideo, isLoading, loadData, actions } =
         useLibraryData();
     const isOnline = useOnlineStatus();
-    const [searchQuery, setSearchQuery] = useState('');
-    const debouncedSearchQuery = useDebouncedValue(searchQuery, 300);
-    const [selectedFilter, setSelectedFilter] = useState<LibraryFilter | null>(null);
-    const [sortBy, setSortBy] = useState<LibrarySort>('recent');
-    const [tagFilter, setTagFilter] = useState<TagFilter>('all');
+    const [searchParams, setSearchParams] = useSearchParams();
+    const isDesktop = useBreakpointValue({ base: false, md: true }) ?? true;
+
+    const urlFilters = useMemo(() => parseLibrarySearchParams(searchParams), [searchParams]);
+
+    const [searchInput, setSearchInput] = useState<string>(() => urlFilters.q);
+    const debouncedSearch = useDebouncedValue(searchInput, 300);
+
+    const [isFiltersOpen, setIsFiltersOpen] = useState(false);
+    const [draftStatus, setDraftStatus] = useState<LibraryStatusFilter>(urlFilters.status);
+    const [draftTag, setDraftTag] = useState<TagFilter>(urlFilters.tag);
+    const [isAddOpen, setIsAddOpen] = useState(false);
+    const [onboardingDismissed, setOnboardingDismissed] = useState(() => isOnboardingDone());
+    const [isLoadingSample, setIsLoadingSample] = useState(false);
+
     const [isAddingFromClipboard, setIsAddingFromClipboard] = useState(false);
     const [clipboardAddError, setClipboardAddError] = useState<string | null>(null);
+
+    const searchInputRef = useRef<HTMLInputElement | null>(null);
+    const filterContainerRef = useRef<HTMLDivElement | null>(null);
+
+    const updateUrlFilters = useCallback(
+        (patch: Partial<LibraryFilterState>, replace = false) => {
+            const next: LibraryFilterState = {
+                ...urlFilters,
+                ...patch,
+            };
+            setSearchParams(buildLibrarySearchParams(next), { replace });
+        },
+        [urlFilters, setSearchParams],
+    );
+
+    // Keep URL ?q= in sync with debounced search
+    useEffect(() => {
+        const trimmedInput = debouncedSearch.trim();
+        const trimmedUrl = urlFilters.q.trim();
+        if (trimmedInput !== trimmedUrl) {
+            updateUrlFilters({ q: debouncedSearch }, true);
+        }
+    }, [debouncedSearch, urlFilters.q, updateUrlFilters]);
+
+    // Sync local search input on browser Back / Forward navigation
+    useEffect(() => {
+        const onPopState = () => {
+            const parsed = parseLibrarySearchParams(
+                new URLSearchParams(window.location.search),
+            );
+            setSearchInput(parsed.q);
+        };
+        window.addEventListener('popstate', onPopState);
+        return () => window.removeEventListener('popstate', onPopState);
+    }, []);
+
+    // Close desktop filter popover on outside click or Escape
+    useEffect(() => {
+        if (!isFiltersOpen || !isDesktop) return;
+        const handlePointerDown = (e: MouseEvent) => {
+            if (
+                filterContainerRef.current &&
+                !filterContainerRef.current.contains(e.target as Node)
+            ) {
+                setIsFiltersOpen(false);
+            }
+        };
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setIsFiltersOpen(false);
+        };
+        document.addEventListener('mousedown', handlePointerDown);
+        window.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', handlePointerDown);
+            window.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [isFiltersOpen, isDesktop]);
+
+    // Global library keyboard shortcuts: Ctrl/Cmd+K -> focus search, Ctrl/Cmd+Shift+A -> Add
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            const key = e.key.toLowerCase();
+            if ((e.ctrlKey || e.metaKey) && !e.shiftKey && key === 'k') {
+                e.preventDefault();
+                searchInputRef.current?.focus();
+                searchInputRef.current?.select();
+            } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && key === 'a') {
+                e.preventDefault();
+                setIsAddOpen(true);
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, []);
 
     const {
         detectedContent,
@@ -93,6 +202,8 @@ export function LibraryPage() {
                     ? await addVideoByUrl(detectedContent.url)
                     : await importPlaylist(detectedContent.url);
             dismissClipboard();
+            markOnboardingDone();
+            setOnboardingDismissed(true);
             showSuccessToast('Added to library', added.title);
             void loadData();
         } catch (err) {
@@ -104,18 +215,16 @@ export function LibraryPage() {
         }
     }, [detectedContent, dismissClipboard, loadData, isOnline]);
 
-    const query = (searchQuery === '' ? '' : debouncedSearchQuery).toLowerCase().trim();
-
-    const videosByPlaylist = useMemo(() => {
-        const map = new Map<string, typeof videos>();
-        for (const v of videos) {
-            if (!v.playlistId) continue;
-            const list = map.get(v.playlistId);
-            if (list) list.push(v);
-            else map.set(v.playlistId, [v]);
-        }
-        return map;
-    }, [videos]);
+    const effectiveQuery = searchInput === '' ? '' : debouncedSearch;
+    const effectiveState: LibraryFilterState = useMemo(
+        () => ({
+            q: effectiveQuery,
+            status: urlFilters.status,
+            tag: urlFilters.tag,
+            sort: urlFilters.sort,
+        }),
+        [effectiveQuery, urlFilters.status, urlFilters.tag, urlFilters.sort],
+    );
 
     const hasAnyLibraryItems = useMemo(
         () =>
@@ -124,340 +233,643 @@ export function LibraryPage() {
         [videos, playlists],
     );
 
-    const allSortedItems = useMemo(() => {
-        const standalone = videos.filter((v) => v.sourceType === 'manual' || !v.playlistId);
-        const filteredVideos = query
-            ? standalone.filter(
-                  (v) =>
-                      v.title.toLowerCase().includes(query) ||
-                      v.channelName.toLowerCase().includes(query),
-              )
-            : standalone;
+    const showOnboarding = !isLoading && !hasAnyLibraryItems && !onboardingDismissed;
 
-        const filteredPlaylists = query
-            ? playlists.filter(
-                  (p) =>
-                      p.title.toLowerCase().includes(query) ||
-                      p.channelName.toLowerCase().includes(query) ||
-                      (videosByPlaylist.get(p.id) ?? []).some(
-                          (v) =>
-                              v.title.toLowerCase().includes(query) ||
-                              v.channelName.toLowerCase().includes(query),
-                      ),
-              )
-            : playlists;
+    useEffect(() => {
+        setOnboardingVisibleOnScreen(showOnboarding);
+        return () => setOnboardingVisibleOnScreen(false);
+    }, [showOnboarding]);
 
-        const items: LibraryGridItem[] = [
-            ...filteredVideos.map((data): LibraryGridItem => ({ type: 'video', data })),
-            ...filteredPlaylists.map(
-                (data): LibraryGridItem => ({
-                    type: 'playlist',
-                    data,
-                    videos: videosByPlaylist.get(data.id) ?? [],
-                }),
-            ),
-        ];
-
-        const tagFiltered =
-            tagFilter === 'all'
-                ? items
-                : items.filter((item) =>
-                      item.type === 'video'
-                          ? item.data.tag === tagFilter
-                          : item.videos.some((v) => v.tag === tagFilter),
-                  );
-
-        tagFiltered.sort((a, b) => {
-            if (sortBy === 'title') {
-                return a.data.title.localeCompare(b.data.title);
-            }
-            if (sortBy === 'recently_watched') {
-                const diff =
-                    getItemActivity(b, latestActivityByVideo) -
-                    getItemActivity(a, latestActivityByVideo);
-                return diff !== 0 ? diff : b.data.sortOrder - a.data.sortOrder;
-            }
-            if (sortBy === 'progress') {
-                const rank = { in_progress: 2, not_started: 1, completed: 0 };
-                const diff = rank[getItemProgressStatus(b)] - rank[getItemProgressStatus(a)];
-                return diff !== 0 ? diff : b.data.sortOrder - a.data.sortOrder;
-            }
-            if (sortBy === 'duration') {
-                const diff = getItemDuration(b) - getItemDuration(a);
-                return diff !== 0 ? diff : b.data.sortOrder - a.data.sortOrder;
-            }
-            const tier = (item: LibraryGridItem) =>
-                item.data.watched ? 0 : item.data.favorite ? 2 : 1;
-            const diff = tier(b) - tier(a);
-            return diff !== 0 ? diff : b.data.sortOrder - a.data.sortOrder;
-        });
-
-        return tagFiltered;
-    }, [videos, playlists, videosByPlaylist, query, tagFilter, sortBy, latestActivityByVideo]);
-
-    const continueWatchingCount = useMemo(
-        () => allSortedItems.filter((i) => getItemProgressStatus(i) === 'in_progress').length,
-        [allSortedItems],
-    );
-
-    const activeFilter: LibraryFilter =
-        selectedFilter ?? (continueWatchingCount > 0 ? 'continue_watching' : 'all');
-
-    const filterOptions = useMemo(
-        () => [
-            {
-                value: 'continue_watching' as const,
-                label: 'Continue Watching',
-                count: continueWatchingCount,
-                icon: <History size={13} />,
-            },
-            { value: 'all' as const, label: 'All', count: allSortedItems.length },
-            {
-                value: 'not_started' as const,
-                label: 'Not Started',
-                count: allSortedItems.filter((i) => getItemProgressStatus(i) === 'not_started')
-                    .length,
-            },
-            {
-                value: 'completed' as const,
-                label: 'Completed',
-                count: allSortedItems.filter((i) => getItemProgressStatus(i) === 'completed')
-                    .length,
-            },
-            {
-                value: 'favorites' as const,
-                label: 'Favorites',
-                count: allSortedItems.filter((i) => i.data.favorite).length,
-            },
-            {
-                value: 'playlists' as const,
-                label: 'Playlists',
-                count: allSortedItems.filter((i) => i.type === 'playlist').length,
-            },
-        ],
-        [allSortedItems, continueWatchingCount],
-    );
-
-    const orderedItems = useMemo(() => {
-        if (activeFilter === 'continue_watching') {
-            const inProgress = allSortedItems.filter(
-                (i) => getItemProgressStatus(i) === 'in_progress',
-            );
-            if (sortBy === 'recent') {
-                return [...inProgress].sort((a, b) => {
-                    const diff =
-                        getItemActivity(b, latestActivityByVideo) -
-                        getItemActivity(a, latestActivityByVideo);
-                    return diff !== 0 ? diff : b.data.sortOrder - a.data.sortOrder;
-                });
-            }
-            return inProgress;
-        }
-        if (activeFilter === 'not_started') {
-            return allSortedItems.filter((i) => getItemProgressStatus(i) === 'not_started');
-        }
-        if (activeFilter === 'completed') {
-            return allSortedItems.filter((i) => getItemProgressStatus(i) === 'completed');
-        }
-        if (activeFilter === 'favorites') return allSortedItems.filter((i) => i.data.favorite);
-        if (activeFilter === 'playlists') return allSortedItems.filter((i) => i.type === 'playlist');
-        return allSortedItems;
-    }, [allSortedItems, activeFilter, sortBy, latestActivityByVideo]);
-
-    const handleResetFilters = useCallback(() => {
-        setSearchQuery('');
-        setSelectedFilter('all');
-        setTagFilter('all');
+    const handleDismissOnboarding = useCallback(() => {
+        markOnboardingDone();
+        setOnboardingDismissed(true);
     }, []);
 
-    return (
-        <Box w="100%" py={{ base: 6, md: 8 }} px={{ base: 3, md: 6 }}>
-            <Box maxW="1280px" mx="auto">
-                {/* Header & Controls */}
-                <Flex direction="column" align="center" mb={{ base: 6, md: 7 }}>
-                    <Flex align="center" gap={2.5} mb={2}>
-                        <Library size={24} color="var(--text-primary)" />
-                        <Heading size="lg" color="var(--text-primary)">
-                            Library
-                        </Heading>
-                    </Flex>
+    const handleTrySample = useCallback(async () => {
+        if (!SAMPLE_PLAYLIST_URL.trim() || !isOnline || isLoadingSample) return;
+        setIsLoadingSample(true);
+        try {
+            const added = await importPlaylist(SAMPLE_PLAYLIST_URL.trim());
+            markOnboardingDone();
+            setOnboardingDismissed(true);
+            showSuccessToast('Sample playlist added', added.title);
+            void loadData();
+        } catch (err) {
+            showErrorToast(
+                'Could not load sample playlist',
+                err instanceof Error ? err.message : 'Please try again.',
+            );
+        } finally {
+            setIsLoadingSample(false);
+        }
+    }, [isOnline, isLoadingSample, loadData]);
 
-                    <Text color="var(--text-secondary)" fontSize="sm" mb={5} textAlign="center">
-                        Add YouTube videos or playlists to study without distractions.
-                    </Text>
+    const continueWatchingItems = useMemo(
+        () => computeContinueWatchingItems(videos, playlists, latestActivityByVideo, 6),
+        [videos, playlists, latestActivityByVideo],
+    );
 
-                    <Flex
-                        direction={{ base: 'column', md: 'row' }}
-                        align={{ base: 'stretch', md: 'flex-start' }}
-                        gap={3}
-                        w="100%"
-                        maxW="980px"
+    const orderedItems = useMemo(
+        () =>
+            filterAndSortLibraryItems({
+                videos,
+                playlists,
+                latestActivityByVideo,
+                state: effectiveState,
+            }),
+        [videos, playlists, latestActivityByVideo, effectiveState],
+    );
+
+    const activeFilterCount = countActiveFilters(urlFilters);
+    const hasSearchOrFilters =
+        effectiveQuery.trim().length > 0 || activeFilterCount > 0;
+
+    const handleResetFilters = useCallback(() => {
+        setSearchInput('');
+        setDraftStatus('all');
+        setDraftTag('all');
+        setSearchParams(buildLibrarySearchParams(DEFAULT_LIBRARY_FILTERS));
+    }, [setSearchParams]);
+
+    const handleToggleFilters = () => {
+        if (!isFiltersOpen) {
+            setDraftStatus(urlFilters.status);
+            setDraftTag(urlFilters.tag);
+        }
+        setIsFiltersOpen((prev) => !prev);
+    };
+
+    const handleApplyMobileFilters = () => {
+        updateUrlFilters({ status: draftStatus, tag: draftTag });
+        setIsFiltersOpen(false);
+    };
+
+    const handleResetMobileFilters = () => {
+        setDraftStatus('all');
+        setDraftTag('all');
+        updateUrlFilters({ status: 'all', tag: 'all' });
+        setIsFiltersOpen(false);
+    };
+
+    const renderFilterFields = (
+        statusVal: LibraryStatusFilter,
+        tagVal: TagFilter,
+        onStatusSelect: (s: LibraryStatusFilter) => void,
+        onTagSelect: (t: TagFilter) => void,
+    ) => (
+        <Flex direction="column" gap={4}>
+            <Box>
+                <Text
+                    fontSize="xs"
+                    fontWeight="600"
+                    color="var(--text-secondary)"
+                    textTransform="uppercase"
+                    letterSpacing="0.06em"
+                    mb={2}
+                >
+                    Status
+                </Text>
+                <Flex wrap="wrap" gap={1.5}>
+                    {STATUS_OPTIONS.map((opt) => {
+                        const active = statusVal === opt.value;
+                        return (
+                            <Button
+                                key={opt.value}
+                                type="button"
+                                size="xs"
+                                borderRadius="full"
+                                px={3}
+                                minH={{ base: '34px', md: '28px' }}
+                                bg={active ? 'var(--accent)' : 'var(--bg-tertiary)'}
+                                color={active ? 'var(--bg-primary)' : 'var(--text-secondary)'}
+                                borderWidth="1px"
+                                borderColor={active ? 'var(--accent)' : 'var(--border-color)'}
+                                _hover={{
+                                    bg: active ? 'var(--accent-hover)' : 'var(--bg-hover)',
+                                    color: active ? 'var(--bg-primary)' : 'var(--text-primary)',
+                                }}
+                                onClick={() => onStatusSelect(opt.value)}
+                            >
+                                {opt.label}
+                            </Button>
+                        );
+                    })}
+                </Flex>
+            </Box>
+
+            <Box>
+                <Text
+                    fontSize="xs"
+                    fontWeight="600"
+                    color="var(--text-secondary)"
+                    textTransform="uppercase"
+                    letterSpacing="0.06em"
+                    mb={2}
+                >
+                    Subject Tag
+                </Text>
+                <Flex wrap="wrap" gap={1.5}>
+                    <Button
+                        type="button"
+                        size="xs"
+                        borderRadius="full"
+                        px={3}
+                        minH={{ base: '34px', md: '28px' }}
+                        bg={tagVal === 'all' ? 'var(--accent)' : 'var(--bg-tertiary)'}
+                        color={tagVal === 'all' ? 'var(--bg-primary)' : 'var(--text-secondary)'}
+                        borderWidth="1px"
+                        borderColor={tagVal === 'all' ? 'var(--accent)' : 'var(--border-color)'}
+                        _hover={{
+                            bg: tagVal === 'all' ? 'var(--accent-hover)' : 'var(--bg-hover)',
+                            color: tagVal === 'all' ? 'var(--bg-primary)' : 'var(--text-primary)',
+                        }}
+                        onClick={() => onTagSelect('all')}
                     >
-                        {/* Elevated Add Form */}
-                        <Box
-                            flex={{ md: 3 }}
-                            bg="var(--bg-secondary)"
-                            borderWidth="1px"
-                            borderColor="var(--border-color)"
-                            borderRadius="xl"
-                            p={2}
-                            boxShadow="0 4px 20px rgba(0, 0, 0, 0.25)"
-                        >
-                            <AddVideoForm onAdded={() => void loadData()} />
-                        </Box>
+                        All Subjects
+                    </Button>
+                    {TAG_OPTIONS.map((t) => {
+                        const active = tagVal === t.value;
+                        return (
+                            <Button
+                                key={t.value}
+                                type="button"
+                                size="xs"
+                                borderRadius="full"
+                                px={3}
+                                minH={{ base: '34px', md: '28px' }}
+                                bg={active ? 'var(--accent)' : 'var(--bg-tertiary)'}
+                                color={active ? 'var(--bg-primary)' : 'var(--text-secondary)'}
+                                borderWidth="1px"
+                                borderColor={active ? 'var(--accent)' : 'var(--border-color)'}
+                                _hover={{
+                                    bg: active ? 'var(--accent-hover)' : 'var(--bg-hover)',
+                                    color: active ? 'var(--bg-primary)' : 'var(--text-primary)',
+                                }}
+                                onClick={() => onTagSelect(t.value)}
+                            >
+                                {t.label}
+                            </Button>
+                        );
+                    })}
+                </Flex>
+            </Box>
+        </Flex>
+    );
 
-                        {/* Search input */}
-                        <Box
-                            flex={{ md: 2 }}
-                            bg="var(--bg-secondary)"
-                            borderWidth="1px"
-                            borderColor="var(--border-color)"
-                            borderRadius="xl"
-                            p={2}
-                        >
-                            <Box position="relative" w="100%">
-                                <Box
-                                    position="absolute"
-                                    left={3}
-                                    top="50%"
-                                    transform="translateY(-50%)"
-                                    zIndex={1}
-                                    pointerEvents="none"
-                                >
-                                    <Search size={16} color="var(--text-muted)" />
-                                </Box>
-                                <Input
-                                    value={searchQuery}
-                                    onChange={(e) => setSearchQuery(e.target.value)}
-                                    placeholder="Search your library..."
-                                    pl={10}
-                                    pr={searchQuery ? 9 : 3}
-                                    size="md"
-                                    bg="var(--bg-primary)"
-                                    borderColor="var(--border-color)"
-                                    color="var(--text-primary)"
-                                    _placeholder={{ color: 'var(--text-muted)' }}
-                                    _focus={{
-                                        borderColor: 'var(--text-secondary)',
-                                        boxShadow: '0 0 0 1px var(--text-secondary)',
-                                    }}
-                                    _hover={{ borderColor: 'var(--border-hover)' }}
-                                    borderRadius="md"
-                                />
-                                {searchQuery && (
-                                    <IconButton
-                                        aria-label="Clear search"
-                                        size="xs"
-                                        variant="ghost"
-                                        position="absolute"
-                                        right={2}
-                                        top="50%"
-                                        transform="translateY(-50%)"
-                                        color="var(--text-muted)"
-                                        _hover={{ color: 'var(--text-primary)', bg: 'var(--bg-hover)' }}
-                                        onClick={() => setSearchQuery('')}
-                                    >
-                                        <X size={14} />
-                                    </IconButton>
-                                )}
-                            </Box>
-                        </Box>
-                    </Flex>
+    return (
+        <Box w="100%" py={{ base: 5, md: 7 }} px={{ base: 3, md: 6 }}>
+            <Box maxW="1280px" mx="auto">
+                {/* Page Title */}
+                <Flex
+                    direction={{ base: 'column', sm: 'row' }}
+                    align={{ base: 'flex-start', sm: 'center' }}
+                    justify="space-between"
+                    gap={2}
+                    mb={5}
+                >
+                    <Box>
+                        <Flex align="center" gap={2.5} mb={1}>
+                            <Library size={22} color="var(--text-primary)" />
+                            <Heading size="lg" color="var(--text-primary)">
+                                Library
+                            </Heading>
+                        </Flex>
+                        <Text color="var(--text-secondary)" fontSize="sm">
+                            Your distraction-free study videos and playlists.
+                        </Text>
+                    </Box>
+                    <Text
+                        fontSize="xs"
+                        color="var(--text-secondary)"
+                        fontVariantNumeric="tabular-nums"
+                        aria-live="polite"
+                    >
+                        {orderedItems.length} {orderedItems.length === 1 ? 'item' : 'items'}
+                    </Text>
                 </Flex>
 
-                {/* Filter Pills & Sort Controls */}
+                {/* Unified Single Toolbar: Search · Filters · Sort · Add */}
                 <Flex
-                    mb={5}
-                    direction={{ base: 'column', lg: 'row' }}
-                    align={{ base: 'stretch', lg: 'center' }}
-                    justify="space-between"
-                    gap={3}
+                    direction={{ base: 'column', md: 'row' }}
+                    align={{ base: 'stretch', md: 'center' }}
+                    gap={2.5}
+                    mb={activeFilterCount > 0 ? 3 : 5}
                 >
-                    <Box flex={1} minW={0}>
-                        <FilterPills
-                            options={filterOptions}
-                            value={activeFilter}
-                            onChange={setSelectedFilter}
-                            justify="flex-start"
+                    {/* 1. Search Input */}
+                    <Box position="relative" flex={1} minW={0}>
+                        <Box
+                            position="absolute"
+                            left={3}
+                            top="50%"
+                            transform="translateY(-50%)"
+                            zIndex={1}
+                            pointerEvents="none"
+                        >
+                            <Search size={16} color="var(--text-secondary)" />
+                        </Box>
+                        <Input
+                            ref={searchInputRef}
+                            value={searchInput}
+                            onChange={(e) => setSearchInput(e.target.value)}
+                            placeholder="Search your library..."
+                            aria-label="Search your library"
+                            pl={10}
+                            pr={searchInput ? 9 : 16}
+                            size="md"
+                            bg="var(--bg-secondary)"
+                            borderColor="var(--border-color)"
+                            color="var(--text-primary)"
+                            _placeholder={{ color: 'var(--text-secondary)' }}
+                            _focus={{
+                                borderColor: 'var(--accent)',
+                                boxShadow: '0 0 0 1px var(--accent)',
+                            }}
+                            _hover={{ borderColor: 'var(--border-hover)' }}
+                            borderRadius="lg"
                         />
+                        {searchInput ? (
+                            <IconButton
+                                type="button"
+                                aria-label="Clear search"
+                                size="xs"
+                                variant="ghost"
+                                position="absolute"
+                                right={2}
+                                top="50%"
+                                transform="translateY(-50%)"
+                                color="var(--text-secondary)"
+                                _hover={{ color: 'var(--text-primary)', bg: 'var(--bg-hover)' }}
+                                onClick={() => {
+                                    setSearchInput('');
+                                    updateUrlFilters({ q: '' }, true);
+                                }}
+                            >
+                                <X size={14} />
+                            </IconButton>
+                        ) : (
+                            <Box
+                                display={{ base: 'none', sm: 'block' }}
+                                position="absolute"
+                                right={3}
+                                top="50%"
+                                transform="translateY(-50%)"
+                                px={1.5}
+                                py={0.5}
+                                borderRadius="sm"
+                                bg="var(--bg-tertiary)"
+                                borderWidth="1px"
+                                borderColor="var(--border-color)"
+                                pointerEvents="none"
+                            >
+                                <Text fontSize="2xs" fontFamily="mono" color="var(--text-secondary)">
+                                    ⌘K
+                                </Text>
+                            </Box>
+                        )}
                     </Box>
 
-                    <Flex gap={2} flexShrink={0} justify={{ base: 'flex-start', sm: 'flex-end' }}>
+                    {/* Toolbar right cluster: Filters · Sort · Add */}
+                    <Flex gap={2} align="center" wrap="wrap">
+                        {/* 2. Filters Button + Desktop Popover */}
+                        <Box position="relative" ref={filterContainerRef}>
+                            <Button
+                                type="button"
+                                size="md"
+                                variant="outline"
+                                bg={activeFilterCount > 0 ? 'var(--bg-active)' : 'var(--bg-secondary)'}
+                                borderColor={
+                                    activeFilterCount > 0
+                                        ? 'var(--border-hover)'
+                                        : 'var(--border-color)'
+                                }
+                                color="var(--text-primary)"
+                                _hover={{ bg: 'var(--bg-hover)', borderColor: 'var(--border-hover)' }}
+                                onClick={handleToggleFilters}
+                                aria-expanded={isFiltersOpen}
+                                aria-label={
+                                    activeFilterCount > 0
+                                        ? `Filters, ${activeFilterCount} active`
+                                        : 'Filters'
+                                }
+                                px={3.5}
+                                gap={2}
+                            >
+                                <SlidersHorizontal size={15} />
+                                <Text fontSize="sm">Filters</Text>
+                                {activeFilterCount > 0 && (
+                                    <Flex
+                                        align="center"
+                                        justify="center"
+                                        minW="18px"
+                                        h="18px"
+                                        px={1}
+                                        borderRadius="full"
+                                        bg="var(--accent)"
+                                        color="var(--bg-primary)"
+                                        fontSize="2xs"
+                                        fontWeight="700"
+                                        fontVariantNumeric="tabular-nums"
+                                    >
+                                        {activeFilterCount}
+                                    </Flex>
+                                )}
+                            </Button>
+
+                            {isDesktop && isFiltersOpen && (
+                                <Box
+                                    position="absolute"
+                                    right={0}
+                                    top="calc(100% + 8px)"
+                                    w="340px"
+                                    p={4}
+                                    bg="var(--bg-secondary)"
+                                    borderWidth="1px"
+                                    borderColor="var(--border-hover)"
+                                    borderRadius="xl"
+                                    boxShadow="0 16px 40px rgba(0, 0, 0, 0.55)"
+                                    zIndex={30}
+                                    role="dialog"
+                                    aria-label="Filter library"
+                                >
+                                    {renderFilterFields(
+                                        urlFilters.status,
+                                        urlFilters.tag,
+                                        (nextStatus) => updateUrlFilters({ status: nextStatus }),
+                                        (nextTag) => updateUrlFilters({ tag: nextTag }),
+                                    )}
+                                    {activeFilterCount > 0 && (
+                                        <Flex justify="flex-end" mt={4} pt={3} borderTopWidth="1px" borderColor="var(--border-color)">
+                                            <Button
+                                                type="button"
+                                                size="xs"
+                                                variant="ghost"
+                                                color="var(--text-secondary)"
+                                                _hover={{ bg: 'var(--bg-hover)', color: 'var(--text-primary)' }}
+                                                onClick={() => {
+                                                    updateUrlFilters({ status: 'all', tag: 'all' });
+                                                    setIsFiltersOpen(false);
+                                                }}
+                                            >
+                                                Reset filters
+                                            </Button>
+                                        </Flex>
+                                    )}
+                                </Box>
+                            )}
+                        </Box>
+
+                        {/* 3. Sort Dropdown */}
                         <select
-                            aria-label="Filter by subject tag"
-                            value={tagFilter}
-                            onChange={(e) => setTagFilter(e.target.value as TagFilter)}
+                            aria-label="Sort library"
+                            value={urlFilters.sort}
+                            onChange={(e) =>
+                                updateUrlFilters({ sort: e.target.value as LibrarySort })
+                            }
                             style={{
+                                height: '40px',
                                 backgroundColor: 'var(--bg-secondary)',
                                 color: 'var(--text-primary)',
                                 border: '1px solid var(--border-color)',
                                 borderRadius: '8px',
-                                padding: '6px 10px',
-                                fontSize: '12px',
+                                padding: '0 12px',
+                                fontSize: '13px',
                                 cursor: 'pointer',
-                                outline: 'none',
                             }}
                         >
-                            <option value="all">All Subjects</option>
-                            {TAG_OPTIONS.map((t) => (
-                                <option key={t.value} value={t.value}>
-                                    {t.label}
+                            {SORT_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                    {opt.label}
                                 </option>
                             ))}
                         </select>
 
-                        <select
-                            aria-label="Sort library"
-                            value={sortBy}
-                            onChange={(e) => setSortBy(e.target.value as LibrarySort)}
-                            style={{
-                                backgroundColor: 'var(--bg-secondary)',
-                                color: 'var(--text-primary)',
-                                border: '1px solid var(--border-color)',
-                                borderRadius: '8px',
-                                padding: '6px 10px',
-                                fontSize: '12px',
-                                cursor: 'pointer',
-                                outline: 'none',
-                            }}
+                        {/* 4. Add Button */}
+                        <Button
+                            type="button"
+                            size="md"
+                            bg="var(--accent)"
+                            color="var(--bg-primary)"
+                            _hover={{ bg: 'var(--accent-hover)' }}
+                            onClick={() => setIsAddOpen(true)}
+                            px={4}
+                            gap={1.5}
+                            fontWeight="600"
+                            flexShrink={0}
+                            title="Add video or playlist (Ctrl/Cmd+Shift+A)"
                         >
-                            <option value="recent">Sort: Recently Added</option>
-                            <option value="recently_watched">Sort: Recently Watched</option>
-                            <option value="progress">Sort: Progress</option>
-                            <option value="title">Sort: Title (A–Z)</option>
-                            <option value="duration">Sort: Duration</option>
-                        </select>
+                            <Plus size={16} />
+                            Add
+                        </Button>
                     </Flex>
                 </Flex>
 
-                {/* Section Divider */}
-                <Flex align="center" gap={3} mb={5}>
-                    <Box flex={1} h="1px" bg="var(--border-color)" />
-                    <Text
-                        fontSize="xs"
-                        fontWeight="600"
-                        color="var(--text-muted)"
-                        textTransform="uppercase"
-                        letterSpacing="0.08em"
-                        flexShrink={0}
-                    >
-                        Your Library
-                    </Text>
-                    <Box flex={1} h="1px" bg="var(--border-color)" />
-                </Flex>
+                {/* Active Filter Chips */}
+                {activeFilterCount > 0 && (
+                    <Flex align="center" gap={2} wrap="wrap" mb={5}>
+                        {urlFilters.status !== 'all' && (
+                            <Flex
+                                align="center"
+                                gap={1.5}
+                                px={2.5}
+                                py={1}
+                                borderRadius="full"
+                                bg="var(--bg-secondary)"
+                                borderWidth="1px"
+                                borderColor="var(--border-color)"
+                                fontSize="xs"
+                                color="var(--text-primary)"
+                            >
+                                <Text>Status: {getStatusLabel(urlFilters.status)}</Text>
+                                <IconButton
+                                    type="button"
+                                    aria-label={`Remove status filter ${getStatusLabel(urlFilters.status)}`}
+                                    size="2xs"
+                                    variant="ghost"
+                                    color="var(--text-secondary)"
+                                    _hover={{ color: 'var(--text-primary)', bg: 'var(--bg-hover)' }}
+                                    onClick={() => updateUrlFilters({ status: 'all' })}
+                                >
+                                    <X size={12} />
+                                </IconButton>
+                            </Flex>
+                        )}
+                        {urlFilters.tag !== 'all' && (
+                            <Flex
+                                align="center"
+                                gap={1.5}
+                                px={2.5}
+                                py={1}
+                                borderRadius="full"
+                                bg="var(--bg-secondary)"
+                                borderWidth="1px"
+                                borderColor="var(--border-color)"
+                                fontSize="xs"
+                                color="var(--text-primary)"
+                            >
+                                <Text>Subject: {getTagLabel(urlFilters.tag)}</Text>
+                                <IconButton
+                                    type="button"
+                                    aria-label={`Remove subject filter ${getTagLabel(urlFilters.tag)}`}
+                                    size="2xs"
+                                    variant="ghost"
+                                    color="var(--text-secondary)"
+                                    _hover={{ color: 'var(--text-primary)', bg: 'var(--bg-hover)' }}
+                                    onClick={() => updateUrlFilters({ tag: 'all' })}
+                                >
+                                    <X size={12} />
+                                </IconButton>
+                            </Flex>
+                        )}
+                        <Button
+                            type="button"
+                            size="xs"
+                            variant="ghost"
+                            color="var(--text-secondary)"
+                            _hover={{ color: 'var(--text-primary)', bg: 'var(--bg-hover)' }}
+                            onClick={handleResetFilters}
+                        >
+                            Clear all
+                        </Button>
+                    </Flex>
+                )}
 
-                {/* Main Library Grid */}
-                <LibraryGrid
-                    items={orderedItems}
-                    searchQuery={query}
-                    isLoading={isLoading}
-                    activeFilter={activeFilter}
-                    hasAnyItems={hasAnyLibraryItems}
-                    onResetFilters={handleResetFilters}
-                    onUpdate={() => void loadData()}
-                    actions={actions}
-                />
+                {/* Continue Watching Section (hidden when empty or when searching/filtering) */}
+                {!hasSearchOrFilters && !showOnboarding && (
+                    <ContinueWatchingSection items={continueWatchingItems} />
+                )}
+
+                {/* First-Run Onboarding or Main Library Grid */}
+                {showOnboarding ? (
+                    <OnboardingWelcome
+                        isOnline={isOnline}
+                        isLoadingSample={isLoadingSample}
+                        onPasteLink={() => setIsAddOpen(true)}
+                        onTrySample={() => void handleTrySample()}
+                        onDismiss={handleDismissOnboarding}
+                    />
+                ) : (
+                    <LibraryGrid
+                        items={orderedItems}
+                        searchQuery={effectiveQuery.trim()}
+                        isLoading={isLoading}
+                        activeFilter={urlFilters.status}
+                        hasAnyItems={hasAnyLibraryItems}
+                        isOnline={isOnline}
+                        onResetFilters={handleResetFilters}
+                        onOpenAdd={() => setIsAddOpen(true)}
+                        onUpdate={() => void loadData()}
+                        actions={actions}
+                    />
+                )}
             </Box>
+
+            {/* Mobile Filter Bottom Sheet */}
+            {!isDesktop && (
+                <MobileBottomSheet
+                    open={isFiltersOpen}
+                    title="Filter Library"
+                    onClose={() => setIsFiltersOpen(false)}
+                >
+                    <Flex direction="column" gap={5}>
+                        {renderFilterFields(
+                            draftStatus,
+                            draftTag,
+                            setDraftStatus,
+                            setDraftTag,
+                        )}
+                        <Flex gap={2.5} pt={2}>
+                            <Button
+                                type="button"
+                                flex={1}
+                                variant="outline"
+                                borderColor="var(--border-color)"
+                                color="var(--text-primary)"
+                                _hover={{ bg: 'var(--bg-hover)' }}
+                                onClick={handleResetMobileFilters}
+                            >
+                                Reset
+                            </Button>
+                            <Button
+                                type="button"
+                                flex={1}
+                                bg="var(--accent)"
+                                color="var(--bg-primary)"
+                                _hover={{ bg: 'var(--accent-hover)' }}
+                                onClick={handleApplyMobileFilters}
+                                fontWeight="600"
+                            >
+                                Apply
+                            </Button>
+                        </Flex>
+                    </Flex>
+                </MobileBottomSheet>
+            )}
+
+            {/* Add Video/Playlist Dialog (Desktop) / Bottom Sheet (Mobile) */}
+            {isDesktop ? (
+                <DialogRoot
+                    open={isAddOpen}
+                    onOpenChange={(e) => {
+                        if (!e.open) setIsAddOpen(false);
+                    }}
+                    placement="center"
+                    size="md"
+                >
+                    <DialogContent
+                        bg="var(--bg-secondary)"
+                        borderColor="var(--border-color)"
+                        borderWidth="1px"
+                        borderRadius="xl"
+                        boxShadow="xl"
+                        p={5}
+                    >
+                        <DialogHeader pt={0} pb={3} pr={8}>
+                            <DialogTitle color="var(--text-primary)" fontSize="md" fontWeight="600">
+                                Add YouTube Video or Playlist
+                            </DialogTitle>
+                        </DialogHeader>
+                        <DialogCloseTrigger
+                            top={4}
+                            right={4}
+                            color="var(--text-secondary)"
+                            _hover={{ color: 'var(--text-primary)', bg: 'var(--bg-hover)' }}
+                        />
+                        <DialogBody p={0}>
+                            <Text fontSize="xs" color="var(--text-secondary)" mb={3}>
+                                Paste a YouTube video URL, playlist URL, or 11-character video ID.
+                            </Text>
+                            <AddVideoForm
+                                autoFocus={isAddOpen}
+                                onAdded={() => {
+                                    markOnboardingDone();
+                                    setOnboardingDismissed(true);
+                                    setIsAddOpen(false);
+                                    void loadData();
+                                }}
+                            />
+                        </DialogBody>
+                    </DialogContent>
+                </DialogRoot>
+            ) : (
+                <MobileBottomSheet
+                    open={isAddOpen}
+                    title="Add Video or Playlist"
+                    onClose={() => setIsAddOpen(false)}
+                >
+                    <Text fontSize="xs" color="var(--text-secondary)" mb={3}>
+                        Paste a YouTube video URL, playlist URL, or video ID.
+                    </Text>
+                    <AddVideoForm
+                        autoFocus={isAddOpen}
+                        onAdded={() => {
+                            markOnboardingDone();
+                            setOnboardingDismissed(true);
+                            setIsAddOpen(false);
+                            void loadData();
+                        }}
+                    />
+                </MobileBottomSheet>
+            )}
 
             <ClipboardAddDialog
                 content={detectedContent}

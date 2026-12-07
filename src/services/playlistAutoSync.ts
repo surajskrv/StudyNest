@@ -8,6 +8,8 @@ import {
 } from '../db/db';
 import { safeGetStorage, safeSetStorage } from '../utils/storage';
 import { showActionToast, showErrorToast, showSuccessToast } from '../utils/toast';
+import { notifyCrossTabDbChange } from './crossTab';
+import { withTabLock } from './tabLock';
 import {
     ApiHttpError,
     fetchPlaylistSyncItems,
@@ -138,6 +140,7 @@ export async function syncPlaylistById(
 
         if (videosToAdd.length > 0) {
             await db.videos.bulkPut(videosToAdd);
+            notifyCrossTabDbChange('library');
         }
 
         await updatePlaylistSyncSettings(playlistId, {
@@ -219,24 +222,26 @@ export async function runDuePlaylistSyncs(): Promise<void> {
 
     isSyncBatchRunning = true;
     try {
-        const playlists = await getPlaylists();
-        const due = playlists.filter((p) => {
-            const backoffUntil = failureMap.get(p.id)?.backoffUntilMs ?? 0;
-            return isPlaylistDueForSync(p, Date.now(), backoffUntil);
-        });
+        await withTabLock('playlist-auto-sync', async () => {
+            const playlists = await getPlaylists();
+            const due = playlists.filter((p) => {
+                const backoffUntil = failureMap.get(p.id)?.backoffUntilMs ?? 0;
+                return isPlaylistDueForSync(p, Date.now(), backoffUntil);
+            });
 
-        for (let i = 0; i < due.length; i++) {
-            const pl = due[i];
-            if (!pl) continue;
-            if (typeof navigator !== 'undefined' && navigator.onLine === false) break;
+            for (let i = 0; i < due.length; i++) {
+                const pl = due[i];
+                if (!pl) continue;
+                if (typeof navigator !== 'undefined' && navigator.onLine === false) break;
 
-            const result = await syncPlaylistById(pl.id, { manual: false });
-            if (result.quotaExceeded) break;
+                const result = await syncPlaylistById(pl.id, { manual: false });
+                if (result.quotaExceeded) break;
 
-            if (i < due.length - 1) {
-                await sleep(400);
+                if (i < due.length - 1) {
+                    await sleep(400);
+                }
             }
-        }
+        });
     } finally {
         isSyncBatchRunning = false;
     }

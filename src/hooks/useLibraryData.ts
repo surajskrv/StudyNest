@@ -22,6 +22,7 @@ import {
     undoPendingDelete,
 } from '../services/pendingDeletes';
 import { PLAYLIST_SYNCED_EVENT } from '../services/playlistAutoSync';
+import { subscribeCrossTabDbChange } from '../services/crossTab';
 import { showErrorToast, showSuccessToast, showUndoToast } from '../utils/toast';
 
 export interface LibraryActions {
@@ -90,6 +91,12 @@ export function useLibraryData() {
         };
         window.addEventListener(PLAYLIST_SYNCED_EVENT, handlePlaylistSynced);
         return () => window.removeEventListener(PLAYLIST_SYNCED_EVENT, handlePlaylistSynced);
+    }, [loadData]);
+
+    useEffect(() => {
+        return subscribeCrossTabDbChange(() => {
+            void loadData();
+        });
     }, [loadData]);
 
     useEffect(() => {

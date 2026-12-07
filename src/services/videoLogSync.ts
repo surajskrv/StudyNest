@@ -5,6 +5,7 @@ import { splitSessionByLocalDay } from '../utils/studyStats';
 import { getSupabaseClient } from './supabaseClient';
 import { makeVideoLogKey } from './videoLogMerge';
 import { isValidVideoWatchEntry, type VideoWatchEntry } from './videoLogTypes';
+import { withTabLock } from './tabLock';
 
 type SyncState = 'idle' | 'queued' | 'syncing' | 'error';
 
@@ -286,32 +287,40 @@ export async function flushVideoLogsNow(): Promise<FlushResult> {
     const pendingEntries = Array.from(dirtyMap.values());
 
     try {
-        const { error } = await supabase.rpc('merge_video_logs', {
-            new_logs: pendingEntries,
+        const lockOutcome = await withTabLock<FlushResult>('video-log-sync', async () => {
+            const { error } = await supabase.rpc('merge_video_logs', {
+                new_logs: pendingEntries,
+            });
+
+            if (error) throw error;
+
+            removeFlushedEntries(pendingEntries);
+
+            status = {
+                ...status,
+                state: dirtyMap.size > 0 ? 'queued' : 'idle',
+                lastSyncedAt: new Date().toISOString(),
+                lastError: null,
+            };
+            emitStatus();
+
+            clearRetryTimer();
+            retryDelayMs = RETRY_MIN_MS;
+
+            if (dirtyMap.size === 0) {
+                clearPeriodicFlush();
+            } else {
+                schedulePeriodicFlush();
+            }
+
+            return { ok: true, reason: 'synced' };
         });
 
-        if (error) throw error;
-
-        removeFlushedEntries(pendingEntries);
-
-        status = {
-            ...status,
-            state: dirtyMap.size > 0 ? 'queued' : 'idle',
-            lastSyncedAt: new Date().toISOString(),
-            lastError: null,
-        };
-        emitStatus();
-
-        clearRetryTimer();
-        retryDelayMs = RETRY_MIN_MS;
-
-        if (dirtyMap.size === 0) {
-            clearPeriodicFlush();
-        } else {
-            schedulePeriodicFlush();
+        if (!lockOutcome.acquired) {
+            setState(dirtyMap.size > 0 ? 'queued' : 'idle');
+            return { ok: false, reason: 'error' };
         }
-
-        return { ok: true, reason: 'synced' };
+        return lockOutcome.result ?? { ok: true, reason: 'synced' };
     } catch (error) {
         const message = error instanceof Error ? error.message : 'Unknown sync error';
         if (typeof navigator !== 'undefined' && navigator.onLine === false) {

@@ -36,6 +36,7 @@ import { VirtualizedGrid } from '../components/ui/VirtualizedGrid';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { CompactErrorFallback, ErrorBoundary } from '../components/ErrorBoundary';
 import { importPlaylist } from '../services/youtube';
+import { subscribeCrossTabDbChange } from '../services/crossTab';
 
 export function PlaylistPage() {
     const { playlistId } = useParams<{ playlistId: string }>();
@@ -101,6 +102,12 @@ export function PlaylistPage() {
         window.addEventListener(PLAYLIST_SYNCED_EVENT, handleSynced);
         return () => window.removeEventListener(PLAYLIST_SYNCED_EVENT, handleSynced);
     }, [playlistId, loadData]);
+
+    useEffect(() => {
+        return subscribeCrossTabDbChange(() => {
+            void loadData();
+        });
+    }, [loadData]);
 
     const sortedVideos = useMemo(() => {
         return [...videos].sort((a, b) => a.sortOrder - b.sortOrder);

@@ -25,6 +25,8 @@ import {
     useSwUpdate,
 } from './services/swUpdate';
 import { clearChunkFailureAndRetry, useChunkFailure } from './services/chunkRecovery';
+import { useDbHealth } from './db/dbHealth';
+import { DbRecoveryScreen } from './db/DbRecoveryScreen';
 
 function InstallBanner() {
     const { canPrompt, promptInstall, dismiss } = useInstallPrompt();
@@ -259,12 +261,15 @@ function AppContent() {
 
 export default function App() {
     const chunkFailure = useChunkFailure();
+    const dbHealth = useDbHealth();
 
     return (
         <ChakraProvider value={defaultSystem}>
             <ErrorBoundary>
                 {chunkFailure ? (
                     <ChunkFailureScreen message={chunkFailure.message} />
+                ) : dbHealth.status !== 'ok' ? (
+                    <DbRecoveryScreen health={dbHealth} />
                 ) : (
                     <BrowserRouter>
                         <AppContent />

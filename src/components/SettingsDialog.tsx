@@ -22,6 +22,7 @@ import {
     getDailyGoalMinutes,
     setDailyGoalMinutes,
 } from '../utils/studyStats';
+import { SettingsDataSection } from './SettingsDataSection';
 
 interface SettingsDialogProps {
     open: boolean;
@@ -178,6 +179,8 @@ export function SettingsDialog({
                             );
                         })}
                     </Flex>
+
+                    <SettingsDataSection dialogOpen={open} />
 
                     <Text fontSize="sm" color="var(--text-secondary)" mb={2}>Debug</Text>
                     <Flex align="center" justify="space-between" mb={isDebugVisible ? 3 : 0}>

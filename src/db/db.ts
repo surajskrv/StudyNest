@@ -1,5 +1,12 @@
 import Dexie, { type Table } from 'dexie';
 import { bucketSessionsByLocalDay } from '../utils/studyStats';
+import {
+    sanitizePlaylist,
+    sanitizeStudySession,
+    sanitizeVideo,
+    sanitizeVideoNote,
+} from './sanitize';
+import { notifyCrossTabDbChange } from '../services/crossTab';
 
 // ─── Type Definitions ────────────────────────────────────────────────
 
@@ -241,15 +248,19 @@ export const db = new StudyNestDB();
 // ─── Repository Helpers ──────────────────────────────────────────────
 
 export async function getVideos(): Promise<Video[]> {
-    return db.videos.orderBy('sortOrder').toArray();
+    const rows = await db.videos.orderBy('sortOrder').toArray();
+    return rows.map(sanitizeVideo).filter((v): v is Video => v !== null);
 }
 
 export async function getVideoById(id: string): Promise<Video | undefined> {
-    return db.videos.get(id);
+    const row = await db.videos.get(id);
+    if (!row) return undefined;
+    return sanitizeVideo(row) ?? undefined;
 }
 
 export async function updateVideoTag(id: string, tag: VideoTag): Promise<void> {
     await db.videos.update(id, { tag });
+    notifyCrossTabDbChange('library');
 }
 
 export async function toggleVideoFavorite(id: string): Promise<boolean> {
@@ -257,6 +268,7 @@ export async function toggleVideoFavorite(id: string): Promise<boolean> {
     if (!video) return false;
     const newFav = !video.favorite;
     await db.videos.update(id, { favorite: newFav });
+    notifyCrossTabDbChange('library');
     return newFav;
 }
 
@@ -265,6 +277,7 @@ export async function togglePlaylistFavorite(id: string): Promise<boolean> {
     if (!playlist) return false;
     const newFav = !playlist.favorite;
     await db.playlists.update(id, { favorite: newFav });
+    notifyCrossTabDbChange('library');
     return newFav;
 }
 
@@ -273,11 +286,13 @@ export async function toggleVideoWatched(id: string): Promise<boolean> {
     if (!video) return false;
     const newVal = !video.watched;
     await db.videos.update(id, { watched: newVal });
+    notifyCrossTabDbChange('library');
     return newVal;
 }
 
 export async function setVideoWatched(id: string, watched: boolean): Promise<void> {
     await db.videos.update(id, { watched });
+    notifyCrossTabDbChange('library');
 }
 
 export async function updateVideoLastPosition(id: string, lastPositionSeconds: number): Promise<void> {
@@ -295,6 +310,7 @@ export async function updatePlaylistSyncSettings(
     patch: Partial<Pick<Playlist, 'autoSync' | 'syncIntervalMinutes' | 'unavailable' | 'lastSyncedAt' | 'removedVideoIds'>>,
 ): Promise<void> {
     await db.playlists.update(id, patch);
+    notifyCrossTabDbChange('library');
 }
 
 export async function togglePlaylistWatched(id: string): Promise<boolean> {
@@ -302,6 +318,7 @@ export async function togglePlaylistWatched(id: string): Promise<boolean> {
     if (!playlist) return false;
     const newVal = !playlist.watched;
     await db.playlists.update(id, { watched: newVal });
+    notifyCrossTabDbChange('library');
     return newVal;
 }
 
@@ -328,18 +345,23 @@ export async function deleteVideo(id: string): Promise<void> {
         await db.videoNotes.where('videoId').equals(id).delete();
         await db.videos.delete(id);
     });
+    notifyCrossTabDbChange('library');
 }
 
 export async function getVideosByPlaylist(playlistId: string): Promise<Video[]> {
-    return db.videos.where('playlistId').equals(playlistId).sortBy('sortOrder');
+    const rows = await db.videos.where('playlistId').equals(playlistId).sortBy('sortOrder');
+    return rows.map(sanitizeVideo).filter((v): v is Video => v !== null);
 }
 
 export async function getPlaylists(): Promise<Playlist[]> {
-    return db.playlists.orderBy('sortOrder').toArray();
+    const rows = await db.playlists.orderBy('sortOrder').toArray();
+    return rows.map(sanitizePlaylist).filter((p): p is Playlist => p !== null);
 }
 
 export async function getPlaylistById(id: string): Promise<Playlist | undefined> {
-    return db.playlists.get(id);
+    const row = await db.playlists.get(id);
+    if (!row) return undefined;
+    return sanitizePlaylist(row) ?? undefined;
 }
 
 export interface PlaylistDeletionSummary {
@@ -381,6 +403,7 @@ export async function deletePlaylistKeepVideos(id: string): Promise<void> {
         });
         await db.playlists.delete(id);
     });
+    notifyCrossTabDbChange('library');
 }
 
 export async function deletePlaylistWithVideos(id: string): Promise<void> {
@@ -398,19 +421,22 @@ export async function deletePlaylistWithVideos(id: string): Promise<void> {
         await db.videos.where('playlistId').equals(id).delete();
         await db.playlists.delete(id);
     });
+    notifyCrossTabDbChange('library');
 }
 
 export async function getStudySessions(): Promise<StudySession[]> {
-    return db.studySessions.orderBy('startTime').toArray();
+    const rows = await db.studySessions.orderBy('startTime').toArray();
+    return rows.map(sanitizeStudySession).filter((s): s is StudySession => s !== null);
 }
 
 export async function getSessionsByVideoId(videoId: string): Promise<StudySession[]> {
-    return db.studySessions.where('videoId').equals(videoId).toArray();
+    const rows = await db.studySessions.where('videoId').equals(videoId).toArray();
+    return rows.map(sanitizeStudySession).filter((s): s is StudySession => s !== null);
 }
 
 /** Latest study session timestamp (ms) keyed by videoId */
 export async function getLatestActivityByVideo(): Promise<Record<string, number>> {
-    const sessions = await db.studySessions.toArray();
+    const sessions = await getStudySessions();
     const latest: Record<string, number> = {};
     for (const session of sessions) {
         const ts = Date.parse(session.endTime || session.startTime);
@@ -423,7 +449,7 @@ export async function getLatestActivityByVideo(): Promise<Record<string, number>
 
 /** Aggregate study minutes per day for heatmap */
 export async function getDailyStudyMinutes(): Promise<{ date: string; totalMinutes: number }[]> {
-    const sessions = await db.studySessions.toArray();
+    const sessions = await getStudySessions();
     const dayMap = bucketSessionsByLocalDay(sessions);
 
     return Array.from(dayMap.entries())
@@ -438,9 +464,125 @@ export async function addVideoNote(note: VideoNote): Promise<void> {
 }
 
 export async function getVideoNotes(videoId: string): Promise<VideoNote[]> {
-    return db.videoNotes.where('videoId').equals(videoId).sortBy('timestampSeconds');
+    const rows = await db.videoNotes.where('videoId').equals(videoId).sortBy('timestampSeconds');
+    return rows.map(sanitizeVideoNote).filter((n): n is VideoNote => n !== null);
 }
 
 export async function deleteVideoNote(id: string): Promise<void> {
     await db.videoNotes.delete(id);
+}
+
+export interface RepairReport {
+    repairedVideos: number;
+    repairedSessions: number;
+    repairedNotes: number;
+    removedOrphanNotes: number;
+    removedOrphanSessions: number;
+    removedOrphanEvents: number;
+}
+
+export async function repairDatabaseData(targetDb: StudyNestDB = db): Promise<RepairReport> {
+    const report: RepairReport = {
+        repairedVideos: 0,
+        repairedSessions: 0,
+        repairedNotes: 0,
+        removedOrphanNotes: 0,
+        removedOrphanSessions: 0,
+        removedOrphanEvents: 0,
+    };
+
+    await targetDb.transaction(
+        'rw',
+        [
+            targetDb.videos,
+            targetDb.playlists,
+            targetDb.studySessions,
+            targetDb.sessionEvents,
+            targetDb.videoNotes,
+        ],
+        async () => {
+            const [rawVideos, rawSessions, rawNotes, rawEvents] = await Promise.all([
+                targetDb.videos.toArray(),
+                targetDb.studySessions.toArray(),
+                targetDb.videoNotes.toArray(),
+                targetDb.sessionEvents.toArray(),
+            ]);
+
+            const validVideoIds = new Set<string>();
+            const videosToPut: Video[] = [];
+            const badVideoIds: string[] = [];
+
+            for (const row of rawVideos) {
+                const cleaned = sanitizeVideo(row);
+                if (!cleaned) {
+                    if (typeof (row as { id?: unknown }).id === 'string') {
+                        badVideoIds.push((row as { id: string }).id);
+                    }
+                    continue;
+                }
+                validVideoIds.add(cleaned.id);
+                if (JSON.stringify(row) !== JSON.stringify(cleaned)) {
+                    videosToPut.push(cleaned);
+                    report.repairedVideos++;
+                }
+            }
+            if (videosToPut.length > 0) await targetDb.videos.bulkPut(videosToPut);
+            if (badVideoIds.length > 0) await targetDb.videos.bulkDelete(badVideoIds);
+
+            const validSessionIds = new Set<string>();
+            const sessionsToPut: StudySession[] = [];
+            const sessionsToDelete: string[] = [];
+
+            for (const row of rawSessions) {
+                const cleaned = sanitizeStudySession(row);
+                if (!cleaned || !validVideoIds.has(cleaned.videoId)) {
+                    if (typeof (row as { id?: unknown }).id === 'string') {
+                        sessionsToDelete.push((row as { id: string }).id);
+                    }
+                    report.removedOrphanSessions++;
+                    continue;
+                }
+                validSessionIds.add(cleaned.id);
+                if (JSON.stringify(row) !== JSON.stringify(cleaned)) {
+                    sessionsToPut.push(cleaned);
+                    report.repairedSessions++;
+                }
+            }
+            if (sessionsToPut.length > 0) await targetDb.studySessions.bulkPut(sessionsToPut);
+            if (sessionsToDelete.length > 0) await targetDb.studySessions.bulkDelete(sessionsToDelete);
+
+            const notesToPut: VideoNote[] = [];
+            const notesToDelete: string[] = [];
+            for (const row of rawNotes) {
+                const cleaned = sanitizeVideoNote(row);
+                if (!cleaned || !validVideoIds.has(cleaned.videoId)) {
+                    if (typeof (row as { id?: unknown }).id === 'string') {
+                        notesToDelete.push((row as { id: string }).id);
+                    }
+                    report.removedOrphanNotes++;
+                    continue;
+                }
+                if (JSON.stringify(row) !== JSON.stringify(cleaned)) {
+                    notesToPut.push(cleaned);
+                    report.repairedNotes++;
+                }
+            }
+            if (notesToPut.length > 0) await targetDb.videoNotes.bulkPut(notesToPut);
+            if (notesToDelete.length > 0) await targetDb.videoNotes.bulkDelete(notesToDelete);
+
+            const eventsToDelete: number[] = [];
+            for (const ev of rawEvents) {
+                if (!validSessionIds.has(ev.sessionId) && typeof ev.id === 'number') {
+                    eventsToDelete.push(ev.id);
+                    report.removedOrphanEvents++;
+                }
+            }
+            if (eventsToDelete.length > 0) {
+                await targetDb.sessionEvents.bulkDelete(eventsToDelete);
+            }
+        },
+    );
+
+    notifyCrossTabDbChange('library');
+    return report;
 }

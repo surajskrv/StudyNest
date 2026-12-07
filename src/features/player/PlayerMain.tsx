@@ -60,6 +60,7 @@ interface PlayerMainProps {
     onToggleMiniPlayer?: () => void;
     onToggleFullscreen: () => void;
     onBackToLibrary?: () => void;
+    onRemoveVideo?: () => void;
 }
 
 export function PlayerMain({
@@ -115,6 +116,7 @@ export function PlayerMain({
     onToggleMiniPlayer,
     onToggleFullscreen,
     onBackToLibrary,
+    onRemoveVideo,
 }: PlayerMainProps) {
     const clickTimeoutRef = useRef<number | null>(null);
 
@@ -155,10 +157,13 @@ export function PlayerMain({
                 <PlayerEmbed
                     videoId={videoId}
                     isFullscreen={isFullscreen}
+                    hasNext={hasNext}
                     onPlayerReady={onPlayerReady}
                     onPlayerDestroy={onPlayerDestroy}
                     onStateChange={onStateChange}
                     onPlaybackRateChange={onPlaybackRateChange}
+                    onRemoveVideo={onRemoveVideo}
+                    onNextVideo={onNextVideo}
                 />
             </ErrorBoundary>
 

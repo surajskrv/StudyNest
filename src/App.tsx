@@ -53,6 +53,7 @@ import { DbRecoveryScreen } from './db/DbRecoveryScreen';
 import { flushQueuedOfflineLinks } from './services/offlineAddQueue';
 import { notifyCrossTabDbChange } from './services/crossTab';
 import { showSuccessToast } from './utils/toast';
+import { recoverStaleOpenSession } from './hooks/sessionAccounting';
 
 function InstallBanner() {
     const { canPrompt, promptInstall, dismiss } = useInstallPrompt();
@@ -241,6 +242,9 @@ function AppContent() {
     useEffect(() => initializeVideoLogSync(), []);
     useEffect(() => initializePlaylistAutoSync((path) => navigate(path)), [navigate]);
     useEffect(() => scheduleIdleRoutePrefetch(), []);
+    useEffect(() => {
+        void recoverStaleOpenSession();
+    }, []);
 
     useEffect(() => {
         if (prevPathRef.current !== location.pathname) {

@@ -2,7 +2,8 @@ import { Suspense, lazy, useState, useEffect, useLayoutEffect, useRef, useCallba
 import { useParams, useNavigate } from 'react-router-dom';
 import { Box, Button, Flex, Heading, Text, useBreakpointValue } from '@chakra-ui/react';
 import { Maximize2, Plus, VideoOff } from 'lucide-react';
-import type { Video, VideoNote } from '../db/db';
+import { deleteVideo, type Video, type VideoNote } from '../db/db';
+import { notifyCrossTabDbChange } from '../services/crossTab';
 import type { YouTubePlayer } from '../features/player/PlayerEmbed';
 import { PlayerHeader } from '../features/player/PlayerHeader';
 import { FocusModeBar } from '../features/player/FocusModeBar';
@@ -160,6 +161,22 @@ export function PlayerPage() {
         void saveCurrentPosition(playerRef.current);
         navigate(backDestination);
     }, [saveCurrentPosition, navigate, backDestination]);
+
+    const handleRemoveCurrentVideo = useCallback(async () => {
+        if (!videoId) return;
+        try {
+            await deleteVideo(videoId);
+            notifyCrossTabDbChange('library');
+            showSuccessToast('Removed from library');
+            if (nextVideo) {
+                navigate(`/watch/${nextVideo.id}`);
+            } else {
+                navigate(backDestination);
+            }
+        } catch {
+            showErrorToast('Could not remove video from library');
+        }
+    }, [videoId, nextVideo, navigate, backDestination]);
 
     if (!videoId) {
         return (
@@ -469,6 +486,7 @@ export function PlayerPage() {
                                 onToggleMiniPlayer={() => setMiniPlayer((prev) => !prev)}
                                 onToggleFullscreen={() => void player.toggleFullscreen()}
                                 onBackToLibrary={handleConfirmLeave}
+                                onRemoveVideo={() => void handleRemoveCurrentVideo()}
                             />
                         </Box>
 

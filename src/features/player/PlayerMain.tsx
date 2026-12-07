@@ -36,6 +36,7 @@ interface PlayerMainProps {
     onBumpHud: () => void;
     onHideHud: () => void;
     onPlayerReady: (player: YouTubePlayer) => void;
+    onPlayerDestroy?: () => void;
     onStateChange: (state: number) => void;
     onPlaybackRateChange: (rate: number) => void;
     onTogglePlayPause: () => void;
@@ -90,6 +91,7 @@ export function PlayerMain({
     onBumpHud,
     onHideHud,
     onPlayerReady,
+    onPlayerDestroy,
     onStateChange,
     onPlaybackRateChange,
     onTogglePlayPause,
@@ -143,6 +145,7 @@ export function PlayerMain({
                 videoId={videoId}
                 isFullscreen={isFullscreen}
                 onPlayerReady={onPlayerReady}
+                onPlayerDestroy={onPlayerDestroy}
                 onStateChange={onStateChange}
                 onPlaybackRateChange={onPlaybackRateChange}
             />

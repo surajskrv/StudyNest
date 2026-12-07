@@ -15,6 +15,7 @@ import {
     sanitizeVideo,
     sanitizeVideoNote,
 } from './sanitize';
+import { recomputeDailyStats } from './dailyStats';
 import { safeGetStorage, safeSetStorage } from '../utils/storage';
 import { toDateString } from '../utils/date';
 import { notifyCrossTabDbChange } from '../services/crossTab';
@@ -343,6 +344,7 @@ export async function importBackup(
             targetDb.studySessions,
             targetDb.sessionEvents,
             targetDb.videoNotes,
+            targetDb.dailyStats,
         ],
         async () => {
             if (mode === 'replace') {
@@ -366,6 +368,9 @@ export async function importBackup(
                     playbackRate: ev.playbackRate,
                 }));
                 await chunkedBulkAdd(targetDb.sessionEvents, cleanEvents);
+                const rebuilt = recomputeDailyStats(backup.studySessions, backup.videos);
+                await targetDb.dailyStats.clear();
+                await chunkedBulkPut(targetDb.dailyStats, rebuilt);
                 return;
             }
 
@@ -415,6 +420,14 @@ export async function importBackup(
             await chunkedBulkPut(targetDb.studySessions, mergedSessions);
             await chunkedBulkPut(targetDb.videoNotes, mergedNotes);
             await chunkedBulkAdd(targetDb.sessionEvents, newEvents);
+
+            const [finalSessions, finalVideos] = await Promise.all([
+                targetDb.studySessions.toArray(),
+                targetDb.videos.toArray(),
+            ]);
+            const rebuilt = recomputeDailyStats(finalSessions, finalVideos);
+            await targetDb.dailyStats.clear();
+            await chunkedBulkPut(targetDb.dailyStats, rebuilt);
         },
     );
 

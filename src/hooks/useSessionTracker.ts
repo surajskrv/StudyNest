@@ -1,6 +1,11 @@
 import { useEffect, useRef, useCallback } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import { db, type StudySession, type SessionEvent, type SessionEventType } from '../db/db';
+import {
+    saveStudySession,
+    type StudySession,
+    type SessionEvent,
+    type SessionEventType,
+} from '../db/db';
 
 interface PlayerLike {
     getPlayerState(): number;
@@ -97,10 +102,7 @@ export function useSessionTracker(
         state.events = [];
 
         try {
-            await db.studySessions.put(session);
-            if (currentEvents.length > 0) {
-                await db.sessionEvents.bulkAdd(currentEvents);
-            }
+            await saveStudySession(session, currentEvents);
         } catch (error) {
             console.error("Failed to save session to DB:", error);
             // Revert events if save fails

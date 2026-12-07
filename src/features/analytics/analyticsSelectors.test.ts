@@ -4,8 +4,10 @@ import {
     computeDeltaSummary,
     formatBestHourInsight,
     getLocalWeekStart,
+    selectAnalyticsFromDailyStats,
     selectAnalyticsSnapshot,
 } from './analyticsSelectors';
+import { recomputeDailyStats } from '../../db/dailyStats';
 import { toDateString } from '../../utils/date';
 
 function makeLocalSession(
@@ -149,5 +151,34 @@ describe('selectAnalyticsSnapshot', () => {
         });
         expect(snapshot.playlistCompletions[0]?.estimatedFinishLabel).toBe('Not enough data yet');
         expect(formatBestHourInsight(new Array(24).fill(0))).toBe('');
+    });
+
+    it('produces identical analytics snapshots from pre-aggregated dailyStats', () => {
+        const ref = new Date(2026, 11, 9, 22, 0, 0);
+        const sessions: StudySession[] = [
+            makeLocalSession('s0', 'v1', 2026, 12, 2, 19, 0, 1800),
+            makeLocalSession('s1', 'v1', 2026, 12, 7, 19, 0, 1800),
+            makeLocalSession('s2', 'v2', 2026, 12, 8, 19, 30, 3600),
+            makeLocalSession('s3', 'v2', 2026, 12, 9, 20, 0, 2400),
+        ];
+        const fromSessions = selectAnalyticsSnapshot({
+            sessions,
+            videos,
+            playlists,
+            range: '7d',
+            dailyGoalMinutes: 30,
+            referenceDate: ref,
+        });
+        const dailyStats = recomputeDailyStats(sessions, videos);
+        const fromDailyStats = selectAnalyticsFromDailyStats({
+            dailyStats,
+            videos,
+            playlists,
+            range: '7d',
+            dailyGoalMinutes: 30,
+            referenceDate: ref,
+        });
+
+        expect(fromDailyStats).toEqual(fromSessions);
     });
 });

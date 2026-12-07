@@ -78,6 +78,9 @@ export function sanitizeVideo(raw: unknown): Video | null {
         ...(chapters !== undefined ? { chapters } : {}),
         ...(raw.addedBySync !== undefined ? { addedBySync: Boolean(raw.addedBySync) } : {}),
         ...(playbackRate !== undefined ? { playbackRate } : {}),
+        ...(typeof raw.lastStudiedAt === 'string' && !Number.isNaN(Date.parse(raw.lastStudiedAt))
+            ? { lastStudiedAt: raw.lastStudiedAt }
+            : {}),
     };
 }
 

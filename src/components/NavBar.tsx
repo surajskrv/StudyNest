@@ -38,7 +38,7 @@ export function NavBar() {
     const isOnline = useOnlineStatus();
     const { user, isLoading: isAuthLoading, isConfigured } = useAuthSession();
     const syncStatus = useVideoLogSyncStatus();
-    const { currentStreak, todaySeconds, dailyGoalMinutes } = useStudySummary(location.pathname);
+    const { currentStreak, todaySeconds, dailyGoalMinutes } = useStudySummary();
     const [isSyncing, setIsSyncing] = useState(false);
     const [isErrorDialogOpen, setIsErrorDialogOpen] = useState(false);
     const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);

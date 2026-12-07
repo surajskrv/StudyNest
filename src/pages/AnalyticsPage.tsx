@@ -22,9 +22,11 @@ import {
     TrendingUp,
 } from 'lucide-react';
 import {
+    getDailyStats,
     getPlaylists,
-    getStudySessions,
+    getRecentStudySessions,
     getVideos,
+    type DailyStat,
     type Playlist,
     type StudySession,
     type Video,
@@ -33,7 +35,7 @@ import { StatCard } from '../features/analytics/StatCard';
 import {
     loadAnalyticsRange,
     saveAnalyticsRange,
-    selectAnalyticsSnapshot,
+    selectAnalyticsFromDailyStats,
     type AnalyticsRange,
     type DeltaSummary,
 } from '../features/analytics/analyticsSelectors';
@@ -123,7 +125,8 @@ export function AnalyticsPage() {
     const syncStatus = useVideoLogSyncStatus();
     const { todaySeconds, dailyGoalMinutes } = useStudySummary();
 
-    const [sessions, setSessions] = useState<StudySession[]>([]);
+    const [dailyStats, setDailyStats] = useState<DailyStat[]>([]);
+    const [recentSessions, setRecentSessions] = useState<StudySession[]>([]);
     const [videos, setVideos] = useState<Video[]>([]);
     const [playlists, setPlaylists] = useState<Playlist[]>([]);
     const [range, setRange] = useState<AnalyticsRange>(() => loadAnalyticsRange());
@@ -133,16 +136,17 @@ export function AnalyticsPage() {
 
     useEffect(() => {
         let cancelled = false;
-        void Promise.all([getStudySessions(), getVideos(), getPlaylists()])
-            .then(([allSessions, allVideos, allPlaylists]) => {
+        void Promise.all([getDailyStats(), getRecentStudySessions(50), getVideos(), getPlaylists()])
+            .then(([allDailyStats, latestSessions, allVideos, allPlaylists]) => {
                 if (cancelled) return;
                 const pendingVideos = getPendingDeleteIds('video');
                 const pendingPlaylists = getPendingDeleteIds('playlist');
                 const visibleVideos = allVideos.filter((v) => !pendingVideos.has(v.id));
                 const visiblePlaylists = allPlaylists.filter((p) => !pendingPlaylists.has(p.id));
-                const visibleSessions = allSessions.filter((s) => !pendingVideos.has(s.videoId));
+                const visibleSessions = latestSessions.filter((s) => !pendingVideos.has(s.videoId));
 
-                setSessions(visibleSessions);
+                setDailyStats(allDailyStats);
+                setRecentSessions(visibleSessions);
                 setVideos(visibleVideos);
                 setPlaylists(visiblePlaylists);
                 setIsLoading(false);
@@ -163,14 +167,23 @@ export function AnalyticsPage() {
 
     const snapshot = useMemo(
         () =>
-            selectAnalyticsSnapshot({
-                sessions,
+            selectAnalyticsFromDailyStats({
+                dailyStats,
                 videos,
                 playlists,
                 range,
                 dailyGoalMinutes,
             }),
-        [sessions, videos, playlists, range, dailyGoalMinutes],
+        [dailyStats, videos, playlists, range, dailyGoalMinutes],
+    );
+
+    const hasAnyStudyHistory = useMemo(
+        () => recentSessions.length > 0 || dailyStats.some((d) => d.sessionCount > 0 || d.focusedSeconds > 0),
+        [recentSessions, dailyStats],
+    );
+    const totalAllTimeSessions = useMemo(
+        () => dailyStats.reduce((sum, d) => sum + Math.max(0, d.sessionCount), 0),
+        [dailyStats],
     );
 
     const handleSelectRange = (next: AnalyticsRange) => {
@@ -238,7 +251,7 @@ export function AnalyticsPage() {
                         onClick={() => void handleExport()}
                         loading={exporting}
                         loadingText="Exporting..."
-                        disabled={sessions.length === 0}
+                        disabled={!hasAnyStudyHistory}
                         px={4}
                         gap={1.5}
                         w={{ base: '100%', sm: 'auto' }}
@@ -249,7 +262,7 @@ export function AnalyticsPage() {
                 </Flex>
             </Flex>
 
-            {!isLoading && sessions.length === 0 ? (
+            {!isLoading && !hasAnyStudyHistory ? (
                 <Flex
                     direction="column"
                     align="center"
@@ -498,7 +511,7 @@ export function AnalyticsPage() {
                             <BestStudyHoursCard
                                 hourlySeconds={snapshot.hourlySeconds}
                                 insightLabel={snapshot.bestStudyWindowLabel}
-                                totalSessions={sessions.length}
+                                totalSessions={totalAllTimeSessions}
                             />
                         </Suspense>
                     </ErrorBoundary>
@@ -537,11 +550,7 @@ export function AnalyticsPage() {
                     <Box>
                         <Heading size="sm" mb={3} color="var(--text-primary)">Recent Sessions</Heading>
                         <Box display="flex" flexDirection="column" gap={2}>
-                            {sessions
-                                .slice()
-                                .reverse()
-                                .slice(0, 20)
-                                .map((session) => (
+                            {recentSessions.slice(0, 50).map((session) => (
                                     <RouterLink key={session.id} to={`/watch/${session.videoId}`}>
                                         <Flex
                                             align={{ base: 'flex-start', sm: 'center' }}

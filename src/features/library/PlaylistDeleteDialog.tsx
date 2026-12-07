@@ -144,11 +144,11 @@ export function PlaylistDeleteDialog({
                                     {summary.sessionCount === 1 ? 'session' : 'sessions'} (
                                     {studyTimeLabel})
                                 </Text>{' '}
-                                of study history. Your analytics will change.
+                                of study history. Daily study time and streak history remain in Analytics.
                             </Text>
                         ) : (
                             <Text color="var(--text-secondary)" fontSize="sm" lineHeight="1.6">
-                                This deletes &ldquo;{playlistTitle}&rdquo; and all of its videos, notes, and study sessions. Your analytics will change.
+                                This deletes &ldquo;{playlistTitle}&rdquo; and all of its videos and notes. Daily study time and streak history remain in Analytics.
                             </Text>
                         )}
                     </Box>

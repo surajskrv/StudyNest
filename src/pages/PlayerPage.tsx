@@ -64,7 +64,7 @@ export function PlayerPage() {
     const { strictFocus, theaterMode, toggleStrictFocus, toggleTheaterMode } =
         useTheaterAndFocus(playerRef);
     const { focusMode, toggleFocusMode, exitFocusMode } = useFocusMode();
-    const { dailyGoalMinutes } = useStudySummary(videoId);
+    const { dailyGoalMinutes } = useStudySummary();
 
     const focusTimer = useFocusTimer({
         onTimerComplete: (pauseVideo) => {

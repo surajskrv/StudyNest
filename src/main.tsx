@@ -4,8 +4,10 @@ import '@fontsource-variable/inter';
 import App from './App';
 import './index.css';
 import { initChunkLoadRecovery } from './services/chunkRecovery';
+import { initGlobalErrorCapture } from './services/errorLog';
 import { initSwRegistration } from './services/swUpdate';
 
+initGlobalErrorCapture();
 initChunkLoadRecovery();
 initSwRegistration();
 

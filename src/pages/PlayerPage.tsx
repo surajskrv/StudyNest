@@ -1,7 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Box, Button, Flex, Text, useBreakpointValue } from '@chakra-ui/react';
-import { Maximize2 } from 'lucide-react';
+import { Box, Button, Flex, Heading, Text, useBreakpointValue } from '@chakra-ui/react';
+import { Maximize2, Plus, VideoOff } from 'lucide-react';
 import type { Video, VideoNote } from '../db/db';
 import type { YouTubePlayer } from '../features/player/PlayerEmbed';
 import { PlayerHeader } from '../features/player/PlayerHeader';
@@ -21,6 +21,10 @@ import { useFocusMode } from '../hooks/useFocusMode';
 import { useStudySummary } from '../hooks/useStudySummary';
 import { usePlayerVideo } from '../hooks/usePlayerVideo';
 import { usePlayerState } from '../hooks/usePlayerState';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { CompactErrorFallback, ErrorBoundary } from '../components/ErrorBoundary';
+import { addVideoByUrl } from '../services/youtube';
+import { showErrorToast, showSuccessToast } from '../utils/toast';
 
 export function PlayerPage() {
     const { videoId } = useParams<{ videoId: string }>();
@@ -33,7 +37,9 @@ export function PlayerPage() {
     const [miniPlayer, setMiniPlayer] = useState(false);
     const [summaryOpen, setSummaryOpen] = useState(false);
     const [shortcutsOpen, setShortcutsOpen] = useState(false);
+    const [addingMissingVideo, setAddingMissingVideo] = useState(false);
     const isDesktop = useBreakpointValue({ base: false, lg: true }) ?? true;
+    const isOnline = useOnlineStatus();
 
     const playerRef = useRef<YouTubePlayer | null>(null);
     const playerWrapperRef = useRef<HTMLDivElement | null>(null);
@@ -83,6 +89,7 @@ export function PlayerPage() {
         syncLastSavedPosition,
         handleTagClick,
         handleToggleWatched,
+        reloadVideo,
     } = usePlayerVideo({
         videoId,
         getFocusedSeconds,
@@ -149,6 +156,106 @@ export function PlayerPage() {
         return (
             <Box maxW="960px" mx="auto" py={{ base: 5, md: 8 }} px={{ base: 3, md: 4 }}>
                 <Text color="var(--text-muted)">No video selected.</Text>
+            </Box>
+        );
+    }
+
+    if (!loading && !loadError && !video) {
+        const isValidVideoId = /^[a-zA-Z0-9_-]{11}$/.test(videoId);
+        const handleAddMissingVideo = async () => {
+            if (!isOnline || !isValidVideoId || addingMissingVideo) return;
+            setAddingMissingVideo(true);
+            try {
+                await addVideoByUrl(videoId);
+                await reloadVideo();
+                showSuccessToast('Video added to library');
+            } catch (err) {
+                showErrorToast(
+                    'Could not add video',
+                    err instanceof Error ? err.message : undefined,
+                );
+            } finally {
+                setAddingMissingVideo(false);
+            }
+        };
+
+        return (
+            <Box maxW="460px" mx="auto" py={10} px={4}>
+                <Box
+                    p={6}
+                    bg="var(--bg-secondary)"
+                    borderWidth="1px"
+                    borderColor="var(--border-color)"
+                    borderRadius="xl"
+                    textAlign="center"
+                >
+                    <Flex
+                        w="48px"
+                        h="48px"
+                        mx="auto"
+                        mb={4}
+                        borderRadius="full"
+                        bg="var(--bg-tertiary)"
+                        borderWidth="1px"
+                        borderColor="var(--border-color)"
+                        align="center"
+                        justify="center"
+                        color="var(--text-secondary)"
+                    >
+                        <VideoOff size={22} aria-hidden="true" />
+                    </Flex>
+                    <Heading size="md" color="var(--text-primary)" mb={2}>
+                        This video isn&apos;t in your library
+                    </Heading>
+                    <Text fontSize="sm" color="var(--text-secondary)" mb={5}>
+                        It may have been removed or hasn&apos;t been added on this device yet.
+                    </Text>
+                    <Flex gap={2.5} justify="center" wrap="wrap">
+                        {isValidVideoId && (
+                            <Button
+                                size="sm"
+                                bg="var(--accent)"
+                                color="var(--bg-primary)"
+                                _hover={{ bg: 'var(--accent-hover)' }}
+                                disabled={!isOnline || addingMissingVideo}
+                                loading={addingMissingVideo}
+                                title={
+                                    isOnline
+                                        ? 'Fetch and add this video to your library'
+                                        : 'Connect to the internet to add this video'
+                                }
+                                onClick={() => void handleAddMissingVideo()}
+                                px={4}
+                                gap={1.5}
+                            >
+                                <Plus size={14} />
+                                Add to library
+                            </Button>
+                        )}
+                        <Button
+                            size="sm"
+                            variant={isValidVideoId ? 'outline' : 'solid'}
+                            bg={isValidVideoId ? undefined : 'var(--accent)'}
+                            color={isValidVideoId ? 'var(--text-primary)' : 'var(--bg-primary)'}
+                            borderColor="var(--border-color)"
+                            _hover={{ bg: isValidVideoId ? 'var(--bg-hover)' : 'var(--accent-hover)' }}
+                            onClick={() => navigate('/')}
+                            px={4}
+                        >
+                            Go to Library
+                        </Button>
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            color="var(--text-secondary)"
+                            _hover={{ bg: 'var(--bg-hover)', color: 'var(--text-primary)' }}
+                            onClick={() => navigate(-1)}
+                            px={3}
+                        >
+                            Go back
+                        </Button>
+                    </Flex>
+                </Box>
             </Box>
         );
     }
@@ -380,14 +487,26 @@ export function PlayerPage() {
                                     onNextChapter={player.handleNextChapter}
                                 />
 
-                                <VideoNotesPanel
-                                    key={videoId}
-                                    videoId={videoId}
-                                    videoTitle={video?.title}
-                                    getCurrentTime={() => playerRef.current?.getCurrentTime?.() ?? 0}
-                                    onSeek={player.handleSeekTo}
-                                    onNotesChange={setVideoNotes}
-                                />
+                                <ErrorBoundary
+                                    resetKeys={[videoId]}
+                                    fallback={({ reset }) => (
+                                        <Box mt={5}>
+                                            <CompactErrorFallback
+                                                label="Notes couldn't be displayed"
+                                                onRetry={reset}
+                                            />
+                                        </Box>
+                                    )}
+                                >
+                                    <VideoNotesPanel
+                                        key={videoId}
+                                        videoId={videoId}
+                                        videoTitle={video?.title}
+                                        getCurrentTime={() => playerRef.current?.getCurrentTime?.() ?? 0}
+                                        onSeek={player.handleSeekTo}
+                                        onNotesChange={setVideoNotes}
+                                    />
+                                </ErrorBoundary>
                             </>
                         )}
                     </Box>

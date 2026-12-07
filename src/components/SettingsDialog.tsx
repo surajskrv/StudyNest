@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import { Box, Flex, Text, Button } from '@chakra-ui/react';
 import type { User } from '@supabase/supabase-js';
-import { Settings } from 'lucide-react';
+import { Check, Copy, Settings, Trash2 } from 'lucide-react';
+import {
+    clearErrorLog,
+    formatErrorLogForCopy,
+    useErrorLog,
+} from '../services/errorLog';
 import {
     DialogRoot,
     DialogContent,
@@ -51,6 +56,8 @@ export function SettingsDialog({
     onToggleDebug,
 }: SettingsDialogProps) {
     const [dailyGoal, setDailyGoal] = useState<number>(() => getDailyGoalMinutes());
+    const [copiedLog, setCopiedLog] = useState(false);
+    const errorLog = useErrorLog();
     const lastSyncedAtLabel = syncStatus.lastSyncedAt
         ? new Date(syncStatus.lastSyncedAt).toLocaleString()
         : 'Never';
@@ -206,6 +213,79 @@ export function SettingsDialog({
                                 <Text fontSize="xs" color="var(--text-secondary)">Last Error: {syncStatus.lastError ?? 'none'}</Text>
                                 <Text fontSize="xs" color="var(--text-secondary)">User ID: {user?.id ?? 'Not signed in'}</Text>
                             </Flex>
+
+                            <Box mt={3} pt={3} borderTopWidth="1px" borderColor="var(--border-color)">
+                                <Flex align="center" justify="space-between" mb={2} gap={2}>
+                                    <Text fontSize="xs" fontWeight="600" color="var(--text-primary)">
+                                        Error Log ({errorLog.length})
+                                    </Text>
+                                    <Flex gap={1.5}>
+                                        <Button
+                                            type="button"
+                                            size="xs"
+                                            variant="outline"
+                                            borderColor="var(--border-color)"
+                                            color="var(--text-primary)"
+                                            _hover={{ bg: 'var(--bg-hover)' }}
+                                            px={2.5}
+                                            gap={1}
+                                            onClick={() => {
+                                                void navigator.clipboard
+                                                    ?.writeText(formatErrorLogForCopy(errorLog))
+                                                    .then(() => {
+                                                        setCopiedLog(true);
+                                                        window.setTimeout(() => setCopiedLog(false), 1800);
+                                                    })
+                                                    .catch(() => {});
+                                            }}
+                                        >
+                                            {copiedLog ? <Check size={11} /> : <Copy size={11} />}
+                                            {copiedLog ? 'Copied' : 'Copy'}
+                                        </Button>
+                                        {errorLog.length > 0 && (
+                                            <Button
+                                                type="button"
+                                                size="xs"
+                                                variant="ghost"
+                                                color="var(--text-secondary)"
+                                                _hover={{ bg: 'var(--bg-hover)', color: 'var(--text-primary)' }}
+                                                px={2}
+                                                gap={1}
+                                                onClick={clearErrorLog}
+                                                aria-label="Clear error log"
+                                            >
+                                                <Trash2 size={11} />
+                                                Clear
+                                            </Button>
+                                        )}
+                                    </Flex>
+                                </Flex>
+                                {errorLog.length === 0 ? (
+                                    <Text fontSize="xs" color="var(--text-secondary)">
+                                        No runtime errors captured in this browser.
+                                    </Text>
+                                ) : (
+                                    <Box maxH="140px" overflowY="auto" display="flex" flexDirection="column" gap={1.5}>
+                                        {errorLog.slice(0, 10).map((entry) => (
+                                            <Box
+                                                key={entry.id}
+                                                p={2}
+                                                bg="var(--bg-secondary)"
+                                                borderRadius="sm"
+                                                borderWidth="1px"
+                                                borderColor="var(--border-color)"
+                                            >
+                                                <Text fontSize="11px" color="var(--text-secondary)" fontFamily="mono">
+                                                    {entry.timestamp} · {entry.source}
+                                                </Text>
+                                                <Text fontSize="xs" color="var(--text-primary)" lineClamp={2}>
+                                                    {entry.message}
+                                                </Text>
+                                            </Box>
+                                        ))}
+                                    </Box>
+                                )}
+                            </Box>
                         </Box>
                     )}
                 </DialogBody>

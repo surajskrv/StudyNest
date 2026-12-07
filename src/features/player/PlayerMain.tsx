@@ -5,6 +5,7 @@ import { PlayerEmbed, type YouTubePlayer } from './PlayerEmbed';
 import { PlayerYouTubeBar } from './PlayerYouTubeBar';
 import { LectureCompleteOverlay, PlayerHudToast } from './PlayerOverlays';
 import { VOLUME_STEP } from './playerConstants';
+import { CompactErrorFallback, ErrorBoundary } from '../../components/ErrorBoundary';
 
 interface PlayerMainProps {
     videoId: string;
@@ -141,14 +142,25 @@ export function PlayerMain({
                 if (isPlaying) onHideHud();
             }}
         >
-            <PlayerEmbed
-                videoId={videoId}
-                isFullscreen={isFullscreen}
-                onPlayerReady={onPlayerReady}
-                onPlayerDestroy={onPlayerDestroy}
-                onStateChange={onStateChange}
-                onPlaybackRateChange={onPlaybackRateChange}
-            />
+            <ErrorBoundary
+                resetKeys={[videoId]}
+                fallback={({ reset }) => (
+                    <CompactErrorFallback
+                        label="Video player couldn't be displayed"
+                        onRetry={reset}
+                        minH="240px"
+                    />
+                )}
+            >
+                <PlayerEmbed
+                    videoId={videoId}
+                    isFullscreen={isFullscreen}
+                    onPlayerReady={onPlayerReady}
+                    onPlayerDestroy={onPlayerDestroy}
+                    onStateChange={onStateChange}
+                    onPlaybackRateChange={onPlaybackRateChange}
+                />
+            </ErrorBoundary>
 
             {/* Interactive video canvas: keeps focus in StudyNest for arrow/F keys & double-click fullscreen */}
             <Box

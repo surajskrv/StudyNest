@@ -46,6 +46,7 @@ import { exportSessionsToCSV } from '../utils/exportCsv';
 import { useAuthSession } from '../hooks/useAuthSession';
 import { useStudySummary } from '../hooks/useStudySummary';
 import { useVideoLogSyncStatus } from '../hooks/useVideoLogSyncStatus';
+import { CompactErrorFallback, ErrorBoundary } from '../components/ErrorBoundary';
 import { flushVideoLogsNow, queueVideoLogsFromStudyHistory } from '../services/videoLogSync';
 import { describeSyncError } from '../services/syncErrors';
 import { getPendingDeleteIds } from '../services/pendingDeletes';
@@ -328,37 +329,46 @@ export function AnalyticsPage() {
                     </Flex>
 
                     <SimpleGrid columns={{ base: 1, sm: 2, lg: 4 }} gap={3} mb={6}>
-                        <StatCard
-                            label="Total Study Time"
-                            value={formatDurationHuman(snapshot.totalSeconds)}
-                            icon={<Clock size={14} />}
-                            subtext={timeDelta.text}
-                            subtextTone={timeDelta.tone}
-                        />
-                        <StatCard
-                            label="Active Days"
-                            value={snapshot.activeDays}
-                            icon={<Calendar size={14} />}
-                            subtext={daysDelta.text}
-                            subtextTone={daysDelta.tone}
-                        />
-                        <StatCard
-                            label="Sessions"
-                            value={snapshot.sessionCount}
-                            icon={<PlayCircle size={14} />}
-                            subtext={sessionsDelta.text}
-                            subtextTone={sessionsDelta.tone}
-                        />
-                        <StatCard
-                            label="Current Streak"
-                            value={`${snapshot.currentStreak} ${snapshot.currentStreak === 1 ? 'day' : 'days'}`}
-                            icon={<Flame size={14} color="#f59e0b" />}
-                            accentValue
-                            subtext={`This week: ${formatDurationHuman(snapshot.weekSummary.totalSeconds)}`}
-                        />
+                        <ErrorBoundary resetKeys={[range]} fallback={({ reset }) => <CompactErrorFallback label="Stat card unavailable" onRetry={reset} minH="96px" />}>
+                            <StatCard
+                                label="Total Study Time"
+                                value={formatDurationHuman(snapshot.totalSeconds)}
+                                icon={<Clock size={14} />}
+                                subtext={timeDelta.text}
+                                subtextTone={timeDelta.tone}
+                            />
+                        </ErrorBoundary>
+                        <ErrorBoundary resetKeys={[range]} fallback={({ reset }) => <CompactErrorFallback label="Stat card unavailable" onRetry={reset} minH="96px" />}>
+                            <StatCard
+                                label="Active Days"
+                                value={snapshot.activeDays}
+                                icon={<Calendar size={14} />}
+                                subtext={daysDelta.text}
+                                subtextTone={daysDelta.tone}
+                            />
+                        </ErrorBoundary>
+                        <ErrorBoundary resetKeys={[range]} fallback={({ reset }) => <CompactErrorFallback label="Stat card unavailable" onRetry={reset} minH="96px" />}>
+                            <StatCard
+                                label="Sessions"
+                                value={snapshot.sessionCount}
+                                icon={<PlayCircle size={14} />}
+                                subtext={sessionsDelta.text}
+                                subtextTone={sessionsDelta.tone}
+                            />
+                        </ErrorBoundary>
+                        <ErrorBoundary resetKeys={[range]} fallback={({ reset }) => <CompactErrorFallback label="Stat card unavailable" onRetry={reset} minH="96px" />}>
+                            <StatCard
+                                label="Current Streak"
+                                value={`${snapshot.currentStreak} ${snapshot.currentStreak === 1 ? 'day' : 'days'}`}
+                                icon={<Flame size={14} color="#f59e0b" />}
+                                accentValue
+                                subtext={`This week: ${formatDurationHuman(snapshot.weekSummary.totalSeconds)}`}
+                            />
+                        </ErrorBoundary>
                     </SimpleGrid>
 
                     {/* Daily Study Goal + Goal History */}
+                    <ErrorBoundary resetKeys={[range, dailyGoalMinutes]} fallback={({ reset }) => <Box mb={6}><CompactErrorFallback label="Daily study goal card couldn't be displayed" onRetry={reset} /></Box>}>
                     <Box
                         mb={6}
                         p={{ base: 4, md: 5 }}
@@ -460,17 +470,25 @@ export function AnalyticsPage() {
                             </Box>
                         )}
                     </Box>
+                    </ErrorBoundary>
 
-                    <BestStudyHoursCard
-                        hourlySeconds={snapshot.hourlySeconds}
-                        insightLabel={snapshot.bestStudyWindowLabel}
-                        totalSessions={sessions.length}
-                    />
+                    <ErrorBoundary resetKeys={[range]} fallback={({ reset }) => <Box mb={6}><CompactErrorFallback label="Best study hours card couldn't be displayed" onRetry={reset} /></Box>}>
+                        <BestStudyHoursCard
+                            hourlySeconds={snapshot.hourlySeconds}
+                            insightLabel={snapshot.bestStudyWindowLabel}
+                            totalSessions={sessions.length}
+                        />
+                    </ErrorBoundary>
 
-                    <PlaylistCompletionCard items={snapshot.playlistCompletions} />
+                    <ErrorBoundary resetKeys={[range]} fallback={({ reset }) => <Box mb={6}><CompactErrorFallback label="Playlist completion card couldn't be displayed" onRetry={reset} /></Box>}>
+                        <PlaylistCompletionCard items={snapshot.playlistCompletions} />
+                    </ErrorBoundary>
 
-                    <SubjectBreakdownCard items={snapshot.subjectBreakdown} />
+                    <ErrorBoundary resetKeys={[range]} fallback={({ reset }) => <Box mb={6}><CompactErrorFallback label="Subject breakdown card couldn't be displayed" onRetry={reset} /></Box>}>
+                        <SubjectBreakdownCard items={snapshot.subjectBreakdown} />
+                    </ErrorBoundary>
 
+                    <ErrorBoundary resetKeys={[range]} fallback={({ reset }) => <Box mb={6}><CompactErrorFallback label="Study heatmap couldn't be displayed" onRetry={reset} /></Box>}>
                     <Box
                         mb={6}
                         p={{ base: 4, md: 5 }}
@@ -484,7 +502,9 @@ export function AnalyticsPage() {
                             <StudyHeatmap data={snapshot.heatmapDays} />
                         </Box>
                     </Box>
+                    </ErrorBoundary>
 
+                    <ErrorBoundary resetKeys={[range]} fallback={({ reset }) => <CompactErrorFallback label="Recent sessions couldn't be displayed" onRetry={reset} />}>
                     <Box>
                         <Heading size="sm" mb={3} color="var(--text-primary)">Recent Sessions</Heading>
                         <Box display="flex" flexDirection="column" gap={2}>
@@ -527,6 +547,7 @@ export function AnalyticsPage() {
                                 ))}
                         </Box>
                     </Box>
+                    </ErrorBoundary>
                 </>
             )}
 

@@ -59,15 +59,40 @@ export function usePlayerVideo({
         autoWatchedRef.current = false;
     }, [videoId]);
 
+    const loadVideoRecord = useCallback(async (id: string) => {
+        const [v, sessions] = await Promise.all([getVideoById(id), getSessionsByVideoId(id)]);
+        const baseline = computeTodayFocusedSeconds(sessions);
+        return { v, baseline };
+    }, []);
+
+    const reloadVideo = useCallback(async () => {
+        if (!videoId) return;
+        setLoading(true);
+        try {
+            const { v, baseline } = await loadVideoRecord(videoId);
+            setVideo(v ?? null);
+            setLoadError(null);
+            autoWatchedRef.current = Boolean(v?.watched);
+            setChapters(v?.chapters ?? []);
+            setActiveTag(v?.tag ?? null);
+            setTodayBaselineSeconds(Math.max(0, Math.floor(baseline)));
+            setLoading(false);
+            onVideoLoadedRef.current?.(v ?? null);
+        } catch (err) {
+            setLoadError(
+                err instanceof Error ? err.message : 'Failed to load video from your library.',
+            );
+            setLoading(false);
+        }
+    }, [videoId, loadVideoRecord]);
+
     useEffect(() => {
         if (!videoId) return;
         let cancelled = false;
 
-        void Promise.all([getVideoById(videoId), getSessionsByVideoId(videoId)])
-            .then(([v, sessions]) => {
+        void loadVideoRecord(videoId)
+            .then(({ v, baseline }) => {
                 if (cancelled) return;
-                const baseline = computeTodayFocusedSeconds(sessions);
-
                 setVideo(v ?? null);
                 setLoadError(null);
                 autoWatchedRef.current = Boolean(v?.watched);
@@ -124,7 +149,7 @@ export function usePlayerVideo({
         return () => {
             cancelled = true;
         };
-    }, [videoId]);
+    }, [videoId, loadVideoRecord]);
 
     const markWatchedIfNeeded = useCallback(async () => {
         if (!videoId || autoWatchedRef.current) return;
@@ -253,5 +278,6 @@ export function usePlayerVideo({
         syncLastSavedPosition,
         handleTagClick,
         handleToggleWatched,
+        reloadVideo,
     };
 }

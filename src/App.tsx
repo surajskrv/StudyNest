@@ -10,6 +10,7 @@ import { PlayerPage } from './pages/PlayerPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { PlaylistPage } from './pages/PlaylistPage';
 import { SearchPage } from './pages/SearchPage';
+import { NotFoundPage } from './pages/NotFoundPage';
 import { useInstallPrompt } from './hooks/useInstallPrompt';
 import { useIsOnboardingVisible } from './features/library/onboardingState';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
@@ -229,6 +230,13 @@ function AppContent() {
         return () => window.removeEventListener('pagehide', handlePageHide);
     }, []);
 
+    const routeResetKey = `${location.pathname}${location.search}`;
+    const wrapRoute = (element: React.ReactNode) => (
+        <ErrorBoundary resetKeys={[routeResetKey]} onNavigateHome={() => navigate('/')}>
+            {element}
+        </ErrorBoundary>
+    );
+
     return (
         <Box minH="100vh" display="flex" flexDirection="column" bg="var(--bg-primary)">
             <NavBar />
@@ -237,11 +245,12 @@ function AppContent() {
             <InstallBanner />
             <Box flex={1}>
                 <Routes>
-                    <Route path="/" element={<LibraryPage />} />
-                    <Route path="/playlist/:playlistId" element={<PlaylistPage />} />
-                    <Route path="/watch/:videoId" element={<PlayerPage />} />
-                    <Route path="/search" element={<SearchPage />} />
-                    <Route path="/analytics" element={<AnalyticsPage />} />
+                    <Route path="/" element={wrapRoute(<LibraryPage />)} />
+                    <Route path="/playlist/:playlistId" element={wrapRoute(<PlaylistPage />)} />
+                    <Route path="/watch/:videoId" element={wrapRoute(<PlayerPage />)} />
+                    <Route path="/search" element={wrapRoute(<SearchPage />)} />
+                    <Route path="/analytics" element={wrapRoute(<AnalyticsPage />)} />
+                    <Route path="*" element={wrapRoute(<NotFoundPage />)} />
                 </Routes>
             </Box>
         </Box>

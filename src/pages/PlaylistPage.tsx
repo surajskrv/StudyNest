@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, Link as RouterLink } from 'react-router-dom';
-import { Box, Button, Flex, Text, SimpleGrid } from '@chakra-ui/react';
-import { ArrowLeft, CheckCheck, Eye, EyeOff, ListVideo } from 'lucide-react';
+import { Box, Button, Flex, Heading, Text, SimpleGrid } from '@chakra-ui/react';
+import { ArrowLeft, CheckCheck, Eye, EyeOff, FolderX, ListVideo, Plus } from 'lucide-react';
 import {
     db,
     getPlaylistById,
@@ -34,6 +34,8 @@ import { PlaylistHeader } from '../features/library/PlaylistHeader';
 import { PlaylistDeleteDialog } from '../features/library/PlaylistDeleteDialog';
 import { VirtualizedGrid } from '../components/ui/VirtualizedGrid';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { CompactErrorFallback, ErrorBoundary } from '../components/ErrorBoundary';
+import { importPlaylist } from '../services/youtube';
 
 export function PlaylistPage() {
     const { playlistId } = useParams<{ playlistId: string }>();
@@ -47,6 +49,7 @@ export function PlaylistPage() {
     const [isDeletePlaylistOpen, setIsDeletePlaylistOpen] = useState(false);
     const [isDeletingPlaylist, setIsDeletingPlaylist] = useState(false);
     const [isSyncing, setIsSyncing] = useState(false);
+    const [isImportingMissing, setIsImportingMissing] = useState(false);
     const isOnline = useOnlineStatus();
 
     const loadData = useCallback(async () => {
@@ -335,13 +338,105 @@ export function PlaylistPage() {
     }
 
     if (!playlist) {
+        const canImportPlaylist = Boolean(
+            playlistId && /^(PL|OL|UU|FL)[a-zA-Z0-9_-]{10,}$/.test(playlistId),
+        );
+        const handleImportMissing = async () => {
+            if (!playlistId || !isOnline || isImportingMissing) return;
+            setIsImportingMissing(true);
+            try {
+                await importPlaylist(`https://www.youtube.com/playlist?list=${playlistId}`);
+                await loadData();
+                showSuccessToast('Playlist added to library');
+            } catch (err) {
+                showErrorToast(
+                    'Could not import playlist',
+                    err instanceof Error ? err.message : undefined,
+                );
+            } finally {
+                setIsImportingMissing(false);
+            }
+        };
+
         return (
-            <Box w="100%" py={8} px={{ base: 3, md: 6 }}>
-                <Box maxW="1280px" mx="auto">
-                    <Text color="var(--text-muted)">Playlist not found.</Text>
-                    <RouterLink to="/">
-                        <Text color="var(--accent)" mt={2} fontSize="sm">← Back to Library</Text>
-                    </RouterLink>
+            <Box w="100%" py={10} px={{ base: 3, md: 6 }}>
+                <Box
+                    maxW="460px"
+                    mx="auto"
+                    p={6}
+                    bg="var(--bg-secondary)"
+                    borderWidth="1px"
+                    borderColor="var(--border-color)"
+                    borderRadius="xl"
+                    textAlign="center"
+                >
+                    <Flex
+                        w="48px"
+                        h="48px"
+                        mx="auto"
+                        mb={4}
+                        borderRadius="full"
+                        bg="var(--bg-tertiary)"
+                        borderWidth="1px"
+                        borderColor="var(--border-color)"
+                        align="center"
+                        justify="center"
+                        color="var(--text-secondary)"
+                    >
+                        <FolderX size={22} aria-hidden="true" />
+                    </Flex>
+                    <Heading size="md" color="var(--text-primary)" mb={2}>
+                        This playlist isn&apos;t in your library
+                    </Heading>
+                    <Text fontSize="sm" color="var(--text-secondary)" mb={5}>
+                        It may have been removed or not yet imported to this device.
+                    </Text>
+                    <Flex gap={2.5} justify="center" wrap="wrap">
+                        {canImportPlaylist && (
+                            <Button
+                                size="sm"
+                                bg="var(--accent)"
+                                color="var(--bg-primary)"
+                                _hover={{ bg: 'var(--accent-hover)' }}
+                                disabled={!isOnline || isImportingMissing}
+                                loading={isImportingMissing}
+                                title={
+                                    isOnline
+                                        ? 'Import this playlist from YouTube'
+                                        : 'Connect to the internet to import this playlist'
+                                }
+                                onClick={() => void handleImportMissing()}
+                                px={4}
+                                gap={1.5}
+                            >
+                                <Plus size={14} />
+                                Add to library
+                            </Button>
+                        )}
+                        <RouterLink to="/">
+                            <Button
+                                size="sm"
+                                variant={canImportPlaylist ? 'outline' : 'solid'}
+                                bg={canImportPlaylist ? undefined : 'var(--accent)'}
+                                color={canImportPlaylist ? 'var(--text-primary)' : 'var(--bg-primary)'}
+                                borderColor="var(--border-color)"
+                                _hover={{ bg: canImportPlaylist ? 'var(--bg-hover)' : 'var(--accent-hover)' }}
+                                px={4}
+                            >
+                                Go to Library
+                            </Button>
+                        </RouterLink>
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            color="var(--text-secondary)"
+                            _hover={{ bg: 'var(--bg-hover)', color: 'var(--text-primary)' }}
+                            onClick={() => navigate(-1)}
+                            px={3}
+                        >
+                            Go back
+                        </Button>
+                    </Flex>
                 </Box>
             </Box>
         );
@@ -500,14 +595,24 @@ export function PlaylistPage() {
                         getItemKey={(video) => video.id}
                         ariaLabel="Playlist videos"
                         renderItem={(video) => (
-                            <VideoCard
-                                video={video}
-                                onUpdate={() => void loadData()}
-                                onToggleFavorite={handleToggleVideoFavorite}
-                                onToggleWatched={handleToggleVideoWatched}
-                                onUpdateTag={handleUpdateVideoTag}
-                                onDelete={handleDeleteVideo}
-                            />
+                            <ErrorBoundary
+                                resetKeys={[video.id]}
+                                fallback={({ reset }) => (
+                                    <CompactErrorFallback
+                                        label="This card couldn't be displayed"
+                                        onRetry={reset}
+                                    />
+                                )}
+                            >
+                                <VideoCard
+                                    video={video}
+                                    onUpdate={() => void loadData()}
+                                    onToggleFavorite={handleToggleVideoFavorite}
+                                    onToggleWatched={handleToggleVideoWatched}
+                                    onUpdateTag={handleUpdateVideoTag}
+                                    onDelete={handleDeleteVideo}
+                                />
+                            </ErrorBoundary>
                         )}
                     />
                 )}

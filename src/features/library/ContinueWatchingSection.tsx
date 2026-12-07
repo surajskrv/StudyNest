@@ -3,6 +3,7 @@ import { Box, Flex, Heading, Image, Text } from '@chakra-ui/react';
 import { History, ListVideo, Play, Video as VideoIcon } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { formatDuration } from '../../utils/duration';
+import { toGridThumbnailUrl } from '../../utils/thumbnail';
 import type { ContinueWatchingItem } from './continueWatching';
 
 interface ContinueWatchingSectionProps {
@@ -129,8 +130,10 @@ export function ContinueWatchingSection({ items }: ContinueWatchingSectionProps)
                                     </Flex>
                                 ) : (
                                     <Image
-                                        src={thumbnailUrl}
+                                        src={toGridThumbnailUrl(thumbnailUrl)}
                                         alt={title}
+                                        width={120}
+                                        height={68}
                                         loading="lazy"
                                         decoding="async"
                                         onError={() => handleImageError(thumbnailUrl)}

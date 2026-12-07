@@ -2,12 +2,16 @@
 
 ## Purpose
 - React modules for presentation and interaction in this feature area.
-- Generated on: 2026-12-05T20:39:58.405Z
+- Generated on: 2026-12-07T07:45:27.112Z
 
 ## File Summaries
 - **FocusTimerWidget.tsx** (UI component/module): FocusTimerWidget.
   - Dependencies: @chakra-ui, lucide-react, react.
   - Hooks: useEffect, useFocusTimer, useRef, useState.
+- **PlayerFocusTimerIsland.tsx** (UI component/module): PlayerFocusTimerIsland.
+  - Dependencies: react.
+  - Hooks: useFocusTimer.
+  - Notes: * Isolates per-second focus timer ticks inside this leaf component so countdown updates * never re-render the parent PlayerPage or video embed tree.
 - **useFocusTimer.ts** (React hook): FOCUS_TIMER_PRESETS, useFocusTimer.
   - Dependencies: react.
   - Hooks: useCallback, useEffect, useFocusTimer, useRef, useState.
@@ -16,6 +20,7 @@
 ## Data Flow and Dependencies
 - External dependencies referenced here: @chakra-ui, lucide-react, react.
 - FocusTimerWidget.tsx imports local modules: ../../utils/duration, ./useFocusTimer.
+- PlayerFocusTimerIsland.tsx imports local modules: ./FocusTimerWidget, ./useFocusTimer.
 - useFocusTimer.ts imports local modules: ../../utils/storage, ../../utils/toast.
 
 ## Risks / Follow-ups

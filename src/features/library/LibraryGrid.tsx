@@ -6,6 +6,7 @@ import { VideoCard } from './VideoCard';
 import { PlaylistCard } from './PlaylistCard';
 import { SkeletonCard } from './SkeletonCard';
 import { VirtualizedGrid } from '../../components/ui/VirtualizedGrid';
+import { CompactErrorFallback, ErrorBoundary } from '../../components/ErrorBoundary';
 
 export type LibraryFilter =
     | 'all'
@@ -187,27 +188,37 @@ export function LibraryGrid({
             items={items}
             getItemKey={(item) => `${item.type}-${item.data.id}`}
             ariaLabel="Video library"
-            renderItem={(item) =>
-                item.type === 'video' ? (
-                    <VideoCard
-                        video={item.data}
-                        onUpdate={onUpdate}
-                        onToggleFavorite={actions?.toggleVideoFavorite}
-                        onToggleWatched={actions?.toggleVideoWatched}
-                        onUpdateTag={actions?.updateVideoTag}
-                        onDelete={actions?.deleteVideo}
-                    />
-                ) : (
-                    <PlaylistCard
-                        playlist={item.data}
-                        videos={item.videos}
-                        onUpdate={onUpdate}
-                        onToggleFavorite={actions?.togglePlaylistFavorite}
-                        onToggleWatched={actions?.togglePlaylistWatched}
-                        onDelete={actions?.deletePlaylist}
-                    />
-                )
-            }
+            renderItem={(item) => (
+                <ErrorBoundary
+                    resetKeys={[`${item.type}-${item.data.id}`]}
+                    fallback={({ reset }) => (
+                        <CompactErrorFallback
+                            label="This card couldn't be displayed"
+                            onRetry={reset}
+                        />
+                    )}
+                >
+                    {item.type === 'video' ? (
+                        <VideoCard
+                            video={item.data}
+                            onUpdate={onUpdate}
+                            onToggleFavorite={actions?.toggleVideoFavorite}
+                            onToggleWatched={actions?.toggleVideoWatched}
+                            onUpdateTag={actions?.updateVideoTag}
+                            onDelete={actions?.deleteVideo}
+                        />
+                    ) : (
+                        <PlaylistCard
+                            playlist={item.data}
+                            videos={item.videos}
+                            onUpdate={onUpdate}
+                            onToggleFavorite={actions?.togglePlaylistFavorite}
+                            onToggleWatched={actions?.togglePlaylistWatched}
+                            onDelete={actions?.deletePlaylist}
+                        />
+                    )}
+                </ErrorBoundary>
+            )}
         />
     );
 }

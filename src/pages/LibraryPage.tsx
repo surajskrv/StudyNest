@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { Suspense, lazy, useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
     Box,
@@ -10,7 +10,7 @@ import {
     Text,
     useBreakpointValue,
 } from '@chakra-ui/react';
-import { Library, Plus, Search, SlidersHorizontal, X } from 'lucide-react';
+import { Library, Plus, Search, SlidersHorizontal, X, Download } from 'lucide-react';
 import {
     DialogBody,
     DialogCloseTrigger,
@@ -21,8 +21,11 @@ import {
 } from '../components/ui/dialog';
 import { MobileBottomSheet } from '../components/ui/MobileBottomSheet';
 import { LibraryGrid } from '../features/library/LibraryGrid';
-import { AddVideoForm } from '../features/library/AddVideoForm';
 import { ClipboardAddDialog } from '../features/library/ClipboardAddDialog';
+
+const AddVideoForm = lazy(() =>
+    import('../features/library/AddVideoForm').then((m) => ({ default: m.AddVideoForm })),
+);
 import { ContinueWatchingSection } from '../features/library/ContinueWatchingSection';
 import { computeContinueWatchingItems } from '../features/library/continueWatching';
 import {
@@ -45,11 +48,17 @@ import {
 } from '../features/library/onboardingState';
 import { TAG_OPTIONS } from '../features/player/playerConstants';
 import { useClipboardYouTubeDetection } from '../hooks/useClipboardYouTubeDetection';
-import { useLibraryData } from '../hooks/useLibraryData';
+import { KNOWN_LIBRARY_ITEMS_KEY, useLibraryData } from '../hooks/useLibraryData';
+import { safeGetStorage } from '../utils/storage';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { addVideoByUrl, importPlaylist } from '../services/youtube';
 import { showErrorToast, showSuccessToast } from '../utils/toast';
+import { exportBackupToFile } from '../db/backup';
+import {
+    dismissBackupReminder,
+    shouldShowBackupReminder,
+} from '../db/backupReminder';
 
 const STATUS_OPTIONS: { value: LibraryStatusFilter; label: string }[] = [
     { value: 'all', label: 'All' },
@@ -98,6 +107,7 @@ export function LibraryPage() {
 
     const [isAddingFromClipboard, setIsAddingFromClipboard] = useState(false);
     const [clipboardAddError, setClipboardAddError] = useState<string | null>(null);
+    const [backupReminderDismissed, setBackupReminderDismissed] = useState(false);
 
     const searchInputRef = useRef<HTMLInputElement | null>(null);
     const filterContainerRef = useRef<HTMLDivElement | null>(null);
@@ -233,7 +243,9 @@ export function LibraryPage() {
         [videos, playlists],
     );
 
-    const showOnboarding = !isLoading && !hasAnyLibraryItems && !onboardingDismissed;
+    const showOnboarding = isLoading
+        ? !onboardingDismissed && safeGetStorage(KNOWN_LIBRARY_ITEMS_KEY) !== '1'
+        : !hasAnyLibraryItems && !onboardingDismissed;
 
     useEffect(() => {
         setOnboardingVisibleOnScreen(showOnboarding);
@@ -733,6 +745,67 @@ export function LibraryPage() {
                     </Flex>
                 )}
 
+                {/* Auto-backup reminder (>10 videos, never exported or >30 days ago; max 1/week) */}
+                {!backupReminderDismissed &&
+                    !isLoading &&
+                    shouldShowBackupReminder(videos.length) && (
+                        <Flex
+                            align="center"
+                            justify="space-between"
+                            gap={3}
+                            wrap="wrap"
+                            mb={5}
+                            px={3.5}
+                            py={2.5}
+                            bg="rgba(245, 158, 11, 0.1)"
+                            borderWidth="1px"
+                            borderColor="rgba(245, 158, 11, 0.28)"
+                            borderRadius="lg"
+                        >
+                            <Text fontSize="xs" color="#fde68a">
+                                Back up your library and study history as JSON so your progress stays safe across browser clears.
+                            </Text>
+                            <Flex align="center" gap={2}>
+                                <Button
+                                    type="button"
+                                    size="xs"
+                                    bg="var(--accent)"
+                                    color="var(--bg-primary)"
+                                    _hover={{ bg: 'var(--accent-hover)' }}
+                                    px={3}
+                                    gap={1.5}
+                                    onClick={() => {
+                                        void exportBackupToFile()
+                                            .then(() => {
+                                                setBackupReminderDismissed(true);
+                                                showSuccessToast('Backup exported');
+                                            })
+                                            .catch(() => {
+                                                showErrorToast('Could not export backup');
+                                            });
+                                    }}
+                                >
+                                    <Download size={12} />
+                                    Export backup
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="xs"
+                                    variant="ghost"
+                                    color="#fde68a"
+                                    _hover={{ bg: 'rgba(245, 158, 11, 0.18)' }}
+                                    aria-label="Dismiss backup reminder for 7 days"
+                                    onClick={() => {
+                                        dismissBackupReminder();
+                                        setBackupReminderDismissed(true);
+                                    }}
+                                >
+                                    <X size={14} />
+                                </Button>
+                            </Flex>
+                        </Flex>
+                    )}
+
                 {/* Continue Watching Section (hidden when empty or when searching/filtering) */}
                 {!hasSearchOrFilters && !showOnboarding && (
                     <ContinueWatchingSection items={continueWatchingItems} />
@@ -838,15 +911,19 @@ export function LibraryPage() {
                             <Text fontSize="xs" color="var(--text-secondary)" mb={3}>
                                 Paste a YouTube video URL, playlist URL, or 11-character video ID.
                             </Text>
-                            <AddVideoForm
-                                autoFocus={isAddOpen}
-                                onAdded={() => {
-                                    markOnboardingDone();
-                                    setOnboardingDismissed(true);
-                                    setIsAddOpen(false);
-                                    void loadData();
-                                }}
-                            />
+                            {isAddOpen && (
+                                <Suspense fallback={<Box h="72px" bg="var(--bg-tertiary)" borderRadius="md" />}>
+                                    <AddVideoForm
+                                        autoFocus={isAddOpen}
+                                        onAdded={() => {
+                                            markOnboardingDone();
+                                            setOnboardingDismissed(true);
+                                            setIsAddOpen(false);
+                                            void loadData();
+                                        }}
+                                    />
+                                </Suspense>
+                            )}
                         </DialogBody>
                     </DialogContent>
                 </DialogRoot>
@@ -859,15 +936,19 @@ export function LibraryPage() {
                     <Text fontSize="xs" color="var(--text-secondary)" mb={3}>
                         Paste a YouTube video URL, playlist URL, or video ID.
                     </Text>
-                    <AddVideoForm
-                        autoFocus={isAddOpen}
-                        onAdded={() => {
-                            markOnboardingDone();
-                            setOnboardingDismissed(true);
-                            setIsAddOpen(false);
-                            void loadData();
-                        }}
-                    />
+                    {isAddOpen && (
+                        <Suspense fallback={<Box h="72px" bg="var(--bg-tertiary)" borderRadius="md" />}>
+                            <AddVideoForm
+                                autoFocus={isAddOpen}
+                                onAdded={() => {
+                                    markOnboardingDone();
+                                    setOnboardingDismissed(true);
+                                    setIsAddOpen(false);
+                                    void loadData();
+                                }}
+                            />
+                        </Suspense>
+                    )}
                 </MobileBottomSheet>
             )}
 

@@ -1,6 +1,16 @@
 import { useEffect, useRef, useCallback } from 'react';
-import { v4 as uuidv4 } from 'uuid';
-import { db, type StudySession, type SessionEvent, type SessionEventType } from '../db/db';
+import { generateId } from '../utils/id';
+import {
+    saveStudySession,
+    type SessionEvent,
+    type SessionEventType,
+} from '../db/db';
+import {
+    clearSessionCheckpoint,
+    computeElapsedDeltaSeconds,
+    enforceSessionSanity,
+    writeSessionCheckpoint,
+} from './sessionAccounting';
 
 interface PlayerLike {
     getPlayerState(): number;
@@ -10,6 +20,8 @@ interface PlayerLike {
 // YouTube Player States
 const PLAYING = 1;
 const BUFFERING = 3;
+const TICK_INTERVAL_MS = 1000;
+const SAVE_INTERVAL_MS = 10_000;
 
 interface TrackerState {
     sessionId: string;
@@ -18,7 +30,7 @@ interface TrackerState {
     focusedSeconds: number;
     playbackRate: number;
     isActive: boolean;
-    lastTick: number;
+    lastTickMs: number;
     events: SessionEvent[];
 }
 
@@ -61,13 +73,12 @@ export function useSessionTracker(
         const state = stateRef.current;
         if (!state) return;
 
-        const now = performance.now();
+        const nowMs = Date.now();
         const wasActive = state.isActive;
         const isNowActive = checkActive();
 
         if (wasActive && isNowActive) {
-            const elapsed = (now - state.lastTick) / 1000;
-            state.focusedSeconds += elapsed;
+            state.focusedSeconds += computeElapsedDeltaSeconds(state.lastTickMs, nowMs);
         }
 
         if (wasActive && !isNowActive) {
@@ -77,36 +88,59 @@ export function useSessionTracker(
         }
 
         state.isActive = isNowActive;
-        state.lastTick = now;
+        state.lastTickMs = nowMs;
     }, [checkActive, logEvent]);
 
-    const saveSession = useCallback(async () => {
-        const state = stateRef.current;
-        if (!state || state.focusedSeconds < 1) return;
+    const saveSession = useCallback(
+        async (isFinalClose = false) => {
+            tick();
+            const state = stateRef.current;
+            if (!state) return;
 
-        const session: StudySession = {
-            id: state.sessionId,
-            videoId: state.videoId,
-            startTime: state.startTime,
-            endTime: new Date().toISOString(),
-            focusedDurationSeconds: Math.round(state.focusedSeconds),
-            playbackRate: state.playbackRate,
-        };
-
-        const currentEvents = [...state.events];
-        state.events = [];
-
-        try {
-            await db.studySessions.put(session);
-            if (currentEvents.length > 0) {
-                await db.sessionEvents.bulkAdd(currentEvents);
+            if (state.focusedSeconds < 1) {
+                if (isFinalClose) {
+                    clearSessionCheckpoint(state.sessionId);
+                }
+                return;
             }
-        } catch (error) {
-            console.error("Failed to save session to DB:", error);
-            // Revert events if save fails
-            state.events = [...currentEvents, ...state.events];
-        }
-    }, []);
+
+            const nowMs = Date.now();
+            const checked = enforceSessionSanity({
+                id: state.sessionId,
+                videoId: state.videoId,
+                startTime: state.startTime,
+                endTime: new Date(nowMs).toISOString(),
+                focusedDurationSeconds: Math.round(state.focusedSeconds),
+                playbackRate: state.playbackRate,
+            });
+            if (!checked) return;
+
+            if (!isFinalClose) {
+                writeSessionCheckpoint({
+                    sessionId: state.sessionId,
+                    videoId: state.videoId,
+                    startTime: state.startTime,
+                    lastSavedAtMs: nowMs,
+                    focusedDurationSeconds: checked.session.focusedDurationSeconds,
+                    playbackRate: state.playbackRate,
+                });
+            }
+
+            const currentEvents = [...state.events];
+            state.events = [];
+
+            try {
+                await saveStudySession(checked.session, currentEvents);
+                if (isFinalClose) {
+                    clearSessionCheckpoint(state.sessionId);
+                }
+            } catch (error) {
+                console.error('Failed to save session to DB:', error);
+                state.events = [...currentEvents, ...state.events];
+            }
+        },
+        [tick],
+    );
 
     const onPlaybackRateChange = useCallback(
         (rate: number) => {
@@ -124,11 +158,12 @@ export function useSessionTracker(
         if (!state) return;
         if (document.visibilityState === 'hidden') {
             logEvent('focus_lost', state.playbackRate);
+            void saveSession(false);
         } else {
             logEvent('focus_gained', state.playbackRate);
+            tick();
         }
-        tick();
-    }, [tick, logEvent]);
+    }, [tick, logEvent, saveSession]);
 
     const onFocus = useCallback(() => {
         const state = stateRef.current;
@@ -141,46 +176,51 @@ export function useSessionTracker(
         const state = stateRef.current;
         if (!state) return;
         logEvent('focus_lost', state.playbackRate);
-        tick();
-    }, [tick, logEvent]);
+        void saveSession(false);
+    }, [logEvent, saveSession]);
 
     useEffect(() => {
         if (!videoId) return;
 
+        const nowMs = Date.now();
         stateRef.current = {
-            sessionId: uuidv4(),
+            sessionId: generateId(),
             videoId,
-            startTime: new Date().toISOString(),
+            startTime: new Date(nowMs).toISOString(),
             focusedSeconds: 0,
             playbackRate: 1,
             isActive: false,
-            lastTick: performance.now(),
+            lastTickMs: nowMs,
             events: [],
         };
 
-        intervalRef.current = window.setInterval(tick, 100);
-        const saveInterval = window.setInterval(() => void saveSession(), 10000); // Save every 10 seconds
+        intervalRef.current = window.setInterval(tick, TICK_INTERVAL_MS);
+        const saveInterval = window.setInterval(() => void saveSession(false), SAVE_INTERVAL_MS);
 
-        const handleBeforeUnload = () => {
-            void saveSession();
+        const handleLifecycleFlush = () => {
+            void saveSession(false);
         };
 
         document.addEventListener('visibilitychange', onVisibilityChange);
+        document.addEventListener('freeze', handleLifecycleFlush);
+        window.addEventListener('pagehide', handleLifecycleFlush);
         window.addEventListener('focus', onFocus);
         window.addEventListener('blur', onBlur);
-        window.addEventListener('beforeunload', handleBeforeUnload);
+        window.addEventListener('beforeunload', handleLifecycleFlush);
 
         return () => {
-            void saveSession();
+            void saveSession(true);
             if (intervalRef.current !== null) {
                 clearInterval(intervalRef.current);
                 intervalRef.current = null;
             }
             clearInterval(saveInterval);
             document.removeEventListener('visibilitychange', onVisibilityChange);
+            document.removeEventListener('freeze', handleLifecycleFlush);
+            window.removeEventListener('pagehide', handleLifecycleFlush);
             window.removeEventListener('focus', onFocus);
             window.removeEventListener('blur', onBlur);
-            window.removeEventListener('beforeunload', handleBeforeUnload);
+            window.removeEventListener('beforeunload', handleLifecycleFlush);
             stateRef.current = null;
         };
     }, [videoId, tick, onVisibilityChange, onFocus, onBlur, saveSession]);

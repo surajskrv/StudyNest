@@ -18,13 +18,14 @@ A distraction-free, local-first YouTube study Progressive Web App (PWA) designed
   - Clearly highlights items already in your library (`Open`) and lets you add videos/playlists directly (`/` to focus search).
 - **Personal Library & Auto-Sync**
   - Unified toolbar with search (`Ctrl/Cmd+K`), status & subject filters (URL-persisted), sorting, and URL/clipboard add (`Ctrl/Cmd+Shift+A`).
-  - First-run onboarding guide, Undo toasts for accidental video/note/playlist deletions, and automatic background playlist sync (checks for new lectures every 6 hours by default, skips user-deleted videos, and marks newly synced unwatched videos).
+  - First-run onboarding guide, Undo toasts for accidental video/note/playlist deletions, offline link queue (auto-adds saved URLs when back online), and automatic background playlist sync (checks for new lectures every 6 hours by default, skips user-deleted videos, and marks newly synced unwatched videos).
 - **Study Analytics**
-  - Tracks *focused* study time using local calendar dates (splitting midnight-crossing sessions proportionally across local days).
-  - Includes weekly summary, week-over-week deltas, time-range filter (`7d` / `30d` / `90d` / `All`), best study hours chart, daily goal history, playlist completion estimates, subject breakdown, activity heatmap, and CSV export (`studynest-sessions-YYYY-MM-DD.csv`).
-  - Optional background cloud sync via Supabase with visible status indicators and plain-language error messages.
-- **PWA Support**
-  - Installable as a standalone app with separate `any` and `maskable` icons, app shortcuts, install screenshots, self-hosted Inter font, and a custom Workbox service worker (caches app shell, fonts, API responses, and thumbnails while bypassing video streams to prevent memory bloat).
+  - Tracks *focused* study time using timestamp-delta session accounting, stale-session crash recovery, and pre-aggregated daily stats (`dailyStats` table) for instant queries across local calendar dates (splitting midnight-crossing sessions proportionally across local days).
+  - Includes weekly summary, week-over-week deltas, time-range filter (`7d` / `30d` / `90d` / `All`), best study hours chart, daily goal history, playlist completion estimates, subject breakdown, activity heatmap, and chunked CSV export (`studynest-sessions-YYYY-MM-DD.csv`).
+  - Optional background cloud sync via Supabase (loaded lazily only when needed) with idempotent flushes, persistent pending queue, auth expiry pause/resume, and plain-language error messages.
+- **PWA, Backups & Stability**
+  - Installable as a standalone app with separate `any` and `maskable` icons, app shortcuts, install screenshots, Latin-subset self-hosted Inter font, prompt-based service worker updates (never interrupts playback or unsaved notes), and a custom Workbox service worker (caches app shell, fonts, API responses, and thumbnails while bypassing video streams to prevent memory bloat).
+  - Settings → Data includes JSON backup export/import (`Merge` or `Replace`), persistent storage status, `Repair data`, and a client-side error log viewer.
 
 ## Tech Stack
 
@@ -55,6 +56,9 @@ A distraction-free, local-first YouTube study Progressive Web App (PWA) designed
    # Optional: only needed for Google Sign-In & Supabase cloud sync
    VITE_SUPABASE_URL=your_supabase_url
    VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
+
+   # Optional: browser Sentry DSN for production error monitoring
+   # VITE_SENTRY_DSN=your_sentry_dsn
    ```
    Get a free YouTube API key from [Google Cloud Console](https://console.cloud.google.com/) and enable **YouTube Data API v3**.
 
@@ -63,16 +67,18 @@ A distraction-free, local-first YouTube study Progressive Web App (PWA) designed
    pnpm dev
    ```
 
-4. **Build & preview:**
+4. **Build, analyze & preview:**
    ```bash
    pnpm build
+   pnpm analyze
    pnpm preview
    ```
 
-5. **Lint & Test:**
+5. **Lint, unit/integration tests & E2E smoke tests:**
    ```bash
    pnpm lint
    pnpm test
+   pnpm e2e
    ```
 
 6. **Regenerate icons, screenshots & context docs (for contributors):**

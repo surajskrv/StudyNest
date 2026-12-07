@@ -3,6 +3,7 @@ import { Box, Flex, Text, Image, IconButton, Button } from '@chakra-ui/react';
 import { X, CheckCircle2 } from 'lucide-react';
 import type { Video, VideoChapter } from '../../db/db';
 import { formatDuration } from '../../utils/duration';
+import { toGridThumbnailUrl } from '../../utils/thumbnail';
 import { findCurrentChapterIndex } from './playbackControlsLogic';
 
 interface InThisVideoPanelProps {
@@ -188,8 +189,12 @@ export function InThisVideoPanel({
                                         flexShrink={0}
                                     >
                                         <Image
-                                            src={thumbUrl}
+                                            src={toGridThumbnailUrl(thumbUrl)}
                                             alt={ch.title}
+                                            width={104}
+                                            height={58}
+                                            loading="lazy"
+                                            decoding="async"
                                             w="100%"
                                             h="100%"
                                             objectFit="cover"
@@ -248,7 +253,17 @@ export function InThisVideoPanel({
                                         {idx + 1}
                                     </Text>
                                     <Box w="84px" h="47px" borderRadius="md" overflow="hidden" bg="var(--bg-tertiary)" flexShrink={0}>
-                                        <Image src={item.thumbnailUrl} alt={item.title} w="100%" h="100%" objectFit="cover" />
+                                        <Image
+                                            src={toGridThumbnailUrl(item.thumbnailUrl)}
+                                            alt={item.title}
+                                            width={84}
+                                            height={47}
+                                            loading="lazy"
+                                            decoding="async"
+                                            w="100%"
+                                            h="100%"
+                                            objectFit="cover"
+                                        />
                                     </Box>
                                     <Box flex={1} minW={0}>
                                         <Text

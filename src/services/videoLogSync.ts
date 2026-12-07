@@ -1,10 +1,23 @@
-import { getCurrentSessionUser } from './auth';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { getCurrentSessionUser, onAuthStateChange } from './auth';
 import { getStudySessions, getVideos } from '../db/db';
 import { toDateString } from '../utils/date';
+import { safeGetStorage, safeRemoveStorage, safeSetStorage } from '../utils/storage';
 import { splitSessionByLocalDay } from '../utils/studyStats';
-import { getSupabaseClient } from './supabaseClient';
+import {
+    getSupabaseClient,
+    hasStoredSupabaseSession,
+    hasSupabaseConfig,
+    subscribeSupabaseActivation,
+} from './supabaseClient';
 import { makeVideoLogKey } from './videoLogMerge';
-import { isValidVideoWatchEntry, type VideoWatchEntry } from './videoLogTypes';
+import {
+    clampVideoWatchEntry,
+    isValidVideoWatchEntry,
+    type VideoWatchEntry,
+} from './videoLogTypes';
+import { withTabLock } from './tabLock';
+import { describeSyncError } from './syncErrors';
 
 type SyncState = 'idle' | 'queued' | 'syncing' | 'error';
 
@@ -15,9 +28,9 @@ interface SyncStatus {
     lastError: string | null;
 }
 
-interface FlushResult {
+export interface FlushResult {
     ok: boolean;
-    reason: 'synced' | 'noop' | 'no_user' | 'not_configured' | 'offline' | 'error';
+    reason: 'synced' | 'noop' | 'no_user' | 'not_configured' | 'offline' | 'auth_expired' | 'error';
     error?: string;
 }
 
@@ -25,6 +38,8 @@ const FLUSH_INTERVAL_MS = 300_000;
 const RETRY_MIN_MS = 5_000;
 const RETRY_MAX_MS = 300_000;
 const HISTORY_WINDOW_DAYS = 45;
+const SUPABASE_RPC_TIMEOUT_MS = 10_000;
+export const VIDEO_LOG_QUEUE_STORAGE_KEY = 'studynest_video_log_queue_v1';
 
 const dirtyMap = new Map<string, VideoWatchEntry>();
 const listeners = new Set<(status: SyncStatus) => void>();
@@ -41,12 +56,51 @@ let flushIntervalId: number | null = null;
 let retryTimerId: number | null = null;
 let retryDelayMs = RETRY_MIN_MS;
 
+function hydratePersistedQueue(): void {
+    const raw = safeGetStorage(VIDEO_LOG_QUEUE_STORAGE_KEY);
+    if (!raw) return;
+    try {
+        const parsed = JSON.parse(raw) as unknown;
+        if (!Array.isArray(parsed)) return;
+        for (const item of parsed) {
+            if (typeof item === 'object' && item !== null && isValidVideoWatchEntry(item)) {
+                const clamped = clampVideoWatchEntry(item);
+                const key = makeVideoLogKey(clamped);
+                const existing = dirtyMap.get(key);
+                if (!existing || clamped.watched_seconds > existing.watched_seconds) {
+                    dirtyMap.set(key, clamped);
+                }
+            }
+        }
+        if (dirtyMap.size > 0) {
+            status = {
+                ...status,
+                state: 'queued',
+                queuedCount: dirtyMap.size,
+            };
+        }
+    } catch {
+        // Ignore corrupt persisted queue
+    }
+}
+
+function persistDirtyQueue(): void {
+    if (dirtyMap.size === 0) {
+        safeRemoveStorage(VIDEO_LOG_QUEUE_STORAGE_KEY);
+        return;
+    }
+    safeSetStorage(VIDEO_LOG_QUEUE_STORAGE_KEY, JSON.stringify(Array.from(dirtyMap.values())));
+}
+
+hydratePersistedQueue();
+
 function emitStatus(): void {
     const nextStatus: SyncStatus = {
         ...status,
         queuedCount: dirtyMap.size,
     };
     status = nextStatus;
+    persistDirtyQueue();
     for (const listener of listeners) {
         listener(nextStatus);
     }
@@ -100,13 +154,6 @@ function removeFlushedEntries(flushed: VideoWatchEntry[]): void {
     }
 }
 
-function normalizeEntry(entry: VideoWatchEntry): VideoWatchEntry {
-    return {
-        ...entry,
-        watched_seconds: Math.max(0, Math.floor(entry.watched_seconds)),
-    };
-}
-
 function getHistoryCutoffDate(): string {
     const d = new Date();
     d.setHours(0, 0, 0, 0);
@@ -114,11 +161,44 @@ function getHistoryCutoffDate(): string {
     return toDateString(d);
 }
 
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+    let timerId: ReturnType<typeof setTimeout> | undefined;
+    return Promise.race([
+        promise,
+        new Promise<never>((_, reject) => {
+            timerId = setTimeout(() => reject(new Error(message)), timeoutMs);
+        }),
+    ]).finally(() => {
+        if (timerId !== undefined) clearTimeout(timerId);
+    });
+}
+
+function isAuthExpiryError(error: unknown): boolean {
+    return describeSyncError(error).action === 'sign_in';
+}
+
 export function initializeVideoLogSync(): () => void {
     if (isInitialized) {
         return () => undefined;
     }
     isInitialized = true;
+
+    let unsubAuth: (() => void) | null = null;
+    const attachAuthResume = () => {
+        if (unsubAuth || !hasSupabaseConfig()) return;
+        unsubAuth = onAuthStateChange((user) => {
+            if (user && dirtyMap.size > 0) {
+                clearRetryTimer();
+                retryDelayMs = RETRY_MIN_MS;
+                void flushVideoLogsNow();
+            }
+        });
+    };
+
+    if (hasSupabaseConfig() && hasStoredSupabaseSession()) {
+        attachAuthResume();
+    }
+    const unsubActivation = subscribeSupabaseActivation(attachAuthResume);
 
     const onVisibilityChange = () => {
         if (document.visibilityState === 'hidden') {
@@ -141,6 +221,8 @@ export function initializeVideoLogSync(): () => void {
     window.addEventListener('online', onOnline);
 
     return () => {
+        unsubActivation();
+        unsubAuth?.();
         document.removeEventListener('visibilitychange', onVisibilityChange);
         window.removeEventListener('beforeunload', onBeforeUnload);
         window.removeEventListener('online', onOnline);
@@ -153,7 +235,7 @@ export function initializeVideoLogSync(): () => void {
 export function queueVideoWatchEntry(entry: VideoWatchEntry): void {
     if (!isValidVideoWatchEntry(entry)) return;
 
-    const normalized = normalizeEntry(entry);
+    const normalized = clampVideoWatchEntry(entry);
     const key = makeVideoLogKey(normalized);
     const current = dirtyMap.get(key);
     let changed: boolean;
@@ -192,10 +274,6 @@ export async function queueVideoLogsFromStudyHistory(): Promise<number> {
     const videoMap = new Map(videos.map((video) => [video.id, video] as const));
     const aggregate = new Map<string, VideoWatchEntry>();
 
-    // Synced watch logs are keyed by (video_id, local watched_date) over the last 45 days.
-    // Switching from UTC slicing to local dates changes keys for the active 45-day window;
-    // older UTC-keyed rows on the server age out naturally after 45 days, and local aggregation
-    // uses Math.max per (video_id, watched_date) so today's total is never double-counted.
     for (const session of sessions) {
         const video = videoMap.get(session.videoId);
         if (!video || !video.tag) continue;
@@ -248,14 +326,22 @@ export function subscribeVideoLogSyncStatus(listener: (status: SyncStatus) => vo
     };
 }
 
-export async function flushVideoLogsNow(): Promise<FlushResult> {
+export interface FlushDeps {
+    getClient?: () => Promise<SupabaseClient | null>;
+    getUser?: () => Promise<{ id: string } | null>;
+    timeoutMs?: number;
+}
+
+export async function flushVideoLogsNow(deps: FlushDeps = {}): Promise<FlushResult> {
     if (isFlushing) {
         return { ok: false, reason: 'error' };
     }
 
-    const supabase = getSupabaseClient();
-    if (!supabase) {
-        return { ok: false, reason: 'not_configured' };
+    if (dirtyMap.size === 0) {
+        setState('idle');
+        clearPeriodicFlush();
+        clearRetryTimer();
+        return { ok: true, reason: 'noop' };
     }
 
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -266,19 +352,11 @@ export async function flushVideoLogsNow(): Promise<FlushResult> {
         return { ok: false, reason: 'offline' };
     }
 
-    if (dirtyMap.size === 0) {
-        setState('idle');
-        clearPeriodicFlush();
-        clearRetryTimer();
-        return { ok: true, reason: 'noop' };
-    }
-
-    const user = await getCurrentSessionUser();
-    if (!user) {
-        setState('queued');
-        schedulePeriodicFlush();
-        return { ok: false, reason: 'no_user' };
-    }
+    const {
+        getClient = getSupabaseClient,
+        getUser = getCurrentSessionUser,
+        timeoutMs = SUPABASE_RPC_TIMEOUT_MS,
+    } = deps;
 
     isFlushing = true;
     setState('syncing');
@@ -286,39 +364,73 @@ export async function flushVideoLogsNow(): Promise<FlushResult> {
     const pendingEntries = Array.from(dirtyMap.values());
 
     try {
-        const { error } = await supabase.rpc('merge_video_logs', {
-            new_logs: pendingEntries,
-        });
-
-        if (error) throw error;
-
-        removeFlushedEntries(pendingEntries);
-
-        status = {
-            ...status,
-            state: dirtyMap.size > 0 ? 'queued' : 'idle',
-            lastSyncedAt: new Date().toISOString(),
-            lastError: null,
-        };
-        emitStatus();
-
-        clearRetryTimer();
-        retryDelayMs = RETRY_MIN_MS;
-
-        if (dirtyMap.size === 0) {
-            clearPeriodicFlush();
-        } else {
-            schedulePeriodicFlush();
+        const client = await withTimeout(getClient(), timeoutMs, 'Cloud client initialization timed out');
+        if (!client) {
+            setState('queued');
+            return { ok: false, reason: 'not_configured' };
         }
 
-        return { ok: true, reason: 'synced' };
+        const user = await withTimeout(getUser(), timeoutMs, 'Authentication check timed out');
+        if (!user) {
+            setState('queued');
+            schedulePeriodicFlush();
+            return { ok: false, reason: 'no_user' };
+        }
+
+        const lockOutcome = await withTabLock<FlushResult>('video-log-sync', async () => {
+            const rpcRes = (await withTimeout(
+                Promise.resolve(
+                    client.rpc('merge_video_logs', {
+                        new_logs: pendingEntries,
+                    }),
+                ),
+                timeoutMs,
+                'Cloud sync request timed out',
+            )) as { error?: unknown };
+
+            if (rpcRes?.error) throw rpcRes.error;
+
+            removeFlushedEntries(pendingEntries);
+
+            status = {
+                ...status,
+                state: dirtyMap.size > 0 ? 'queued' : 'idle',
+                lastSyncedAt: new Date().toISOString(),
+                lastError: null,
+            };
+            emitStatus();
+
+            clearRetryTimer();
+            retryDelayMs = RETRY_MIN_MS;
+
+            if (dirtyMap.size === 0) {
+                clearPeriodicFlush();
+            } else {
+                schedulePeriodicFlush();
+            }
+
+            return { ok: true, reason: 'synced' };
+        });
+
+        if (!lockOutcome.acquired) {
+            setState(dirtyMap.size > 0 ? 'queued' : 'idle');
+            return { ok: false, reason: 'error' };
+        }
+        return lockOutcome.result ?? { ok: true, reason: 'synced' };
     } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown sync error';
         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
             setState('queued');
             schedulePeriodicFlush();
             return { ok: false, reason: 'offline' };
         }
+
+        if (isAuthExpiryError(error)) {
+            setState('error', 'Please sign in again');
+            clearRetryTimer();
+            return { ok: false, reason: 'auth_expired', error: 'Please sign in again' };
+        }
+
+        const message = error instanceof Error ? error.message : 'Unknown sync error';
         setState('error', message);
         schedulePeriodicFlush();
         scheduleRetry();
@@ -326,4 +438,20 @@ export async function flushVideoLogsNow(): Promise<FlushResult> {
     } finally {
         isFlushing = false;
     }
+}
+
+export function __resetVideoLogSyncForTests(): void {
+    dirtyMap.clear();
+    clearPeriodicFlush();
+    clearRetryTimer();
+    isFlushing = false;
+    isInitialized = false;
+    retryDelayMs = RETRY_MIN_MS;
+    status = {
+        state: 'idle',
+        queuedCount: 0,
+        lastSyncedAt: null,
+        lastError: null,
+    };
+    safeRemoveStorage(VIDEO_LOG_QUEUE_STORAGE_KEY);
 }

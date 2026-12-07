@@ -2,11 +2,42 @@
 
 ## Purpose
 - External integration and API-facing logic.
-- Generated on: 2026-12-05T20:39:58.376Z
+- Generated on: 2026-12-07T07:45:27.080Z
 
 ## File Summaries
-- **auth.ts** (Logic module): onAuthStateChange.
+- **appActivity.ts** (Logic module): setPlaybackActive, isPlaybackActive, syncNoteDraft, releaseActiveNoteDraft, clearNoteDraft.
+  - Dependencies: local modules only.
+  - No hook usage detected.
+- **auth.ts** (Logic module): onAuthStateChange, AUTH_TIMEOUT_MS.
   - Dependencies: @supabase.
+  - No hook usage detected.
+- **chunkRecovery.test.ts** (Logic module): No obvious exported symbols.
+  - Dependencies: vitest.
+  - No hook usage detected.
+- **chunkRecovery.ts** (Logic module): CHUNK_RELOAD_ATTEMPTED_KEY, getChunkFailure, subscribeChunkFailure, useChunkFailure, extractChunkErrorMessage.
+  - Dependencies: react.
+  - Hooks: useChunkFailure, useSyncExternalStore.
+  - Notes: If sessionStorage is unavailable, avoid triggering an infinite reload loop
+- **crossTab.ts** (Logic module): CROSS_TAB_CHANNEL_NAME, CROSS_TAB_STORAGE_KEY, DbSyncTopic, notifyCrossTabDbChange, subscribeCrossTabDbChange.
+  - Dependencies: local modules only.
+  - No hook usage detected.
+  - Notes: Fallback to storage event
+- **errorLog.test.ts** (Logic module): No obvious exported symbols.
+  - Dependencies: vitest.
+  - No hook usage detected.
+- **errorLog.ts** (Logic module): MAX_MEMORY_ERRORS, MAX_PERSISTED_ERRORS, ERROR_LOG_STORAGE_KEY, ErrorLogEntry, ErrorReportContext.
+  - Dependencies: react.
+  - Hooks: useErrorLog, useSyncExternalStore.
+  - Notes: Unified error reporting hook point (local ring buffer now; extensible for remote telemetry later).
+- **fetchJson.test.ts** (Logic module): No obvious exported symbols.
+  - Dependencies: vitest.
+  - No hook usage detected.
+- **fetchJson.ts** (Logic module): DEFAULT_API_TIMEOUT_MS, PLAYLIST_IMPORT_TIMEOUT_MS, DEFAULT_MAX_RETRIES, ApiHttpError, OfflineError.
+  - Dependencies: local modules only.
+  - No hook usage detected.
+  - Notes: Network errors (TypeError: Failed to fetch, etc.)
+- **offlineAddQueue.ts** (Logic module): QueuedOfflineLink, getQueuedOfflineLinks, enqueueOfflineLink.
+  - Dependencies: local modules only.
   - No hook usage detected.
 - **pendingDeletes.test.ts** (Logic module): No obvious exported symbols.
   - Dependencies: vitest.
@@ -27,9 +58,17 @@
   - Dependencies: local modules only.
   - No hook usage detected.
   - Notes: * Exponential backoff for repeated playlist sync failures: * 1st failure -> 5m, 2nd -> 15m, 3rd+ -> 60m (capped at 1 hour).
-- **supabaseClient.ts** (Logic module): hasSupabaseConfig, getSupabaseClient.
+- **supabaseClient.ts** (Logic module): hasSupabaseConfig, hasStoredSupabaseSession, subscribeSupabaseActivation, notifySupabaseActivated.
   - Dependencies: @supabase.
   - No hook usage detected.
+  - Notes: * Checks if a Supabase auth token or OAuth redirect callback is present without * importing `@supabase/supabase-js` into the initial bundle.
+- **swUpdate.test.ts** (Logic module): No obvious exported symbols.
+  - Dependencies: vitest.
+  - No hook usage detected.
+- **swUpdate.ts** (Logic module): SW_UPDATE_CHECK_INTERVAL_MS, SwUpdateState, getSwUpdateState, subscribeSwUpdate, useSwUpdate.
+  - Dependencies: react, virtual:pwa-register.
+  - Hooks: useSwUpdate, useSyncExternalStore.
+  - Notes: Registration failures are non-fatal; app still runs cleanly without SW
 - **syncErrors.test.ts** (Logic module): No obvious exported symbols.
   - Dependencies: vitest.
   - No hook usage detected.
@@ -37,32 +76,51 @@
   - Dependencies: @supabase.
   - No hook usage detected.
   - Notes: * Maps raw sync / auth / network errors into calm, plain-language guidance. * Never exposes Supabase, RLS, environment variable names, or stack traces.
+- **tabLock.ts** (Logic module): No obvious exported symbols.
+  - Dependencies: local modules only.
+  - No hook usage detected.
+  - Notes: * Acquires a best-effort non-blocking cross-tab lock using `navigator.locks` when * available, falling back to a lease entry in `localStorage`.
 - **videoLogMerge.ts** (Logic module): makeVideoLogKey.
   - Dependencies: local modules only.
   - No hook usage detected.
-- **videoLogSync.ts** (Logic module): initializeVideoLogSync, queueVideoWatchEntry, getVideoLogSyncStatus, subscribeVideoLogSyncStatus.
+- **videoLogSync.test.ts** (Logic module): No obvious exported symbols.
+  - Dependencies: @supabase, vitest.
+  - No hook usage detected.
+  - Notes: Negative entry is ignored at queue boundary
+- **videoLogSync.ts** (Logic module): FlushResult, VIDEO_LOG_QUEUE_STORAGE_KEY, initializeVideoLogSync, queueVideoWatchEntry, getVideoLogSyncStatus.
+  - Dependencies: @supabase.
+  - No hook usage detected.
+  - Notes: Ignore corrupt persisted queue
+- **videoLogTypes.ts** (Logic module): VideoWatchEntry, isSubjectTag, clampVideoWatchEntry, isValidVideoWatchEntry.
   - Dependencies: local modules only.
   - No hook usage detected.
-  - Notes: Synced watch logs are keyed by (video_id, local watched_date) over the last 45 days.
-- **videoLogTypes.ts** (Logic module): VideoWatchEntry, isSubjectTag, isValidVideoWatchEntry.
-  - Dependencies: local modules only.
-  - No hook usage detected.
-- **youtube.ts** (Logic module): parseYouTubeUrl, ApiHttpError, PlaylistSyncItem, PlaylistSyncResponse, SearchResult.
+- **youtube.ts** (Logic module): parseYouTubeUrl, PlaylistSyncItem, PlaylistSyncResponse, SearchResult, ApiHttpError.
   - Dependencies: local modules only.
   - No hook usage detected.
   - Notes: ─── URL Parsing ─────────────────────────────────────────────────────
 
 ## Data Flow and Dependencies
-- External dependencies referenced here: @supabase, vitest.
+- External dependencies referenced here: @supabase, react, virtual:pwa-register, vitest.
+- appActivity.ts imports local modules: ../utils/storage.
 - auth.ts imports local modules: ./supabaseClient.
+- chunkRecovery.test.ts imports local modules: ./appActivity, ./chunkRecovery.
+- chunkRecovery.ts imports local modules: ./appActivity.
+- errorLog.test.ts imports local modules: ./errorLog.
+- errorLog.ts imports local modules: ../utils/storage.
+- fetchJson.test.ts imports local modules: ./fetchJson.
+- offlineAddQueue.ts imports local modules: ../utils/storage, ./youtube.
 - pendingDeletes.test.ts imports local modules: ./pendingDeletes.
-- playlistAutoSync.ts imports local modules: ../db/db, ../utils/storage, ../utils/toast, ./playlistAutoSyncLogic, ./youtube.
+- playlistAutoSync.ts imports local modules: ../db/db, ../utils/storage, ../utils/toast, ./appActivity, ./crossTab, ./playlistAutoSyncLogic, ./tabLock, ./youtube.
 - playlistAutoSyncLogic.test.ts imports local modules: ./playlistAutoSyncLogic.
 - playlistAutoSyncLogic.ts imports local modules: ../db/db, ./youtube.
+- swUpdate.test.ts imports local modules: ./appActivity, ./swUpdate.
+- swUpdate.ts imports local modules: ./appActivity.
 - syncErrors.test.ts imports local modules: ./syncErrors.
 - videoLogMerge.ts imports local modules: ./videoLogTypes.
-- videoLogSync.ts imports local modules: ../db/db, ../utils/date, ../utils/studyStats, ./auth, ./supabaseClient, ./videoLogMerge, ./videoLogTypes.
-- youtube.ts imports local modules: ../db/db.
+- videoLogSync.test.ts imports local modules: ../utils/date, ./videoLogSync, ./videoLogTypes.
+- videoLogSync.ts imports local modules: ../db/db, ../utils/date, ../utils/storage, ../utils/studyStats, ./auth, ./supabaseClient, ./syncErrors, ./tabLock, ./videoLogMerge, ./videoLogTypes.
+- videoLogTypes.ts imports local modules: ../utils/date.
+- youtube.ts imports local modules: ../db/db, ./crossTab, ./fetchJson.
 
 ## Risks / Follow-ups
-- Files with side effects or environment coupling: auth.ts, playlistAutoSync.ts, syncErrors.test.ts, syncErrors.ts, videoLogSync.ts, youtube.ts.
+- Files with side effects or environment coupling: auth.ts, chunkRecovery.test.ts, chunkRecovery.ts, crossTab.ts, errorLog.test.ts, errorLog.ts, fetchJson.test.ts, fetchJson.ts, offlineAddQueue.ts, playlistAutoSync.ts, supabaseClient.ts, swUpdate.test.ts, swUpdate.ts, syncErrors.test.ts, syncErrors.ts, tabLock.ts, videoLogSync.test.ts, videoLogSync.ts, youtube.ts.

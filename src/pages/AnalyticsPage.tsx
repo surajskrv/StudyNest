@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { Suspense, lazy, useState, useEffect, useMemo, useCallback } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { Box, Heading, Flex, Text, Button, SimpleGrid } from '@chakra-ui/react';
 import {
@@ -22,30 +22,51 @@ import {
     TrendingUp,
 } from 'lucide-react';
 import {
+    getDailyStats,
     getPlaylists,
-    getStudySessions,
+    getRecentStudySessions,
     getVideos,
+    type DailyStat,
     type Playlist,
     type StudySession,
     type Video,
 } from '../db/db';
-import { StudyHeatmap } from '../features/analytics/StudyHeatmap';
 import { StatCard } from '../features/analytics/StatCard';
-import { SubjectBreakdownCard } from '../features/analytics/SubjectBreakdownCard';
-import { BestStudyHoursCard } from '../features/analytics/BestStudyHoursCard';
-import { DailyGoalHistoryCard } from '../features/analytics/DailyGoalHistoryCard';
-import { PlaylistCompletionCard } from '../features/analytics/PlaylistCompletionCard';
 import {
     loadAnalyticsRange,
     saveAnalyticsRange,
-    selectAnalyticsSnapshot,
+    selectAnalyticsFromDailyStats,
     type AnalyticsRange,
     type DeltaSummary,
 } from '../features/analytics/analyticsSelectors';
-import { exportSessionsToCSV } from '../utils/exportCsv';
+
+const StudyHeatmap = lazy(() =>
+    import('../features/analytics/StudyHeatmap').then((m) => ({ default: m.StudyHeatmap })),
+);
+const SubjectBreakdownCard = lazy(() =>
+    import('../features/analytics/SubjectBreakdownCard').then((m) => ({
+        default: m.SubjectBreakdownCard,
+    })),
+);
+const BestStudyHoursCard = lazy(() =>
+    import('../features/analytics/BestStudyHoursCard').then((m) => ({
+        default: m.BestStudyHoursCard,
+    })),
+);
+const DailyGoalHistoryCard = lazy(() =>
+    import('../features/analytics/DailyGoalHistoryCard').then((m) => ({
+        default: m.DailyGoalHistoryCard,
+    })),
+);
+const PlaylistCompletionCard = lazy(() =>
+    import('../features/analytics/PlaylistCompletionCard').then((m) => ({
+        default: m.PlaylistCompletionCard,
+    })),
+);
 import { useAuthSession } from '../hooks/useAuthSession';
 import { useStudySummary } from '../hooks/useStudySummary';
 import { useVideoLogSyncStatus } from '../hooks/useVideoLogSyncStatus';
+import { CompactErrorFallback, ErrorBoundary } from '../components/ErrorBoundary';
 import { flushVideoLogsNow, queueVideoLogsFromStudyHistory } from '../services/videoLogSync';
 import { describeSyncError } from '../services/syncErrors';
 import { getPendingDeleteIds } from '../services/pendingDeletes';
@@ -104,7 +125,8 @@ export function AnalyticsPage() {
     const syncStatus = useVideoLogSyncStatus();
     const { todaySeconds, dailyGoalMinutes } = useStudySummary();
 
-    const [sessions, setSessions] = useState<StudySession[]>([]);
+    const [dailyStats, setDailyStats] = useState<DailyStat[]>([]);
+    const [recentSessions, setRecentSessions] = useState<StudySession[]>([]);
     const [videos, setVideos] = useState<Video[]>([]);
     const [playlists, setPlaylists] = useState<Playlist[]>([]);
     const [range, setRange] = useState<AnalyticsRange>(() => loadAnalyticsRange());
@@ -114,16 +136,17 @@ export function AnalyticsPage() {
 
     useEffect(() => {
         let cancelled = false;
-        void Promise.all([getStudySessions(), getVideos(), getPlaylists()])
-            .then(([allSessions, allVideos, allPlaylists]) => {
+        void Promise.all([getDailyStats(), getRecentStudySessions(50), getVideos(), getPlaylists()])
+            .then(([allDailyStats, latestSessions, allVideos, allPlaylists]) => {
                 if (cancelled) return;
                 const pendingVideos = getPendingDeleteIds('video');
                 const pendingPlaylists = getPendingDeleteIds('playlist');
                 const visibleVideos = allVideos.filter((v) => !pendingVideos.has(v.id));
                 const visiblePlaylists = allPlaylists.filter((p) => !pendingPlaylists.has(p.id));
-                const visibleSessions = allSessions.filter((s) => !pendingVideos.has(s.videoId));
+                const visibleSessions = latestSessions.filter((s) => !pendingVideos.has(s.videoId));
 
-                setSessions(visibleSessions);
+                setDailyStats(allDailyStats);
+                setRecentSessions(visibleSessions);
                 setVideos(visibleVideos);
                 setPlaylists(visiblePlaylists);
                 setIsLoading(false);
@@ -144,14 +167,23 @@ export function AnalyticsPage() {
 
     const snapshot = useMemo(
         () =>
-            selectAnalyticsSnapshot({
-                sessions,
+            selectAnalyticsFromDailyStats({
+                dailyStats,
                 videos,
                 playlists,
                 range,
                 dailyGoalMinutes,
             }),
-        [sessions, videos, playlists, range, dailyGoalMinutes],
+        [dailyStats, videos, playlists, range, dailyGoalMinutes],
+    );
+
+    const hasAnyStudyHistory = useMemo(
+        () => recentSessions.length > 0 || dailyStats.some((d) => d.sessionCount > 0 || d.focusedSeconds > 0),
+        [recentSessions, dailyStats],
+    );
+    const totalAllTimeSessions = useMemo(
+        () => dailyStats.reduce((sum, d) => sum + Math.max(0, d.sessionCount), 0),
+        [dailyStats],
     );
 
     const handleSelectRange = (next: AnalyticsRange) => {
@@ -162,6 +194,7 @@ export function AnalyticsPage() {
     const handleExport = useCallback(async () => {
         setExporting(true);
         try {
+            const { exportSessionsToCSV } = await import('../utils/exportCsv');
             await exportSessionsToCSV();
         } finally {
             setExporting(false);
@@ -218,7 +251,7 @@ export function AnalyticsPage() {
                         onClick={() => void handleExport()}
                         loading={exporting}
                         loadingText="Exporting..."
-                        disabled={sessions.length === 0}
+                        disabled={!hasAnyStudyHistory}
                         px={4}
                         gap={1.5}
                         w={{ base: '100%', sm: 'auto' }}
@@ -229,7 +262,7 @@ export function AnalyticsPage() {
                 </Flex>
             </Flex>
 
-            {!isLoading && sessions.length === 0 ? (
+            {!isLoading && !hasAnyStudyHistory ? (
                 <Flex
                     direction="column"
                     align="center"
@@ -328,37 +361,46 @@ export function AnalyticsPage() {
                     </Flex>
 
                     <SimpleGrid columns={{ base: 1, sm: 2, lg: 4 }} gap={3} mb={6}>
-                        <StatCard
-                            label="Total Study Time"
-                            value={formatDurationHuman(snapshot.totalSeconds)}
-                            icon={<Clock size={14} />}
-                            subtext={timeDelta.text}
-                            subtextTone={timeDelta.tone}
-                        />
-                        <StatCard
-                            label="Active Days"
-                            value={snapshot.activeDays}
-                            icon={<Calendar size={14} />}
-                            subtext={daysDelta.text}
-                            subtextTone={daysDelta.tone}
-                        />
-                        <StatCard
-                            label="Sessions"
-                            value={snapshot.sessionCount}
-                            icon={<PlayCircle size={14} />}
-                            subtext={sessionsDelta.text}
-                            subtextTone={sessionsDelta.tone}
-                        />
-                        <StatCard
-                            label="Current Streak"
-                            value={`${snapshot.currentStreak} ${snapshot.currentStreak === 1 ? 'day' : 'days'}`}
-                            icon={<Flame size={14} color="#f59e0b" />}
-                            accentValue
-                            subtext={`This week: ${formatDurationHuman(snapshot.weekSummary.totalSeconds)}`}
-                        />
+                        <ErrorBoundary resetKeys={[range]} fallback={({ reset }) => <CompactErrorFallback label="Stat card unavailable" onRetry={reset} minH="96px" />}>
+                            <StatCard
+                                label="Total Study Time"
+                                value={formatDurationHuman(snapshot.totalSeconds)}
+                                icon={<Clock size={14} />}
+                                subtext={timeDelta.text}
+                                subtextTone={timeDelta.tone}
+                            />
+                        </ErrorBoundary>
+                        <ErrorBoundary resetKeys={[range]} fallback={({ reset }) => <CompactErrorFallback label="Stat card unavailable" onRetry={reset} minH="96px" />}>
+                            <StatCard
+                                label="Active Days"
+                                value={snapshot.activeDays}
+                                icon={<Calendar size={14} />}
+                                subtext={daysDelta.text}
+                                subtextTone={daysDelta.tone}
+                            />
+                        </ErrorBoundary>
+                        <ErrorBoundary resetKeys={[range]} fallback={({ reset }) => <CompactErrorFallback label="Stat card unavailable" onRetry={reset} minH="96px" />}>
+                            <StatCard
+                                label="Sessions"
+                                value={snapshot.sessionCount}
+                                icon={<PlayCircle size={14} />}
+                                subtext={sessionsDelta.text}
+                                subtextTone={sessionsDelta.tone}
+                            />
+                        </ErrorBoundary>
+                        <ErrorBoundary resetKeys={[range]} fallback={({ reset }) => <CompactErrorFallback label="Stat card unavailable" onRetry={reset} minH="96px" />}>
+                            <StatCard
+                                label="Current Streak"
+                                value={`${snapshot.currentStreak} ${snapshot.currentStreak === 1 ? 'day' : 'days'}`}
+                                icon={<Flame size={14} color="#f59e0b" />}
+                                accentValue
+                                subtext={`This week: ${formatDurationHuman(snapshot.weekSummary.totalSeconds)}`}
+                            />
+                        </ErrorBoundary>
                     </SimpleGrid>
 
                     {/* Daily Study Goal + Goal History */}
+                    <ErrorBoundary resetKeys={[range, dailyGoalMinutes]} fallback={({ reset }) => <Box mb={6}><CompactErrorFallback label="Daily study goal card couldn't be displayed" onRetry={reset} /></Box>}>
                     <Box
                         mb={6}
                         p={{ base: 4, md: 5 }}
@@ -451,26 +493,42 @@ export function AnalyticsPage() {
                                     />
                                 </Box>
 
-                                <DailyGoalHistoryCard
-                                    daysMet={snapshot.dailyGoalHistory.daysMet}
-                                    totalDays={snapshot.dailyGoalHistory.totalDays}
-                                    goalMinutes={snapshot.dailyGoalHistory.goalMinutes}
-                                    days={snapshot.dailyGoalHistory.days}
-                                />
+                                <Suspense fallback={<Box h="84px" mt={3} bg="var(--bg-tertiary)" borderRadius="md" />}>
+                                    <DailyGoalHistoryCard
+                                        daysMet={snapshot.dailyGoalHistory.daysMet}
+                                        totalDays={snapshot.dailyGoalHistory.totalDays}
+                                        goalMinutes={snapshot.dailyGoalHistory.goalMinutes}
+                                        days={snapshot.dailyGoalHistory.days}
+                                    />
+                                </Suspense>
                             </Box>
                         )}
                     </Box>
+                    </ErrorBoundary>
 
-                    <BestStudyHoursCard
-                        hourlySeconds={snapshot.hourlySeconds}
-                        insightLabel={snapshot.bestStudyWindowLabel}
-                        totalSessions={sessions.length}
-                    />
+                    <ErrorBoundary resetKeys={[range]} fallback={({ reset }) => <Box mb={6}><CompactErrorFallback label="Best study hours card couldn't be displayed" onRetry={reset} /></Box>}>
+                        <Suspense fallback={<Box h="160px" mb={6} bg="var(--bg-secondary)" borderRadius="xl" />}>
+                            <BestStudyHoursCard
+                                hourlySeconds={snapshot.hourlySeconds}
+                                insightLabel={snapshot.bestStudyWindowLabel}
+                                totalSessions={totalAllTimeSessions}
+                            />
+                        </Suspense>
+                    </ErrorBoundary>
 
-                    <PlaylistCompletionCard items={snapshot.playlistCompletions} />
+                    <ErrorBoundary resetKeys={[range]} fallback={({ reset }) => <Box mb={6}><CompactErrorFallback label="Playlist completion card couldn't be displayed" onRetry={reset} /></Box>}>
+                        <Suspense fallback={<Box h="160px" mb={6} bg="var(--bg-secondary)" borderRadius="xl" />}>
+                            <PlaylistCompletionCard items={snapshot.playlistCompletions} />
+                        </Suspense>
+                    </ErrorBoundary>
 
-                    <SubjectBreakdownCard items={snapshot.subjectBreakdown} />
+                    <ErrorBoundary resetKeys={[range]} fallback={({ reset }) => <Box mb={6}><CompactErrorFallback label="Subject breakdown card couldn't be displayed" onRetry={reset} /></Box>}>
+                        <Suspense fallback={<Box h="140px" mb={6} bg="var(--bg-secondary)" borderRadius="xl" />}>
+                            <SubjectBreakdownCard items={snapshot.subjectBreakdown} />
+                        </Suspense>
+                    </ErrorBoundary>
 
+                    <ErrorBoundary resetKeys={[range]} fallback={({ reset }) => <Box mb={6}><CompactErrorFallback label="Study heatmap couldn't be displayed" onRetry={reset} /></Box>}>
                     <Box
                         mb={6}
                         p={{ base: 4, md: 5 }}
@@ -481,18 +539,18 @@ export function AnalyticsPage() {
                     >
                         <Heading size="sm" mb={4} color="var(--text-primary)">Study Activity</Heading>
                         <Box overflowX="auto" pb={2}>
-                            <StudyHeatmap data={snapshot.heatmapDays} />
+                            <Suspense fallback={<Box h="120px" bg="var(--bg-tertiary)" borderRadius="md" />}>
+                                <StudyHeatmap data={snapshot.heatmapDays} />
+                            </Suspense>
                         </Box>
                     </Box>
+                    </ErrorBoundary>
 
+                    <ErrorBoundary resetKeys={[range]} fallback={({ reset }) => <CompactErrorFallback label="Recent sessions couldn't be displayed" onRetry={reset} />}>
                     <Box>
                         <Heading size="sm" mb={3} color="var(--text-primary)">Recent Sessions</Heading>
                         <Box display="flex" flexDirection="column" gap={2}>
-                            {sessions
-                                .slice()
-                                .reverse()
-                                .slice(0, 20)
-                                .map((session) => (
+                            {recentSessions.slice(0, 50).map((session) => (
                                     <RouterLink key={session.id} to={`/watch/${session.videoId}`}>
                                         <Flex
                                             align={{ base: 'flex-start', sm: 'center' }}
@@ -527,6 +585,7 @@ export function AnalyticsPage() {
                                 ))}
                         </Box>
                     </Box>
+                    </ErrorBoundary>
                 </>
             )}
 

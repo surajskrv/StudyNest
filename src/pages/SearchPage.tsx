@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { Suspense, lazy, useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
 import {
     Box,
@@ -30,11 +30,19 @@ import {
     searchEducationalVideos,
     type SearchResult,
 } from '../services/youtube';
+import { isAbortError } from '../services/fetchJson';
 import { db } from '../db/db';
 import { FilterPills } from '../components/ui/FilterPills';
+import { VirtualizedGrid } from '../components/ui/VirtualizedGrid';
+import { CompactErrorFallback, ErrorBoundary } from '../components/ErrorBoundary';
 import { SkeletonCard } from '../features/library/SkeletonCard';
 import { SearchResultCard } from '../features/search/SearchResultCard';
-import { SearchPreviewModal } from '../features/search/SearchPreviewModal';
+
+const SearchPreviewModal = lazy(() =>
+    import('../features/search/SearchPreviewModal').then((m) => ({
+        default: m.SearchPreviewModal,
+    })),
+);
 import {
     addRecentSearch,
     loadRecentSearches,
@@ -150,6 +158,14 @@ export function SearchPage() {
 
     const searchInputRef = useRef<HTMLInputElement | null>(null);
     const initialSearchRanRef = useRef(false);
+    const activeSearchControllerRef = useRef<AbortController | null>(null);
+    const searchSeqRef = useRef(0);
+
+    useEffect(() => {
+        return () => {
+            activeSearchControllerRef.current?.abort();
+        };
+    }, []);
 
     // Load existing library IDs once on mount (lightweight primaryKeys lookup)
     useEffect(() => {
@@ -251,6 +267,11 @@ export function SearchPage() {
             const searchType = activeFilter === 'playlist' ? 'playlist' : 'video';
             const duration = activeFilter === 'playlist' ? undefined : activeFilter;
 
+            activeSearchControllerRef.current?.abort();
+            const controller = new AbortController();
+            activeSearchControllerRef.current = controller;
+            const requestId = ++searchSeqRef.current;
+
             setLoading(true);
             setError(null);
             setHasSearched(true);
@@ -259,7 +280,10 @@ export function SearchPage() {
                     type: searchType,
                     duration,
                     pageToken: options.pageToken,
+                    signal: controller.signal,
                 });
+                if (requestId !== searchSeqRef.current || controller.signal.aborted) return;
+
                 setResults((prev) => {
                     const nextResults = options.pageToken
                         ? [...prev, ...data.results]
@@ -269,6 +293,7 @@ export function SearchPage() {
                 });
                 setNextPageToken(data.nextPageToken);
             } catch (err) {
+                if (requestId !== searchSeqRef.current || isAbortError(err)) return;
                 const isQuota = err instanceof ApiHttpError && err.status === 429;
                 setError({
                     message: isQuota
@@ -280,7 +305,9 @@ export function SearchPage() {
                 });
                 if (!options.pageToken) setResults([]);
             } finally {
-                setLoading(false);
+                if (requestId === searchSeqRef.current) {
+                    setLoading(false);
+                }
             }
         },
         [filter, isOnline, recordRecentQuery, syncUrlState],
@@ -539,6 +566,7 @@ export function SearchPage() {
                             _hover={{ bg: 'var(--accent-hover)' }}
                             loading={loading}
                             disabled={!isOnline || query.trim().length < 2}
+                            title={!isOnline ? 'Connect to the internet to search YouTube' : undefined}
                             px={6}
                             gap={2}
                         >
@@ -698,6 +726,7 @@ export function SearchPage() {
                                                 borderColor: 'var(--border-hover)',
                                             }}
                                             disabled={!isOnline}
+                                            title={!isOnline ? 'Connect to the internet to search YouTube' : undefined}
                                             onClick={() => handleSubjectClick(subject)}
                                         >
                                             {subject}
@@ -754,26 +783,38 @@ export function SearchPage() {
                     </SimpleGrid>
                 ) : results.length > 0 ? (
                     <>
-                        <SimpleGrid columns={{ base: 1, sm: 2, md: 3, lg: 4 }} gap={4}>
-                            {results.map((r) => (
-                                <SearchResultCard
-                                    key={r.id}
-                                    result={r}
-                                    isAdded={addedIds.has(r.id)}
-                                    isAdding={addingId === r.id}
-                                    isOnline={isOnline}
-                                    onAdd={(item) => void addItemToLibrary(item, false)}
-                                    onPreview={(item) => setPreviewResult(item)}
-                                    onOpen={(item) =>
-                                        navigate(
-                                            item.type === 'playlist'
-                                                ? `/playlist/${item.id}`
-                                                : `/watch/${item.id}`,
-                                        )
-                                    }
-                                />
-                            ))}
-                        </SimpleGrid>
+                        <VirtualizedGrid
+                            items={results}
+                            getItemKey={(r) => r.id}
+                            ariaLabel="Search results"
+                            renderItem={(r) => (
+                                <ErrorBoundary
+                                    resetKeys={[r.id]}
+                                    fallback={({ reset }) => (
+                                        <CompactErrorFallback
+                                            label="This result couldn't be displayed"
+                                            onRetry={reset}
+                                        />
+                                    )}
+                                >
+                                    <SearchResultCard
+                                        result={r}
+                                        isAdded={addedIds.has(r.id)}
+                                        isAdding={addingId === r.id}
+                                        isOnline={isOnline}
+                                        onAdd={(item) => void addItemToLibrary(item, false)}
+                                        onPreview={(item) => setPreviewResult(item)}
+                                        onOpen={(item) =>
+                                            navigate(
+                                                item.type === 'playlist'
+                                                    ? `/playlist/${item.id}`
+                                                    : `/watch/${item.id}`,
+                                            )
+                                        }
+                                    />
+                                </ErrorBoundary>
+                            )}
+                        />
 
                         {nextPageToken && (
                             <Flex justify="center" mt={4}>
@@ -786,6 +827,7 @@ export function SearchPage() {
                                     onClick={() => void doSearch(query, { pageToken: nextPageToken })}
                                     loading={loading}
                                     disabled={!isOnline}
+                                    title={!isOnline ? 'Connect to the internet to load more results' : undefined}
                                     px={6}
                                 >
                                     Load more
@@ -902,22 +944,26 @@ export function SearchPage() {
                 )}
             </VStack>
 
-            <SearchPreviewModal
-                result={previewResult}
-                isAdded={previewResult ? addedIds.has(previewResult.id) : false}
-                isAdding={previewResult ? addingId === previewResult.id : false}
-                isOnline={isOnline}
-                onClose={() => setPreviewResult(null)}
-                onAdd={(item) => void addItemToLibrary(item, false)}
-                onAddAndWatch={(item) => void addItemToLibrary(item, true)}
-                onOpen={(item) =>
-                    navigate(
-                        item.type === 'playlist'
-                            ? `/playlist/${item.id}`
-                            : `/watch/${item.id}`,
-                    )
-                }
-            />
+            {previewResult && (
+                <Suspense fallback={null}>
+                    <SearchPreviewModal
+                        result={previewResult}
+                        isAdded={addedIds.has(previewResult.id)}
+                        isAdding={addingId === previewResult.id}
+                        isOnline={isOnline}
+                        onClose={() => setPreviewResult(null)}
+                        onAdd={(item) => void addItemToLibrary(item, false)}
+                        onAddAndWatch={(item) => void addItemToLibrary(item, true)}
+                        onOpen={(item) =>
+                            navigate(
+                                item.type === 'playlist'
+                                    ? `/playlist/${item.id}`
+                                    : `/watch/${item.id}`,
+                            )
+                        }
+                    />
+                </Suspense>
+            )}
         </Box>
     );
 }

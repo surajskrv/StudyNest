@@ -10,7 +10,7 @@ import {
     Trash2,
     X,
 } from 'lucide-react';
-import { v4 as uuidv4 } from 'uuid';
+import { generateId } from '../../utils/id';
 import { addVideoNote, deleteVideoNote, getVideoNotes, type VideoNote } from '../../db/db';
 import { formatDuration } from '../../utils/duration';
 import { MobileBottomSheet } from '../../components/ui/MobileBottomSheet';
@@ -20,6 +20,12 @@ import {
     undoPendingDelete,
 } from '../../services/pendingDeletes';
 import { showErrorToast, showSuccessToast, showUndoToast } from '../../utils/toast';
+import {
+    clearNoteDraft,
+    getSavedNoteDraft,
+    releaseActiveNoteDraft,
+    syncNoteDraft,
+} from '../../services/appActivity';
 
 interface VideoNotesPanelProps {
     videoId: string;
@@ -58,7 +64,7 @@ export function VideoNotesPanel({
     onNotesChange,
 }: VideoNotesPanelProps) {
     const [notes, setNotes] = useState<VideoNote[]>([]);
-    const [draft, setDraft] = useState('');
+    const [draft, setDraft] = useState(() => getSavedNoteDraft(videoId));
     const [noteQuery, setNoteQuery] = useState('');
     const [saving, setSaving] = useState(false);
     const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
@@ -86,6 +92,16 @@ export function VideoNotesPanel({
         };
     }, [videoId, onNotesChange]);
 
+    useEffect(() => {
+        syncNoteDraft(videoId, draft);
+    }, [videoId, draft]);
+
+    useEffect(() => {
+        return () => {
+            releaseActiveNoteDraft(videoId);
+        };
+    }, [videoId]);
+
     const handleAddNote = useCallback(async () => {
         const content = draft.trim();
         if (!content || saving) return;
@@ -94,13 +110,14 @@ export function VideoNotesPanel({
         try {
             const timestampSeconds = Math.max(0, Math.floor(getCurrentTime()));
             const note: VideoNote = {
-                id: uuidv4(),
+                id: generateId(),
                 videoId,
                 timestampSeconds,
                 content,
                 createdAt: new Date().toISOString(),
             };
             await addVideoNote(note);
+            clearNoteDraft(videoId);
             setDraft('');
             await loadNotes();
         } finally {

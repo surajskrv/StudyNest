@@ -1,8 +1,17 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import '@fontsource-variable/inter';
+import './styles/fonts.css';
 import App from './App';
 import './index.css';
+import { initChunkLoadRecovery } from './services/chunkRecovery';
+import { initGlobalErrorCapture } from './services/errorLog';
+import { initSwRegistration } from './services/swUpdate';
+import { initDbHealth } from './db/dbHealth';
+
+initGlobalErrorCapture();
+initChunkLoadRecovery();
+initDbHealth();
+initSwRegistration();
 
 const root = document.getElementById('root');
 if (root) {
@@ -11,11 +20,4 @@ if (root) {
       <App />
     </StrictMode>,
   );
-}
-
-// Register service worker (vite-plugin-pwa handles this in production builds)
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('/sw.js');
-  });
 }

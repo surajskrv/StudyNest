@@ -1,5 +1,11 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { fetchYouTubeWithFallback, getYouTubeApiKeys } from './_keys.js';
+import {
+    consumeRateLimitToken,
+    getClientIp,
+    sendApiError,
+    setApiCacheHeaders,
+} from './_shared.js';
 
 const PLAYLIST_ID_REGEX = /^(PL|OL|UU|FL)[a-zA-Z0-9_-]{10,}$/;
 const MAX_PLAYLIST_ITEMS = 500;
@@ -45,19 +51,24 @@ export default async function handler(
     res: VercelResponse,
 ): Promise<void> {
     if (req.method !== 'GET') {
-        res.status(405).json({ error: 'Method not allowed' });
+        sendApiError(res, 405, 'Method not allowed', 'METHOD_NOT_ALLOWED');
+        return;
+    }
+
+    if (!consumeRateLimitToken(`playlist:${getClientIp(req)}`)) {
+        sendApiError(res, 429, 'Too many requests. Please wait a moment.', 'RATE_LIMITED');
         return;
     }
 
     const playlistId = req.query['id'];
     if (typeof playlistId !== 'string' || !PLAYLIST_ID_REGEX.test(playlistId)) {
-        res.status(400).json({ error: 'Invalid playlist ID format' });
+        sendApiError(res, 400, 'Invalid playlist ID format', 'INVALID_PARAM');
         return;
     }
 
     const apiKeys = getYouTubeApiKeys();
     if (apiKeys.length === 0) {
-        res.status(500).json({ error: 'YouTube API key not configured' });
+        sendApiError(res, 500, 'YouTube API key not configured', 'SERVER_CONFIG_ERROR');
         return;
     }
 
@@ -72,11 +83,11 @@ export default async function handler(
         }, apiKeys);
 
         if (metaRes.status === 403) {
-            res.status(429).json({ error: 'YouTube API quota exceeded' });
+            sendApiError(res, 429, 'YouTube API quota exceeded', 'QUOTA_EXCEEDED');
             return;
         }
         if (!metaRes.ok) {
-            res.status(metaRes.status).json({ error: 'YouTube API error' });
+            sendApiError(res, metaRes.status, 'YouTube API error', 'UPSTREAM_ERROR');
             return;
         }
 
@@ -84,7 +95,7 @@ export default async function handler(
         const playlistMeta = metaData.items[0];
 
         if (!playlistMeta) {
-            res.status(404).json({ error: 'Playlist not found' });
+            sendApiError(res, 404, 'Playlist not found', 'NOT_FOUND');
             return;
         }
 
@@ -111,12 +122,12 @@ export default async function handler(
             }, apiKeys);
 
             if (response.status === 403) {
-                res.status(429).json({ error: 'YouTube API quota exceeded' });
+                sendApiError(res, 429, 'YouTube API quota exceeded', 'QUOTA_EXCEEDED');
                 return;
             }
 
             if (!response.ok) {
-                res.status(response.status).json({ error: 'YouTube API error' });
+                sendApiError(res, response.status, 'YouTube API error', 'UPSTREAM_ERROR');
                 return;
             }
 
@@ -150,6 +161,7 @@ export default async function handler(
             pageToken = data.nextPageToken;
         } while (pageToken);
 
+        setApiCacheHeaders(res, 'playlist');
         res.status(200).json({
             id: playlistMeta.id,
             title: playlistMeta.snippet.title,
@@ -158,6 +170,6 @@ export default async function handler(
             truncated,
         });
     } catch {
-        res.status(500).json({ error: 'Failed to fetch playlist data' });
+        sendApiError(res, 500, 'Failed to fetch playlist data', 'INTERNAL_ERROR');
     }
 }

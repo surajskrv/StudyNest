@@ -1,12 +1,14 @@
 import type { ReactNode } from 'react';
-import { Box, Button, Flex, Text } from '@chakra-ui/react';
-import { Clock, ShieldCheck, X } from 'lucide-react';
-import { formatDurationHuman } from '../../utils/duration';
+import { Button, Flex, Text } from '@chakra-ui/react';
+import { ShieldCheck, X } from 'lucide-react';
+import { FocusBarTodayPill } from './SessionClockBadge';
 
 interface FocusModeBarProps {
+    videoId?: string;
     videoTitle: string;
-    todayFocusedSeconds: number;
+    todayBaselineSeconds: number;
     dailyGoalMinutes: number;
+    getFocusedSeconds: () => number;
     isTrackingActive: boolean;
     strictFocus: boolean;
     siblingCount: number;
@@ -17,9 +19,11 @@ interface FocusModeBarProps {
 }
 
 export function FocusModeBar({
+    videoId,
     videoTitle,
-    todayFocusedSeconds,
+    todayBaselineSeconds,
     dailyGoalMinutes,
+    getFocusedSeconds,
     isTrackingActive,
     strictFocus,
     siblingCount,
@@ -28,11 +32,6 @@ export function FocusModeBar({
     onToggleStrictFocus,
     onExitFocusMode,
 }: FocusModeBarProps) {
-    const todayLabel =
-        todayFocusedSeconds < 60 ? `${todayFocusedSeconds}s` : formatDurationHuman(todayFocusedSeconds);
-    const goalSeconds = dailyGoalMinutes * 60;
-    const goalPercent =
-        goalSeconds > 0 ? Math.min(100, Math.round((todayFocusedSeconds / goalSeconds) * 100)) : 0;
 
     return (
         <Flex
@@ -77,39 +76,13 @@ export function FocusModeBar({
                 {timerSlot}
 
                 {/* Subtle Today's Focused Time pill */}
-                <Flex
-                    align="center"
-                    gap={2}
-                    px={3}
-                    py={1}
-                    borderRadius="full"
-                    bg="var(--bg-secondary)"
-                    borderWidth="1px"
-                    borderColor="var(--border-color)"
-                    title={
-                        dailyGoalMinutes > 0
-                            ? `Today's study time (${goalPercent}% of ${dailyGoalMinutes}m daily goal)`
-                            : "Today's focused study time"
-                    }
-                >
-                    <Box
-                        w="6px"
-                        h="6px"
-                        borderRadius="full"
-                        bg={isTrackingActive ? 'var(--green)' : 'var(--text-muted)'}
-                    />
-                    <Clock size={12} color="var(--text-secondary)" />
-                    <Text
-                        fontSize="xs"
-                        color="var(--text-secondary)"
-                        fontVariantNumeric="tabular-nums"
-                    >
-                        Today: <Text as="span" color="var(--text-primary)" fontWeight="600">{todayLabel}</Text>
-                        {dailyGoalMinutes > 0 && (
-                            <Text as="span" color="var(--text-muted)"> · {goalPercent}%</Text>
-                        )}
-                    </Text>
-                </Flex>
+                <FocusBarTodayPill
+                    videoId={videoId}
+                    isTrackingActive={isTrackingActive}
+                    todayBaselineSeconds={todayBaselineSeconds}
+                    dailyGoalMinutes={dailyGoalMinutes}
+                    getFocusedSeconds={getFocusedSeconds}
+                />
 
                 <Button
                     size="xs"

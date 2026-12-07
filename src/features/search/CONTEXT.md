@@ -2,7 +2,7 @@
 
 ## Purpose
 - React modules for presentation and interaction in this feature area.
-- Generated on: 2026-12-05T20:39:58.403Z
+- Generated on: 2026-12-07T07:45:27.110Z
 
 ## File Summaries
 - **searchHistory.test.ts** (Logic module): No obvious exported symbols.
@@ -24,7 +24,7 @@
 - searchHistory.test.ts imports local modules: ./searchHistory.
 - searchHistory.ts imports local modules: ../../utils/storage.
 - SearchPreviewModal.tsx imports local modules: ../../components/ui/MobileBottomSheet, ../../components/ui/dialog, ../../services/youtube.
-- SearchResultCard.tsx imports local modules: ../../services/youtube.
+- SearchResultCard.tsx imports local modules: ../../services/youtube, ../../utils/thumbnail.
 
 ## Risks / Follow-ups
 - No obvious high-risk patterns detected from static scan; validate with runtime tests.

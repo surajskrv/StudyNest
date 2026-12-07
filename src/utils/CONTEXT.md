@@ -2,7 +2,7 @@
 
 ## Purpose
 - Pure helpers and utility logic used by multiple modules.
-- Generated on: 2026-12-05T20:39:58.379Z
+- Generated on: 2026-12-07T07:45:27.086Z
 
 ## File Summaries
 - **date.ts** (Logic module): toDateString, localDateKey, today, daysAgo, dateRange.
@@ -17,7 +17,10 @@
   - Dependencies: local modules only.
   - No hook usage detected.
   - Notes: Escape a CSV field per RFC 4180
-- **storage.ts** (Logic module): safeGetStorage, safeSetStorage.
+- **id.ts** (Logic module): generateId.
+  - Dependencies: local modules only.
+  - No hook usage detected.
+- **storage.ts** (Logic module): safeGetStorage, safeSetStorage, safeRemoveStorage.
   - Dependencies: local modules only.
   - No hook usage detected.
   - Notes: Ignore storage quota or private-mode errors
@@ -29,15 +32,28 @@
   - Dependencies: local modules only.
   - No hook usage detected.
   - Notes: * Split a session's focusedDurationSeconds across local calendar days * proportionally when startTime and endTime cross local midnight.
-- **toast.ts** (Logic module): toaster, showSuccessToast, showErrorToast, showActionToast, showUndoToast.
+- **thumbnail.test.ts** (Logic module): No obvious exported symbols.
+  - Dependencies: vitest.
+  - No hook usage detected.
+- **thumbnail.ts** (Logic module): toGridThumbnailUrl.
+  - Dependencies: local modules only.
+  - No hook usage detected.
+  - Notes: * Downscales high-resolution YouTube thumbnail URLs (`maxresdefault`, `sddefault`, `hqdefault`) * to `mqdefault` (320x180) for card grids so lists transfer ~...
+- **toast.test.ts** (Logic module): No obvious exported symbols.
+  - Dependencies: vitest.
+  - No hook usage detected.
+- **toast.ts** (Logic module): ERROR_TOAST_DEDUPE_MS, toaster, shouldShowDeduplicatedToast, __resetToastDedupeForTests, showSuccessToast.
   - Dependencies: @chakra-ui.
   - No hook usage detected.
+  - Notes: Prune expired entries occasionally so the map stays small
 
 ## Data Flow and Dependencies
 - External dependencies referenced here: @chakra-ui, vitest.
-- exportCsv.ts imports local modules: ../db/db, ./date, ./studyStats.
+- exportCsv.ts imports local modules: ../db/db, ../db/sanitize, ./date, ./studyStats.
 - studyStats.test.ts imports local modules: ./date, ./studyStats.
 - studyStats.ts imports local modules: ../db/db, ./date, ./storage.
+- thumbnail.test.ts imports local modules: ./thumbnail.
+- toast.test.ts imports local modules: ./toast.
 
 ## Risks / Follow-ups
 - Files with side effects or environment coupling: storage.ts, studyStats.ts.

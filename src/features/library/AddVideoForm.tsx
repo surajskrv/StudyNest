@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useRef, type FormEvent } from 'react'
 import { Box, Input, Button, Text, Flex } from '@chakra-ui/react';
 import { Plus, Link as LinkIcon, AlertCircle } from 'lucide-react';
 import { parseYouTubeUrl, addVideoByUrl, importPlaylist } from '../../services/youtube';
+import { enqueueOfflineLink } from '../../services/offlineAddQueue';
 import { showErrorToast, showSuccessToast } from '../../utils/toast';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 
@@ -33,20 +34,23 @@ export function AddVideoForm({ onAdded, autoFocus = false }: AddVideoFormProps) 
             const trimmed = url.trim();
             if (!trimmed) return;
 
-            if (!isOnline) {
-                const msg =
-                    "You're offline. Connect to the internet to add new YouTube videos or playlists.";
-                setError(msg);
-                showErrorToast('Offline', msg);
-                return;
-            }
-
             const parsed = parseYouTubeUrl(trimmed);
             if (!parsed) {
                 const msg =
                     'Invalid YouTube URL. Supports: video links, playlist links, or video IDs.';
                 setError(msg);
                 showErrorToast('Invalid YouTube URL', msg);
+                return;
+            }
+
+            if (!isOnline) {
+                enqueueOfflineLink(trimmed);
+                setUrl('');
+                showSuccessToast(
+                    'Saved offline',
+                    'Your link is queued and will be added automatically when you reconnect.',
+                );
+                onAdded();
                 return;
             }
 
@@ -119,9 +123,10 @@ export function AddVideoForm({ onAdded, autoFocus = false }: AddVideoFormProps) 
                         gap={1.5}
                         fontWeight="600"
                         w={{ base: '100%', sm: 'auto' }}
+                        title={!isOnline ? 'Queue link to add automatically when online' : undefined}
                     >
                         <Plus size={16} />
-                        Add
+                        {isOnline ? 'Add' : 'Queue offline'}
                     </Button>
                 </Flex>
             </form>

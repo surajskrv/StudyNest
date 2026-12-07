@@ -10,6 +10,7 @@ import {
     updateVideoTag,
 } from '../../db/db';
 import { formatDuration } from '../../utils/duration';
+import { toGridThumbnailUrl } from '../../utils/thumbnail';
 import { TAG_COLORS, TAG_OPTIONS } from '../player/playerConstants';
 import { isVideoNewFromSync } from '../../services/playlistAutoSyncLogic';
 import { schedulePendingDelete, undoPendingDelete } from '../../services/pendingDeletes';
@@ -126,7 +127,7 @@ export const VideoCard = memo(function VideoCard({
                 overflow="hidden"
                 cursor="pointer"
                 opacity={video.watched ? 0.75 : 1}
-                transition="all 0.2s"
+                transition="transform 0.2s, border-color 0.2s, opacity 0.2s, box-shadow 0.2s"
                 display="flex"
                 flexDirection="column"
                 h="100%"
@@ -159,8 +160,10 @@ export const VideoCard = memo(function VideoCard({
                         </Flex>
                     ) : (
                         <Image
-                            src={video.thumbnailUrl}
+                            src={toGridThumbnailUrl(video.thumbnailUrl)}
                             alt={video.title}
+                            width={320}
+                            height={180}
                             loading="lazy"
                             decoding="async"
                             onError={() => setFailedThumbnailUrl(video.thumbnailUrl)}

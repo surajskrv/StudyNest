@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useLayoutEffect, useMemo } from 'react';
 import { Box, Flex, Text, Button } from '@chakra-ui/react';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ExternalLink, RefreshCw, SkipForward, Trash2 } from 'lucide-react';
 
 declare global {
     interface Window {
@@ -52,6 +52,8 @@ export interface YouTubePlayer {
 
 type PlayerError =
     | 'api_load_failed'
+    | 'invalid_parameter'
+    | 'html5_error'
     | 'video_not_found'
     | 'embed_not_allowed'
     | 'playback_error'
@@ -60,30 +62,50 @@ type PlayerError =
 const ERROR_MESSAGES: Record<NonNullable<PlayerError>, { title: string; description: string }> = {
     api_load_failed: {
         title: 'Failed to load player',
-        description: 'Could not load the YouTube player. Check your internet connection and try again.',
+        description:
+            'The YouTube player could not load (check your connection or content blocker) and try again.',
+    },
+    invalid_parameter: {
+        title: "This video can't be played here",
+        description: 'YouTube rejected the video request (error 2). Try opening it directly on YouTube.',
+    },
+    html5_error: {
+        title: "This video can't be played here",
+        description: 'The embedded HTML5 player failed to decode this video (error 5).',
     },
     video_not_found: {
-        title: 'Video not found',
-        description: 'This video may have been removed or made private.',
+        title: "This video can't be played here",
+        description: 'This video was removed or marked private on YouTube (error 100).',
     },
     embed_not_allowed: {
-        title: 'Playback restricted',
-        description: 'This video cannot be played in embedded players. Try watching on YouTube directly.',
+        title: "This video can't be played here",
+        description: 'The video owner disabled embedded playback (error 101/150).',
     },
     playback_error: {
-        title: 'Playback error',
-        description: 'An error occurred while playing the video. Please try again.',
+        title: "This video can't be played here",
+        description: 'An unexpected error occurred while playing the video. Please try again.',
     },
 };
+
+function mapYouTubeErrorCode(code: number): NonNullable<PlayerError> {
+    if (code === 2) return 'invalid_parameter';
+    if (code === 5) return 'html5_error';
+    if (code === 100) return 'video_not_found';
+    if (code === 101 || code === 150) return 'embed_not_allowed';
+    return 'playback_error';
+}
 
 interface PlayerEmbedProps {
     videoId: string;
     isFullscreen?: boolean;
+    hasNext?: boolean;
     onPlayerReady?: (player: YouTubePlayer) => void;
     onPlayerDestroy?: () => void;
     onStateChange?: (state: number) => void;
     onPlaybackRateChange?: (rate: number) => void;
     onError?: (error: PlayerError) => void;
+    onRemoveVideo?: () => void;
+    onNextVideo?: () => void;
 }
 
 let ytApiLoaded = false;
@@ -125,11 +147,14 @@ function loadYTApi(): Promise<void> {
 export function PlayerEmbed({
     videoId,
     isFullscreen = false,
+    hasNext = false,
     onPlayerReady,
     onPlayerDestroy,
     onStateChange,
     onPlaybackRateChange,
     onError,
+    onRemoveVideo,
+    onNextVideo,
 }: PlayerEmbedProps) {
     const playerRef = useRef<YouTubePlayer | null>(null);
     const [error, setError] = useState<PlayerError>(null);
@@ -185,6 +210,16 @@ export function PlayerEmbed({
     };
 
     useEffect(() => {
+        if (readyIframeId === iframeId || error !== null) return;
+        const loadTimeout = window.setTimeout(() => {
+            setError('api_load_failed');
+            setReadyIframeId(iframeId);
+            onErrorRef.current?.('api_load_failed');
+        }, 15000);
+        return () => window.clearTimeout(loadTimeout);
+    }, [iframeId, readyIframeId, error]);
+
+    useEffect(() => {
         if (loadedIframeId !== iframeId) return;
 
         let cancelled = false;
@@ -234,14 +269,7 @@ export function PlayerEmbed({
                                 onPlaybackRateChangeRef.current?.(event.data);
                             },
                             onError: (event) => {
-                                const code = event.data;
-                                if (code === 100 || code === 2) {
-                                    handleError('video_not_found');
-                                } else if (code === 101 || code === 150) {
-                                    handleError('embed_not_allowed');
-                                } else {
-                                    handleError('playback_error');
-                                }
+                                handleError(mapYouTubeErrorCode(event.data));
                             },
                         },
                     });
@@ -296,23 +324,71 @@ export function PlayerEmbed({
                     <Text fontSize="lg" fontWeight="600" color="var(--text-primary)" mb={2}>
                         {errorInfo.title}
                     </Text>
-                    <Text fontSize="sm" color="var(--text-secondary)" mb={4} maxW="400px">
+                    <Text fontSize="sm" color="var(--text-secondary)" mb={4} maxW="420px">
                         {errorInfo.description}
                     </Text>
-                    <Button
-                        size="sm"
-                        bg="var(--bg-tertiary)"
-                        color="var(--text-primary)"
-                        borderWidth="1px"
-                        borderColor="var(--border-color)"
-                        _hover={{ bg: 'var(--bg-hover)', borderColor: 'var(--border-hover)' }}
-                        onClick={handleRetry}
-                        px={4}
-                        gap={2}
-                    >
-                        <RefreshCw size={14} />
-                        Try Again
-                    </Button>
+                    <Flex gap={2.5} wrap="wrap" justify="center">
+                        <Button
+                            size="sm"
+                            bg="var(--accent)"
+                            color="var(--bg-primary)"
+                            _hover={{ bg: 'var(--accent-hover)' }}
+                            onClick={handleRetry}
+                            px={4}
+                            gap={1.5}
+                        >
+                            <RefreshCw size={14} />
+                            Try Again
+                        </Button>
+                        <Button
+                            asChild
+                            size="sm"
+                            variant="outline"
+                            borderColor="var(--border-color)"
+                            color="var(--text-primary)"
+                            _hover={{ bg: 'var(--bg-hover)', borderColor: 'var(--border-hover)' }}
+                            px={3.5}
+                            gap={1.5}
+                        >
+                            <a
+                                href={`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                <ExternalLink size={14} />
+                                Open on YouTube
+                            </a>
+                        </Button>
+                        {hasNext && onNextVideo && (
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                borderColor="var(--border-color)"
+                                color="var(--text-primary)"
+                                _hover={{ bg: 'var(--bg-hover)', borderColor: 'var(--border-hover)' }}
+                                onClick={onNextVideo}
+                                px={3.5}
+                                gap={1.5}
+                            >
+                                <SkipForward size={14} />
+                                Next video
+                            </Button>
+                        )}
+                        {onRemoveVideo && (
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                color="#fca5a5"
+                                _hover={{ bg: 'rgba(239, 68, 68, 0.14)' }}
+                                onClick={onRemoveVideo}
+                                px={3.5}
+                                gap={1.5}
+                            >
+                                <Trash2 size={14} />
+                                Remove from library
+                            </Button>
+                        )}
+                    </Flex>
                 </Flex>
             </Box>
         );

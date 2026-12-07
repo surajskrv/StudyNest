@@ -8,6 +8,9 @@ import {
 } from '../db/db';
 import { safeGetStorage, safeSetStorage } from '../utils/storage';
 import { showActionToast, showErrorToast, showSuccessToast } from '../utils/toast';
+import { isPlaybackActive } from './appActivity';
+import { notifyCrossTabDbChange } from './crossTab';
+import { withTabLock } from './tabLock';
 import {
     ApiHttpError,
     fetchPlaylistSyncItems,
@@ -138,6 +141,7 @@ export async function syncPlaylistById(
 
         if (videosToAdd.length > 0) {
             await db.videos.bulkPut(videosToAdd);
+            notifyCrossTabDbChange('library');
         }
 
         await updatePlaylistSyncSettings(playlistId, {
@@ -219,24 +223,26 @@ export async function runDuePlaylistSyncs(): Promise<void> {
 
     isSyncBatchRunning = true;
     try {
-        const playlists = await getPlaylists();
-        const due = playlists.filter((p) => {
-            const backoffUntil = failureMap.get(p.id)?.backoffUntilMs ?? 0;
-            return isPlaylistDueForSync(p, Date.now(), backoffUntil);
-        });
+        await withTabLock('playlist-auto-sync', async () => {
+            const playlists = await getPlaylists();
+            const due = playlists.filter((p) => {
+                const backoffUntil = failureMap.get(p.id)?.backoffUntilMs ?? 0;
+                return isPlaylistDueForSync(p, Date.now(), backoffUntil);
+            });
 
-        for (let i = 0; i < due.length; i++) {
-            const pl = due[i];
-            if (!pl) continue;
-            if (typeof navigator !== 'undefined' && navigator.onLine === false) break;
+            for (let i = 0; i < due.length; i++) {
+                const pl = due[i];
+                if (!pl) continue;
+                if (typeof navigator !== 'undefined' && navigator.onLine === false) break;
 
-            const result = await syncPlaylistById(pl.id, { manual: false });
-            if (result.quotaExceeded) break;
+                const result = await syncPlaylistById(pl.id, { manual: false });
+                if (result.quotaExceeded) break;
 
-            if (i < due.length - 1) {
-                await sleep(400);
+                if (i < due.length - 1) {
+                    await sleep(400);
+                }
             }
-        }
+        });
     } finally {
         isSyncBatchRunning = false;
     }
@@ -268,13 +274,26 @@ export function initializePlaylistAutoSync(navigate?: (path: string) => void): (
     document.addEventListener('visibilitychange', triggerIfVisible);
     window.addEventListener('online', onOnline);
 
-    // Run initial due check shortly after mount
-    const startupTimer = window.setTimeout(() => {
+    // Run initial due check after first paint on idle; skip during active player startup
+    const runStartupSync = () => {
+        if (isPlaybackActive() || window.location.pathname.startsWith('/watch/')) return;
         void runDuePlaylistSyncs();
-    }, 1500);
+    };
+    let startupIdleId: number | null = null;
+    let startupTimer: number | null = null;
+    if (typeof window.requestIdleCallback === 'function') {
+        startupIdleId = window.requestIdleCallback(runStartupSync, { timeout: 4000 });
+    } else {
+        startupTimer = window.setTimeout(runStartupSync, 2500);
+    }
 
     return () => {
-        window.clearTimeout(startupTimer);
+        if (startupIdleId !== null && typeof window.cancelIdleCallback === 'function') {
+            window.cancelIdleCallback(startupIdleId);
+        }
+        if (startupTimer !== null) {
+            window.clearTimeout(startupTimer);
+        }
         document.removeEventListener('visibilitychange', triggerIfVisible);
         window.removeEventListener('online', onOnline);
         isInitialized = false;

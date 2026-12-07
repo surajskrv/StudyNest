@@ -18,6 +18,7 @@ import {
 } from '../features/player/playbackControlsLogic';
 import { usePlayerKeyboard } from './usePlayerKeyboard';
 import { getSafeResumePosition } from './usePlayerVideo';
+import { setPlaybackActive } from '../services/appActivity';
 import { formatDuration } from '../utils/duration';
 import { safeGetStorage, safeSetStorage } from '../utils/storage';
 
@@ -87,6 +88,17 @@ export function usePlayerState({
     const [hudControlsVisible, setHudControlsVisible] = useState(true);
     const [loopA, setLoopA] = useState<number | null>(null);
     const [loopB, setLoopB] = useState<number | null>(null);
+    const [isTabVisible, setIsTabVisible] = useState<boolean>(
+        () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
+    );
+
+    useEffect(() => {
+        const handleVisibility = () => {
+            setIsTabVisible(document.visibilityState !== 'hidden');
+        };
+        document.addEventListener('visibilitychange', handleVisibility);
+        return () => document.removeEventListener('visibilitychange', handleVisibility);
+    }, []);
 
     const hudTimerRef = useRef<number | null>(null);
     const fullscreenIdleTimerRef = useRef<number | null>(null);
@@ -94,6 +106,13 @@ export function usePlayerState({
     const pendingSpeedSaveRef = useRef<{ videoId: string; rate: number } | null>(null);
     const captionsEnforcedRef = useRef(false);
     const captionsEnabledRef = useRef(false);
+
+    useEffect(() => {
+        setPlaybackActive(isPlaying);
+        return () => {
+            setPlaybackActive(false);
+        };
+    }, [isPlaying]);
 
     useEffect(() => {
         captionsEnforcedRef.current = false;
@@ -456,7 +475,9 @@ export function usePlayerState({
     }, [playerRef, showHudMessage, disablePlayerCaptions]);
 
     useEffect(() => {
-        if (!isPlaying || loopA === null || loopB === null || loopB - loopA < 1) return;
+        if (!isPlaying || !isTabVisible || loopA === null || loopB === null || loopB - loopA < 1) {
+            return;
+        }
         const interval = window.setInterval(() => {
             const player = playerRef.current;
             if (!player) return;
@@ -468,9 +489,10 @@ export function usePlayerState({
             }
         }, 250);
         return () => window.clearInterval(interval);
-    }, [isPlaying, loopA, loopB, playerRef]);
+    }, [isPlaying, isTabVisible, loopA, loopB, playerRef]);
 
     useEffect(() => {
+        if (!isPlaying || !isTabVisible) return;
         const interval = window.setInterval(() => {
             const player = playerRef.current;
             if (!player) return;
@@ -482,9 +504,9 @@ export function usePlayerState({
             } catch {
                 // Ignore mid-teardown reads
             }
-        }, 250);
+        }, 500);
         return () => window.clearInterval(interval);
-    }, [playerRef]);
+    }, [isPlaying, isTabVisible, playerRef]);
 
     useEffect(() => {
         const onFsChange = () => {
@@ -513,18 +535,20 @@ export function usePlayerState({
 
     useEffect(() => {
         if (!videoId) return;
-        const intervalId = window.setInterval(
-            () => void onSavePosition(playerRef.current),
-            RESUME_SAVE_INTERVAL_MS,
-        );
+        const intervalId = isTabVisible
+            ? window.setInterval(
+                  () => void onSavePosition(playerRef.current),
+                  RESUME_SAVE_INTERVAL_MS,
+              )
+            : null;
         const handleBeforeUnload = () => void onSavePosition(playerRef.current);
         window.addEventListener('beforeunload', handleBeforeUnload);
         return () => {
-            clearInterval(intervalId);
+            if (intervalId !== null) clearInterval(intervalId);
             window.removeEventListener('beforeunload', handleBeforeUnload);
             void onSavePosition(playerRef.current);
         };
-    }, [videoId, playerRef, onSavePosition]);
+    }, [videoId, isTabVisible, playerRef, onSavePosition]);
 
     usePlayerKeyboard({
         playerRef,

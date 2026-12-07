@@ -25,6 +25,49 @@ interface UsePlayerKeyboardOptions {
     onNextChapter?: () => void;
 }
 
+interface KeyboardTargetLike {
+    tagName?: string;
+    isContentEditable?: boolean;
+    getAttribute?: (name: string) => string | null;
+    closest?: (selector: string) => Element | null;
+}
+
+export function shouldIgnorePlayerShortcut(
+    e: {
+        target: EventTarget | null;
+        ctrlKey: boolean;
+        metaKey: boolean;
+        altKey: boolean;
+    },
+    doc: { querySelector: (selector: string) => unknown } | undefined =
+        typeof document !== 'undefined' ? document : undefined,
+): boolean {
+    if (e.ctrlKey || e.metaKey || e.altKey) {
+        return true;
+    }
+
+    const target = e.target as KeyboardTargetLike | null;
+    if (target) {
+        const tag = target.tagName?.toUpperCase();
+        if (
+            tag === 'INPUT' ||
+            tag === 'TEXTAREA' ||
+            tag === 'SELECT' ||
+            target.isContentEditable ||
+            target.getAttribute?.('contenteditable') === 'true' ||
+            Boolean(target.closest?.('[contenteditable="true"]'))
+        ) {
+            return true;
+        }
+    }
+
+    if (doc?.querySelector('[role="dialog"], [role="alertdialog"], [aria-modal="true"]')) {
+        return true;
+    }
+
+    return false;
+}
+
 export function usePlayerKeyboard({
     playerRef,
     isFullscreen,
@@ -48,23 +91,7 @@ export function usePlayerKeyboard({
 }: UsePlayerKeyboardOptions) {
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
-            const target = e.target as HTMLElement | null;
-            if (
-                target &&
-                (target.tagName === 'INPUT' ||
-                    target.tagName === 'TEXTAREA' ||
-                    target.tagName === 'SELECT' ||
-                    target.isContentEditable)
-            ) {
-                return;
-            }
-
-            // Ignore player shortcuts while any modal dialog is open
-            if (document.querySelector('[role="dialog"], [role="alertdialog"]')) {
-                return;
-            }
-
-            if (e.ctrlKey || e.metaKey || e.altKey) {
+            if (shouldIgnorePlayerShortcut(e)) {
                 return;
             }
 

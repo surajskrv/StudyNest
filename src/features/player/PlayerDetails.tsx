@@ -1,10 +1,10 @@
 import { Link as RouterLink } from 'react-router-dom';
-import { Badge, Box, Button, Flex, Heading, Text } from '@chakra-ui/react';
-import { AlertCircle, CheckCircle2, Clock } from 'lucide-react';
+import { Box, Button, Flex, Heading, Text } from '@chakra-ui/react';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import type { Video, VideoChapter, VideoTag } from '../../db/db';
 import { PlayerStudyTools } from './PlayerStudyTools';
+import { SessionDetailsClockGroup } from './SessionClockBadge';
 import { TAG_COLORS, TAG_OPTIONS } from './playerConstants';
-import { formatDuration, formatDurationHuman } from '../../utils/duration';
 
 interface PlayerDetailsProps {
     video: Video | null;
@@ -12,9 +12,9 @@ interface PlayerDetailsProps {
     loadError: string | null;
     activeTag: VideoTag;
     isTrackingActive: boolean;
-    displaySeconds: number;
-    todayFocusedSeconds: number;
+    todayBaselineSeconds: number;
     dailyGoalMinutes: number;
+    getFocusedSeconds: () => number;
     loopA: number | null;
     loopB: number | null;
     chapters?: VideoChapter[];
@@ -34,9 +34,9 @@ export function PlayerDetails({
     loadError,
     activeTag,
     isTrackingActive,
-    displaySeconds,
-    todayFocusedSeconds,
+    todayBaselineSeconds,
     dailyGoalMinutes,
+    getFocusedSeconds,
     loopA,
     loopB,
     chapters = [],
@@ -119,57 +119,13 @@ export function PlayerDetails({
                             {video.watched ? 'Watched' : 'Mark Watched'}
                         </Button>
                     )}
-                    <Badge
-                        bg={isTrackingActive ? 'rgba(34,197,94,0.15)' : 'var(--bg-tertiary)'}
-                        color={isTrackingActive ? 'var(--green)' : 'var(--text-muted)'}
-                        variant="subtle"
-                        fontSize="xs"
-                        px={2.5}
-                        py={0.5}
-                        borderRadius="md"
-                    >
-                        {isTrackingActive ? 'Tracking' : 'Paused'}
-                    </Badge>
-                    <Flex
-                        align="center"
-                        gap={1.5}
-                        color="var(--text-secondary)"
-                        bg="var(--bg-secondary)"
-                        borderWidth="1px"
-                        borderColor="var(--border-color)"
-                        px={2.5}
-                        py={0.5}
-                        borderRadius="md"
-                        title="Current session focused time"
-                    >
-                        <Clock size={13} />
-                        <Text fontSize="xs" fontFamily="mono">
-                            {formatDuration(displaySeconds)}
-                        </Text>
-                    </Flex>
-                    {(todayFocusedSeconds >= 60 || dailyGoalMinutes > 0) && (
-                        <Flex
-                            align="center"
-                            gap={1.5}
-                            color="var(--text-secondary)"
-                            bg="var(--bg-secondary)"
-                            borderWidth="1px"
-                            borderColor="var(--border-color)"
-                            px={2.5}
-                            py={0.5}
-                            borderRadius="md"
-                            title={
-                                dailyGoalMinutes > 0
-                                    ? `Today's study time toward ${dailyGoalMinutes}m goal`
-                                    : "Today's focused study time"
-                            }
-                        >
-                            <Text fontSize="xs" fontVariantNumeric="tabular-nums">
-                                Today: {todayFocusedSeconds < 60 ? '0m' : formatDurationHuman(todayFocusedSeconds)}
-                                {dailyGoalMinutes > 0 && ` / ${dailyGoalMinutes}m`}
-                            </Text>
-                        </Flex>
-                    )}
+                    <SessionDetailsClockGroup
+                        videoId={video?.id}
+                        isTrackingActive={isTrackingActive}
+                        todayBaselineSeconds={todayBaselineSeconds}
+                        dailyGoalMinutes={dailyGoalMinutes}
+                        getFocusedSeconds={getFocusedSeconds}
+                    />
                 </Flex>
             </Flex>
 

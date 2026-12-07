@@ -24,6 +24,7 @@ CREATE OR REPLACE FUNCTION merge_video_logs(new_logs jsonb)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public
 AS $$
 DECLARE
   _user_id uuid := auth.uid();
@@ -94,7 +95,9 @@ BEGIN
   INSERT INTO user_study_aggregate (user_id, video_watch_45d_json)
   VALUES (_user_id, _merged_logs)
   ON CONFLICT (user_id) 
-  DO UPDATE SET video_watch_45d_json = EXCLUDED.video_watch_45d_json;
+  DO UPDATE SET
+    video_watch_45d_json = EXCLUDED.video_watch_45d_json,
+    updated_at = now();
 
 END;
 $$;

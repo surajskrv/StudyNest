@@ -1,14 +1,17 @@
 /// <reference lib="webworker" />
 declare let self: ServiceWorkerGlobalScope;
 
-import { clientsClaim } from 'workbox-core';
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { NetworkFirst, StaleWhileRevalidate } from 'workbox-strategies';
 import { ExpirationPlugin } from 'workbox-expiration';
 
-self.skipWaiting();
-clientsClaim();
+self.addEventListener('message', (event) => {
+    const data = event.data as { type?: unknown } | null | undefined;
+    if (data?.type === 'SKIP_WAITING') {
+        void self.skipWaiting();
+    }
+});
 
 // 1. Intercept fetch to bypass SW for YouTube video streams
 self.addEventListener('fetch', (event) => {

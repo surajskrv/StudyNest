@@ -2,13 +2,23 @@
 
 ## Purpose
 - Custom React hooks for stateful behavior and side effects.
-- Generated on: 2026-12-05T20:39:58.365Z
+- Generated on: 2026-12-07T07:45:27.063Z
 
 ## File Summaries
+- **listenerCleanup.test.ts** (Logic module): No obvious exported symbols.
+  - Dependencies: vitest.
+  - No hook usage detected.
+- **sessionAccounting.test.ts** (Logic module): No obvious exported symbols.
+  - Dependencies: vitest.
+  - Hooks: useFakeTimers, useRealTimers.
+  - Notes: Laptop slept for 2 hours -> capped at 5s
+- **sessionAccounting.ts** (Logic module): MAX_TICK_DELTA_SECONDS, MAX_SESSION_DURATION_SECONDS, STALE_SESSION_IDLE_MS, ACTIVE_SESSION_CHECKPOINT_KEY, ActiveSessionCheckpoint.
+  - Dependencies: local modules only.
+  - No hook usage detected.
+  - Notes: * Computes elapsed study seconds between ticks using wall-clock / monotonic timestamps, * rejecting negative deltas and capping any single gap (e.g., sleep o...
 - **useAuthSession.ts** (React hook): useAuthSession.
   - Dependencies: @supabase, react.
   - Hooks: useAuthSession, useEffect, useState.
-  - Notes: Subscribe first so we don't miss OAuth SIGNED_IN after redirect.
 - **useClipboardYouTubeDetection.ts** (React hook): ClipboardYouTubeData, useClipboardYouTubeDetection.
   - Dependencies: react.
   - Hooks: useCallback, useClipboardYouTubeDetection, useEffect, useRef, useState.
@@ -22,31 +32,33 @@
 - **useInstallPrompt.ts** (React hook): useInstallPrompt.
   - Dependencies: react.
   - Hooks: useCallback, useEffect, useInstallPrompt, useState.
-- **useLibraryData.ts** (React hook): LibraryActions, useLibraryData.
+- **useLibraryData.ts** (React hook): KNOWN_LIBRARY_ITEMS_KEY, LibraryActions, useLibraryData.
   - Dependencies: react.
   - Hooks: useCallback, useEffect, useLibraryData, useState.
 - **useOnlineStatus.ts** (React hook): useOnlineStatus.
   - Dependencies: react.
   - Hooks: useOnlineStatus, useSyncExternalStore.
-- **usePlayerKeyboard.ts** (React hook): usePlayerKeyboard.
+- **usePlayerKeyboard.test.ts** (React hook): No obvious exported symbols.
+  - Dependencies: vitest.
+  - Hooks: usePlayerKeyboard.
+- **usePlayerKeyboard.ts** (React hook): shouldIgnorePlayerShortcut, usePlayerKeyboard.
   - Dependencies: react.
   - Hooks: useEffect, usePlayerKeyboard.
-  - Notes: Ignore player shortcuts while any modal dialog is open
 - **usePlayerState.ts** (React hook): usePlayerState.
   - Dependencies: react.
   - Hooks: useCallback, useEffect, usePlayerKeyboard, usePlayerState, usePlayerVideo, useRef, useState.
-  - Notes: Ignore if captions module is unavailable
+  - Notes: Ignore if previous player iframe is tearing down or not ready
 - **usePlayerVideo.ts** (React hook): getSafeResumePosition, usePlayerVideo.
   - Dependencies: react.
   - Hooks: useCallback, useEffect, useMemo, usePlayerVideo, useRef, useState.
   - Notes: Chapter backfill is optional
 - **useSessionTracker.ts** (React hook): useSessionTracker.
-  - Dependencies: react, uuid.
+  - Dependencies: react.
   - Hooks: useCallback, useEffect, useRef, useSessionTracker.
   - Notes: YouTube Player States
 - **useStudySummary.ts** (React hook): useStudySummary.
   - Dependencies: react.
-  - Hooks: useCallback, useEffect, useState, useStudySummary.
+  - Hooks: useCallback, useEffect, useRef, useState, useStudySummary.
   - Notes: Non-blocking summary read
 - **useTheaterAndFocus.ts** (React hook): useTheaterAndFocus.
   - Dependencies: react.
@@ -59,19 +71,23 @@
   - Hooks: useCallback, useEffect, useRef, useState, useWindowVirtualGrid.
 
 ## Data Flow and Dependencies
-- External dependencies referenced here: @supabase, react, uuid.
+- External dependencies referenced here: @supabase, react, vitest.
+- listenerCleanup.test.ts imports local modules: ../services/chunkRecovery, ../services/errorLog, ../services/playlistAutoSync.
+- sessionAccounting.test.ts imports local modules: ./sessionAccounting.
+- sessionAccounting.ts imports local modules: ../db/db, ../services/errorLog, ../utils/storage.
 - useAuthSession.ts imports local modules: ../services/auth, ../services/supabaseClient.
 - useClipboardYouTubeDetection.ts imports local modules: ../db/db, ../services/youtube.
 - useFocusMode.ts imports local modules: ../features/player/playerConstants, ../utils/storage.
 - useInstallPrompt.ts imports local modules: ../utils/storage.
-- useLibraryData.ts imports local modules: ../db/db, ../services/pendingDeletes, ../services/playlistAutoSync, ../utils/toast.
+- useLibraryData.ts imports local modules: ../db/db, ../services/crossTab, ../services/pendingDeletes, ../services/playlistAutoSync, ../utils/storage, ../utils/toast.
+- usePlayerKeyboard.test.ts imports local modules: ./usePlayerKeyboard.
 - usePlayerKeyboard.ts imports local modules: ../features/player/PlayerEmbed, ../features/player/playbackControlsLogic, ../features/player/playerConstants.
-- usePlayerState.ts imports local modules: ../db/db, ../features/player/PlayerEmbed, ../features/player/playbackControlsLogic, ../features/player/playerConstants, ../utils/duration, ../utils/storage, ./usePlayerKeyboard, ./usePlayerVideo.
+- usePlayerState.ts imports local modules: ../db/db, ../features/player/PlayerEmbed, ../features/player/playbackControlsLogic, ../features/player/playerConstants, ../services/appActivity, ../utils/duration, ../utils/storage, ./usePlayerKeyboard, ./usePlayerVideo.
 - usePlayerVideo.ts imports local modules: ../db/db, ../features/player/PlayerEmbed, ../features/player/playerConstants, ../services/videoLogSync, ../services/videoLogTypes, ../services/youtube, ../utils/date, ../utils/studyStats, ../utils/toast.
-- useSessionTracker.ts imports local modules: ../db/db.
-- useStudySummary.ts imports local modules: ../db/db, ../utils/studyStats.
+- useSessionTracker.ts imports local modules: ../db/db, ../utils/id, ./sessionAccounting.
+- useStudySummary.ts imports local modules: ../db/dailyStats, ../db/db, ../services/crossTab, ../utils/date, ../utils/studyStats.
 - useTheaterAndFocus.ts imports local modules: ../features/player/PlayerEmbed, ../features/player/playerConstants, ../utils/storage.
 - useVideoLogSyncStatus.ts imports local modules: ../services/videoLogSync.
 
 ## Risks / Follow-ups
-- Files with side effects or environment coupling: useAuthSession.ts, useClipboardYouTubeDetection.ts, useDebouncedValue.ts, useInstallPrompt.ts, useLibraryData.ts, useOnlineStatus.ts, usePlayerKeyboard.ts, usePlayerState.ts, usePlayerVideo.ts, useSessionTracker.ts, useStudySummary.ts, useWindowVirtualGrid.ts.
+- Files with side effects or environment coupling: sessionAccounting.test.ts, useAuthSession.ts, useClipboardYouTubeDetection.ts, useDebouncedValue.ts, useInstallPrompt.ts, useLibraryData.ts, useOnlineStatus.ts, usePlayerKeyboard.ts, usePlayerState.ts, usePlayerVideo.ts, useSessionTracker.ts, useStudySummary.ts, useWindowVirtualGrid.ts.

@@ -22,7 +22,11 @@ import {
     undoPendingDelete,
 } from '../services/pendingDeletes';
 import { PLAYLIST_SYNCED_EVENT } from '../services/playlistAutoSync';
+import { subscribeCrossTabDbChange } from '../services/crossTab';
 import { showErrorToast, showSuccessToast, showUndoToast } from '../utils/toast';
+import { safeSetStorage } from '../utils/storage';
+
+export const KNOWN_LIBRARY_ITEMS_KEY = 'studynest_known_has_items';
 
 export interface LibraryActions {
     toggleVideoFavorite: (videoId: string) => Promise<void>;
@@ -53,9 +57,15 @@ export function useLibraryData() {
             ]);
             const pendingVideos = getPendingDeleteIds('video');
             const pendingPlaylists = getPendingDeleteIds('playlist');
-            setVideos(allVideos.filter((v) => !pendingVideos.has(v.id)));
-            setPlaylists(allPlaylists.filter((p) => !pendingPlaylists.has(p.id)));
+            const filteredVideos = allVideos.filter((v) => !pendingVideos.has(v.id));
+            const filteredPlaylists = allPlaylists.filter((p) => !pendingPlaylists.has(p.id));
+            setVideos(filteredVideos);
+            setPlaylists(filteredPlaylists);
             setLatestActivityByVideo(latestActivity);
+            safeSetStorage(
+                KNOWN_LIBRARY_ITEMS_KEY,
+                filteredVideos.length > 0 || filteredPlaylists.length > 0 ? '1' : '0',
+            );
             setIsLoading(false);
         } catch (err) {
             console.error('Failed to load library data:', err);
@@ -70,9 +80,15 @@ export function useLibraryData() {
                 if (cancelled) return;
                 const pendingVideos = getPendingDeleteIds('video');
                 const pendingPlaylists = getPendingDeleteIds('playlist');
-                setVideos(allVideos.filter((v) => !pendingVideos.has(v.id)));
-                setPlaylists(allPlaylists.filter((p) => !pendingPlaylists.has(p.id)));
+                const filteredVideos = allVideos.filter((v) => !pendingVideos.has(v.id));
+                const filteredPlaylists = allPlaylists.filter((p) => !pendingPlaylists.has(p.id));
+                setVideos(filteredVideos);
+                setPlaylists(filteredPlaylists);
                 setLatestActivityByVideo(latestActivity);
+                safeSetStorage(
+                    KNOWN_LIBRARY_ITEMS_KEY,
+                    filteredVideos.length > 0 || filteredPlaylists.length > 0 ? '1' : '0',
+                );
                 setIsLoading(false);
             })
             .catch((err) => {
@@ -90,6 +106,12 @@ export function useLibraryData() {
         };
         window.addEventListener(PLAYLIST_SYNCED_EVENT, handlePlaylistSynced);
         return () => window.removeEventListener(PLAYLIST_SYNCED_EVENT, handlePlaylistSynced);
+    }, [loadData]);
+
+    useEffect(() => {
+        return subscribeCrossTabDbChange(() => {
+            void loadData();
+        });
     }, [loadData]);
 
     useEffect(() => {

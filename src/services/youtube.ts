@@ -1,4 +1,14 @@
 import { db, type Video, type Playlist, type VideoChapter } from '../db/db';
+import {
+    ApiHttpError,
+    buildNormalizedApiUrl,
+    DEFAULT_API_TIMEOUT_MS,
+    fetchJson,
+    PLAYLIST_IMPORT_TIMEOUT_MS,
+} from './fetchJson';
+import { notifyCrossTabDbChange } from './crossTab';
+
+export { ApiHttpError };
 
 // ─── URL Parsing ─────────────────────────────────────────────────────
 
@@ -52,53 +62,81 @@ interface PlaylistResponse {
     }[];
 }
 
-const API_TIMEOUT_MS = 15000;
-
-export class ApiHttpError extends Error {
-    readonly status: number;
-
-    constructor(message: string, status: number) {
-        super(message);
-        this.name = 'ApiHttpError';
-        this.status = status;
-    }
+function isRecord(val: unknown): val is Record<string, unknown> {
+    return typeof val === 'object' && val !== null && !Array.isArray(val);
 }
 
-async function fetchJsonWithTimeout<T>(url: string, fallbackError: string): Promise<T> {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), API_TIMEOUT_MS);
-
-    try {
-        const res = await fetch(url, { signal: controller.signal });
-        const text = await res.text();
-
-        if (!res.ok) {
-            let message = `${fallbackError} (${res.status})`;
-            try {
-                const parsed = JSON.parse(text) as { error?: string };
-                if (parsed.error) message = parsed.error;
-            } catch {
-                if (text.trim()) message = text.trim().slice(0, 200);
-            }
-            throw new ApiHttpError(message, res.status);
-        }
-
-        try {
-            return JSON.parse(text) as T;
-        } catch (parseErr) {
-            throw new Error('Received invalid response from server', { cause: parseErr });
-        }
-    } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') {
-            throw new Error('Request timed out. Please check your connection and try again.', { cause: err });
-        }
-        throw err;
-    } finally {
-        window.clearTimeout(timer);
+function assertValidVideoResponse(raw: unknown): VideoResponse {
+    if (!isRecord(raw) || typeof raw.id !== 'string' || !raw.id || typeof raw.title !== 'string') {
+        throw new Error('Malformed video metadata received from server');
     }
+    return {
+        id: raw.id,
+        title: raw.title,
+        channelName: typeof raw.channelName === 'string' ? raw.channelName : '',
+        thumbnailUrl: typeof raw.thumbnailUrl === 'string' ? raw.thumbnailUrl : '',
+        durationSeconds:
+            typeof raw.durationSeconds === 'number' && Number.isFinite(raw.durationSeconds)
+                ? Math.max(0, Math.floor(raw.durationSeconds))
+                : 0,
+        chapters: Array.isArray(raw.chapters)
+            ? raw.chapters.filter(
+                  (c): c is VideoChapter =>
+                      isRecord(c) &&
+                      typeof c.title === 'string' &&
+                      typeof c.timeSeconds === 'number' &&
+                      Number.isFinite(c.timeSeconds),
+              )
+            : undefined,
+    };
 }
 
-export async function fetchVideoMetadata(videoId: string): Promise<VideoResponse> {
+function assertValidPlaylistResponse(raw: unknown): PlaylistResponse {
+    if (!isRecord(raw) || typeof raw.id !== 'string' || !raw.id || !Array.isArray(raw.videos)) {
+        throw new Error('Malformed playlist data received from server');
+    }
+    return {
+        id: raw.id,
+        title: typeof raw.title === 'string' && raw.title ? raw.title : 'Untitled playlist',
+        channelName: typeof raw.channelName === 'string' ? raw.channelName : '',
+        videos: raw.videos.filter(
+            (v): v is PlaylistResponse['videos'][number] =>
+                isRecord(v) && typeof v.videoId === 'string' && v.videoId.length > 0 && typeof v.title === 'string',
+        ),
+    };
+}
+
+function assertValidPlaylistSyncResponse(raw: unknown): PlaylistSyncResponse {
+    if (!isRecord(raw) || !Array.isArray(raw.videos)) {
+        throw new Error('Malformed playlist sync response received from server');
+    }
+    return {
+        etag: typeof raw.etag === 'string' ? raw.etag : '',
+        truncated: Boolean(raw.truncated),
+        videos: raw.videos.filter(
+            (v): v is PlaylistSyncItem =>
+                isRecord(v) && typeof v.videoId === 'string' && v.videoId.length > 0 && typeof v.title === 'string',
+        ),
+    };
+}
+
+function assertValidSearchResponse(raw: unknown): SearchResponse {
+    if (!isRecord(raw) || !Array.isArray(raw.results)) {
+        throw new Error('Malformed search results received from server');
+    }
+    return {
+        results: raw.results.filter(
+            (r): r is SearchResult =>
+                isRecord(r) && typeof r.id === 'string' && r.id.length > 0 && typeof r.title === 'string',
+        ),
+        nextPageToken: typeof raw.nextPageToken === 'string' ? raw.nextPageToken : null,
+    };
+}
+
+export async function fetchVideoMetadata(
+    videoId: string,
+    signal?: AbortSignal,
+): Promise<VideoResponse> {
     // Check cache first (only skip fetch if duration & chapters are already populated)
     const cached = await db.videos.get(videoId);
     if (cached && cached.durationSeconds > 0 && cached.chapters !== undefined) {
@@ -112,10 +150,11 @@ export async function fetchVideoMetadata(videoId: string): Promise<VideoResponse
         };
     }
 
-    const fresh = await fetchJsonWithTimeout<VideoResponse>(
-        `/api/youtube/video?id=${encodeURIComponent(videoId)}`,
-        'Failed to fetch video metadata',
+    const raw = await fetchJson<unknown>(
+        buildNormalizedApiUrl('/api/youtube/video', { id: videoId }),
+        { timeoutMs: DEFAULT_API_TIMEOUT_MS, signal, fallbackError: 'Failed to fetch video metadata' },
     );
+    const fresh = assertValidVideoResponse(raw);
     if (cached) {
         await db.videos.update(videoId, {
             durationSeconds: fresh.durationSeconds || cached.durationSeconds,
@@ -125,11 +164,15 @@ export async function fetchVideoMetadata(videoId: string): Promise<VideoResponse
     return fresh;
 }
 
-export async function fetchPlaylistData(playlistId: string): Promise<PlaylistResponse> {
-    return fetchJsonWithTimeout<PlaylistResponse>(
-        `/api/youtube/playlist?id=${encodeURIComponent(playlistId)}`,
-        'Failed to fetch playlist',
+export async function fetchPlaylistData(
+    playlistId: string,
+    signal?: AbortSignal,
+): Promise<PlaylistResponse> {
+    const raw = await fetchJson<unknown>(
+        buildNormalizedApiUrl('/api/youtube/playlist', { id: playlistId }),
+        { timeoutMs: PLAYLIST_IMPORT_TIMEOUT_MS, signal, fallbackError: 'Failed to fetch playlist' },
     );
+    return assertValidPlaylistResponse(raw);
 }
 
 export interface PlaylistSyncItem {
@@ -146,11 +189,15 @@ export interface PlaylistSyncResponse {
     truncated?: boolean;
 }
 
-export async function fetchPlaylistSyncItems(playlistId: string): Promise<PlaylistSyncResponse> {
-    return fetchJsonWithTimeout<PlaylistSyncResponse>(
-        `/api/youtube/sync?id=${encodeURIComponent(playlistId)}`,
-        'Failed to sync playlist',
+export async function fetchPlaylistSyncItems(
+    playlistId: string,
+    signal?: AbortSignal,
+): Promise<PlaylistSyncResponse> {
+    const raw = await fetchJson<unknown>(
+        buildNormalizedApiUrl('/api/youtube/sync', { id: playlistId }),
+        { timeoutMs: PLAYLIST_IMPORT_TIMEOUT_MS, signal, fallbackError: 'Failed to sync playlist' },
     );
+    return assertValidPlaylistSyncResponse(raw);
 }
 
 // ─── High-Level Operations ───────────────────────────────────────────
@@ -182,6 +229,7 @@ export async function addVideoByUrl(url: string): Promise<Video> {
     };
 
     await db.videos.put(video);
+    notifyCrossTabDbChange('library');
     return video;
 }
 
@@ -248,34 +296,37 @@ export async function importPlaylist(url: string): Promise<Playlist> {
 // ─── Search ──────────────────────────────────────────────────────────
 
 export interface SearchResult {
-  id: string;
-  type?: 'video' | 'playlist';
-  title: string;
-  description?: string;
-  channelName: string;
-  thumbnailUrl: string;
-  publishedAt: string;
+    id: string;
+    type?: 'video' | 'playlist';
+    title: string;
+    description?: string;
+    channelName: string;
+    thumbnailUrl: string;
+    publishedAt: string;
 }
 
 interface SearchResponse {
-  results: SearchResult[];
-  nextPageToken: string | null;
+    results: SearchResult[];
+    nextPageToken: string | null;
 }
 
 export async function searchEducationalVideos(
   query: string,
-  options: { duration?: 'short' | 'medium' | 'long' | 'any'; type?: 'video' | 'playlist'; pageToken?: string } = {},
+  options: { duration?: 'short' | 'medium' | 'long' | 'any'; type?: 'video' | 'playlist'; pageToken?: string; signal?: AbortSignal } = {},
 ): Promise<SearchResponse> {
-  const params = new URLSearchParams();
-  params.set('q', query);
-  if (options.type) params.set('type', options.type);
-  if (options.duration) params.set('duration', options.duration);
-  if (options.pageToken) params.set('pageToken', options.pageToken);
+  const url = buildNormalizedApiUrl('/api/youtube/search', {
+    q: query,
+    type: options.type,
+    duration: options.duration,
+    pageToken: options.pageToken,
+  });
 
-  return fetchJsonWithTimeout<SearchResponse>(
-    `/api/youtube/search?${params.toString()}`,
-    'Search failed',
-  );
+  const raw = await fetchJson<unknown>(url, {
+    timeoutMs: DEFAULT_API_TIMEOUT_MS,
+    signal: options.signal,
+    fallbackError: 'Search failed',
+  });
+  return assertValidSearchResponse(raw);
 }
 
 export async function addVideoFromSearch(result: SearchResult): Promise<Video> {

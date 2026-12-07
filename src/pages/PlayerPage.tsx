@@ -321,6 +321,7 @@ export function PlayerPage() {
                                 onBumpHud={player.bumpFullscreenHud}
                                 onHideHud={() => player.setHudControlsVisible(false)}
                                 onPlayerReady={player.handlePlayerReady}
+                                onPlayerDestroy={player.handlePlayerDestroy}
                                 onStateChange={player.handleStateChange}
                                 onPlaybackRateChange={(rate) => {
                                     player.setPlaybackRate(rate);

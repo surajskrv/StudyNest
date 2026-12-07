@@ -80,6 +80,7 @@ interface PlayerEmbedProps {
     videoId: string;
     isFullscreen?: boolean;
     onPlayerReady?: (player: YouTubePlayer) => void;
+    onPlayerDestroy?: () => void;
     onStateChange?: (state: number) => void;
     onPlaybackRateChange?: (rate: number) => void;
     onError?: (error: PlayerError) => void;
@@ -125,6 +126,7 @@ export function PlayerEmbed({
     videoId,
     isFullscreen = false,
     onPlayerReady,
+    onPlayerDestroy,
     onStateChange,
     onPlaybackRateChange,
     onError,
@@ -160,12 +162,14 @@ export function PlayerEmbed({
 
     // Store callbacks in refs to avoid re-triggering effects
     const onPlayerReadyRef = useRef(onPlayerReady);
+    const onPlayerDestroyRef = useRef(onPlayerDestroy);
     const onStateChangeRef = useRef(onStateChange);
     const onPlaybackRateChangeRef = useRef(onPlaybackRateChange);
     const onErrorRef = useRef(onError);
 
     useLayoutEffect(() => {
         onPlayerReadyRef.current = onPlayerReady;
+        onPlayerDestroyRef.current = onPlayerDestroy;
         onStateChangeRef.current = onStateChange;
         onPlaybackRateChangeRef.current = onPlaybackRateChange;
         onErrorRef.current = onError;
@@ -262,6 +266,7 @@ export function PlayerEmbed({
                 }
             }
             playerRef.current = null;
+            onPlayerDestroyRef.current?.();
         };
     }, [iframeId, loadedIframeId]);
 

@@ -124,7 +124,11 @@ export function usePlayerState({
             const resolvedRate = resolveInitialPlaybackRate(loaded);
             setPlaybackRate(resolvedRate);
             onPlaybackRateTracked(resolvedRate);
-            playerRef.current?.setPlaybackRate?.(resolvedRate);
+            try {
+                playerRef.current?.setPlaybackRate?.(resolvedRate);
+            } catch {
+                // Ignore if previous player iframe is tearing down or not ready
+            }
         },
         [onPlaybackRateTracked, playerRef],
     );
@@ -159,6 +163,11 @@ export function usePlayerState({
             // Ignore if captions module is unavailable
         }
     }, []);
+
+    const handlePlayerDestroy = useCallback(() => {
+        playerRef.current = null;
+        setIsPlaying(false);
+    }, [playerRef]);
 
     const handlePlayerReady = useCallback(
         (player: YouTubePlayer) => {
@@ -263,8 +272,12 @@ export function usePlayerState({
             const target = Math.max(0, seconds);
             setIsEnded(false);
             setCurrentTime(target);
-            player.seekTo(target, true);
-            player.playVideo?.();
+            try {
+                player.seekTo(target, true);
+                player.playVideo?.();
+            } catch {
+                // Player not ready yet
+            }
         },
         [playerRef],
     );
@@ -273,7 +286,11 @@ export function usePlayerState({
         (rate: number) => {
             const player = playerRef.current;
             if (!player) return;
-            player.setPlaybackRate?.(rate);
+            try {
+                player.setPlaybackRate?.(rate);
+            } catch {
+                // Player not ready yet
+            }
             setPlaybackRate(rate);
             safeSetStorage(PLAYBACK_RATE_STORAGE_KEY, String(rate));
             onPlaybackRateTracked(rate);
@@ -549,6 +566,7 @@ export function usePlayerState({
         loopB,
         applyLoadedVideoState,
         bumpFullscreenHud,
+        handlePlayerDestroy,
         handlePlayerReady,
         handleStateChange,
         handleTogglePlayPause,

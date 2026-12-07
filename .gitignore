@@ -5,8 +5,15 @@ node_modules
 dist
 dist-ssr
 dev-dist
+stats.html
 *.local
 *.tsbuildinfo
+
+# Test artifacts
+test-results
+playwright-report
+blob-report
+playwright/.cache
 
 # Environment variables
 .env

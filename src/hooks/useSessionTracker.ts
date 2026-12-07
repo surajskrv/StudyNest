@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback } from 'react';
-import { v4 as uuidv4 } from 'uuid';
+import { generateId } from '../utils/id';
 import {
     saveStudySession,
     type SessionEvent,
@@ -184,7 +184,7 @@ export function useSessionTracker(
 
         const nowMs = Date.now();
         stateRef.current = {
-            sessionId: uuidv4(),
+            sessionId: generateId(),
             videoId,
             startTime: new Date(nowMs).toISOString(),
             focusedSeconds: 0,

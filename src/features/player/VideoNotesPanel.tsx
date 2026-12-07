@@ -10,7 +10,7 @@ import {
     Trash2,
     X,
 } from 'lucide-react';
-import { v4 as uuidv4 } from 'uuid';
+import { generateId } from '../../utils/id';
 import { addVideoNote, deleteVideoNote, getVideoNotes, type VideoNote } from '../../db/db';
 import { formatDuration } from '../../utils/duration';
 import { MobileBottomSheet } from '../../components/ui/MobileBottomSheet';
@@ -110,7 +110,7 @@ export function VideoNotesPanel({
         try {
             const timestampSeconds = Math.max(0, Math.floor(getCurrentTime()));
             const note: VideoNote = {
-                id: uuidv4(),
+                id: generateId(),
                 videoId,
                 timestampSeconds,
                 content,

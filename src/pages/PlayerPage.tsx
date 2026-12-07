@@ -381,6 +381,7 @@ export function PlayerPage() {
                                 />
 
                                 <VideoNotesPanel
+                                    key={videoId}
                                     videoId={videoId}
                                     videoTitle={video?.title}
                                     getCurrentTime={() => playerRef.current?.getCurrentTime?.() ?? 0}

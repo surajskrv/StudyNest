@@ -13,3 +13,11 @@ export function safeSetStorage(key: string, value: string): void {
         // Ignore storage quota or private-mode errors
     }
 }
+
+export function safeRemoveStorage(key: string): void {
+    try {
+        localStorage.removeItem(key);
+    } catch {
+        // Ignore storage errors
+    }
+}

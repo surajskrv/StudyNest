@@ -18,6 +18,7 @@ import {
 } from '../features/player/playbackControlsLogic';
 import { usePlayerKeyboard } from './usePlayerKeyboard';
 import { getSafeResumePosition } from './usePlayerVideo';
+import { setPlaybackActive } from '../services/appActivity';
 import { formatDuration } from '../utils/duration';
 import { safeGetStorage, safeSetStorage } from '../utils/storage';
 
@@ -94,6 +95,13 @@ export function usePlayerState({
     const pendingSpeedSaveRef = useRef<{ videoId: string; rate: number } | null>(null);
     const captionsEnforcedRef = useRef(false);
     const captionsEnabledRef = useRef(false);
+
+    useEffect(() => {
+        setPlaybackActive(isPlaying);
+        return () => {
+            setPlaybackActive(false);
+        };
+    }, [isPlaying]);
 
     useEffect(() => {
         captionsEnforcedRef.current = false;

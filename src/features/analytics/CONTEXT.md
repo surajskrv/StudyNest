@@ -2,7 +2,7 @@
 
 ## Purpose
 - React modules for presentation and interaction in this feature area.
-- Generated on: 2026-12-05T20:39:58.385Z
+- Generated on: 2026-12-07T07:45:27.093Z
 
 ## File Summaries
 - **analyticsSelectors.test.ts** (Logic module): No obvious exported symbols.
@@ -34,7 +34,7 @@
 
 ## Data Flow and Dependencies
 - External dependencies referenced here: @chakra-ui, lucide-react, react, react-router-dom, vitest.
-- analyticsSelectors.test.ts imports local modules: ../../db/db, ../../utils/date, ./analyticsSelectors.
+- analyticsSelectors.test.ts imports local modules: ../../db/dailyStats, ../../db/db, ../../utils/date, ./analyticsSelectors.
 - analyticsSelectors.ts imports local modules: ../../db/db, ../../utils/date, ../../utils/duration, ../../utils/storage, ../../utils/studyStats.
 - BestStudyHoursCard.tsx imports local modules: ../../utils/duration, ./analyticsSelectors.
 - DailyGoalHistoryCard.tsx imports local modules: ../../utils/duration, ./analyticsSelectors.

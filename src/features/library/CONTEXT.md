@@ -2,7 +2,7 @@
 
 ## Purpose
 - React modules for presentation and interaction in this feature area.
-- Generated on: 2026-12-05T20:39:58.392Z
+- Generated on: 2026-12-07T07:45:27.099Z
 
 ## File Summaries
 - **AddVideoForm.tsx** (UI component/module): AddVideoForm.
@@ -51,19 +51,19 @@
 
 ## Data Flow and Dependencies
 - External dependencies referenced here: @chakra-ui, lucide-react, react, react-router-dom, vitest.
-- AddVideoForm.tsx imports local modules: ../../hooks/useOnlineStatus, ../../services/youtube, ../../utils/toast.
+- AddVideoForm.tsx imports local modules: ../../hooks/useOnlineStatus, ../../services/offlineAddQueue, ../../services/youtube, ../../utils/toast.
 - ClipboardAddDialog.tsx imports local modules: ../../components/ui/dialog, ../../hooks/useClipboardYouTubeDetection, ../../utils/duration.
 - continueWatching.ts imports local modules: ../../db/db.
-- ContinueWatchingSection.tsx imports local modules: ../../utils/duration, ./continueWatching.
+- ContinueWatchingSection.tsx imports local modules: ../../utils/duration, ../../utils/thumbnail, ./continueWatching.
 - libraryFilters.test.ts imports local modules: ../../db/db, ./libraryFilters.
 - libraryFilters.ts imports local modules: ../../db/db, ./LibraryGrid.
-- LibraryGrid.tsx imports local modules: ../../components/ui/VirtualizedGrid, ../../db/db, ../../hooks/useLibraryData, ./PlaylistCard, ./SkeletonCard, ./VideoCard.
+- LibraryGrid.tsx imports local modules: ../../components/ErrorBoundary, ../../components/ui/VirtualizedGrid, ../../db/db, ../../hooks/useLibraryData, ./PlaylistCard, ./SkeletonCard, ./VideoCard.
 - onboardingState.ts imports local modules: ../../utils/storage.
 - OnboardingWelcome.tsx imports local modules: ./onboardingState.
-- PlaylistCard.tsx imports local modules: ../../db/db, ../../services/playlistAutoSyncLogic, ../../utils/duration, ../../utils/toast, ./PlaylistDeleteDialog.
+- PlaylistCard.tsx imports local modules: ../../db/db, ../../services/playlistAutoSyncLogic, ../../utils/duration, ../../utils/thumbnail, ../../utils/toast, ./PlaylistDeleteDialog.
 - PlaylistDeleteDialog.tsx imports local modules: ../../components/ui/dialog, ../../db/db, ../../utils/duration.
 - PlaylistHeader.tsx imports local modules: ../../db/db, ../../services/playlistAutoSyncLogic, ../../utils/duration.
-- VideoCard.tsx imports local modules: ../../db/db, ../../services/pendingDeletes, ../../services/playlistAutoSyncLogic, ../../utils/duration, ../../utils/toast, ../player/playerConstants.
+- VideoCard.tsx imports local modules: ../../db/db, ../../services/pendingDeletes, ../../services/playlistAutoSyncLogic, ../../utils/duration, ../../utils/thumbnail, ../../utils/toast, ../player/playerConstants.
 
 ## Risks / Follow-ups
 - Files with side effects or environment coupling: AddVideoForm.tsx.

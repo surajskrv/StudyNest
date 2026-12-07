@@ -30,6 +30,7 @@ import {
     searchEducationalVideos,
     type SearchResult,
 } from '../services/youtube';
+import { isAbortError } from '../services/fetchJson';
 import { db } from '../db/db';
 import { FilterPills } from '../components/ui/FilterPills';
 import { SkeletonCard } from '../features/library/SkeletonCard';
@@ -155,6 +156,14 @@ export function SearchPage() {
 
     const searchInputRef = useRef<HTMLInputElement | null>(null);
     const initialSearchRanRef = useRef(false);
+    const activeSearchControllerRef = useRef<AbortController | null>(null);
+    const searchSeqRef = useRef(0);
+
+    useEffect(() => {
+        return () => {
+            activeSearchControllerRef.current?.abort();
+        };
+    }, []);
 
     // Load existing library IDs once on mount (lightweight primaryKeys lookup)
     useEffect(() => {
@@ -256,6 +265,11 @@ export function SearchPage() {
             const searchType = activeFilter === 'playlist' ? 'playlist' : 'video';
             const duration = activeFilter === 'playlist' ? undefined : activeFilter;
 
+            activeSearchControllerRef.current?.abort();
+            const controller = new AbortController();
+            activeSearchControllerRef.current = controller;
+            const requestId = ++searchSeqRef.current;
+
             setLoading(true);
             setError(null);
             setHasSearched(true);
@@ -264,7 +278,10 @@ export function SearchPage() {
                     type: searchType,
                     duration,
                     pageToken: options.pageToken,
+                    signal: controller.signal,
                 });
+                if (requestId !== searchSeqRef.current || controller.signal.aborted) return;
+
                 setResults((prev) => {
                     const nextResults = options.pageToken
                         ? [...prev, ...data.results]
@@ -274,6 +291,7 @@ export function SearchPage() {
                 });
                 setNextPageToken(data.nextPageToken);
             } catch (err) {
+                if (requestId !== searchSeqRef.current || isAbortError(err)) return;
                 const isQuota = err instanceof ApiHttpError && err.status === 429;
                 setError({
                     message: isQuota
@@ -285,7 +303,9 @@ export function SearchPage() {
                 });
                 if (!options.pageToken) setResults([]);
             } finally {
-                setLoading(false);
+                if (requestId === searchSeqRef.current) {
+                    setLoading(false);
+                }
             }
         },
         [filter, isOnline, recordRecentQuery, syncUrlState],
@@ -544,6 +564,7 @@ export function SearchPage() {
                             _hover={{ bg: 'var(--accent-hover)' }}
                             loading={loading}
                             disabled={!isOnline || query.trim().length < 2}
+                            title={!isOnline ? 'Connect to the internet to search YouTube' : undefined}
                             px={6}
                             gap={2}
                         >
@@ -703,6 +724,7 @@ export function SearchPage() {
                                                 borderColor: 'var(--border-hover)',
                                             }}
                                             disabled={!isOnline}
+                                            title={!isOnline ? 'Connect to the internet to search YouTube' : undefined}
                                             onClick={() => handleSubjectClick(subject)}
                                         >
                                             {subject}
@@ -791,6 +813,7 @@ export function SearchPage() {
                                     onClick={() => void doSearch(query, { pageToken: nextPageToken })}
                                     loading={loading}
                                     disabled={!isOnline}
+                                    title={!isOnline ? 'Connect to the internet to load more results' : undefined}
                                     px={6}
                                 >
                                     Load more

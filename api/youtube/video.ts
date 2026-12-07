@@ -1,6 +1,12 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { fetchYouTubeWithFallback, getYouTubeApiKeys } from './_keys.js';
 import { parseVideoChapters } from './_chapters.js';
+import {
+    consumeRateLimitToken,
+    getClientIp,
+    sendApiError,
+    setApiCacheHeaders,
+} from './_shared.js';
 
 const VIDEO_ID_REGEX = /^[a-zA-Z0-9_-]{11}$/;
 
@@ -41,19 +47,24 @@ export default async function handler(
     res: VercelResponse,
 ): Promise<void> {
     if (req.method !== 'GET') {
-        res.status(405).json({ error: 'Method not allowed' });
+        sendApiError(res, 405, 'Method not allowed', 'METHOD_NOT_ALLOWED');
+        return;
+    }
+
+    if (!consumeRateLimitToken(`video:${getClientIp(req)}`)) {
+        sendApiError(res, 429, 'Too many requests. Please slow down.', 'RATE_LIMITED');
         return;
     }
 
     const videoId = req.query['id'];
     if (typeof videoId !== 'string' || !VIDEO_ID_REGEX.test(videoId)) {
-        res.status(400).json({ error: 'Invalid video ID format' });
+        sendApiError(res, 400, 'Invalid video ID format', 'INVALID_PARAM');
         return;
     }
 
     const apiKeys = getYouTubeApiKeys();
     if (apiKeys.length === 0) {
-        res.status(500).json({ error: 'YouTube API key not configured' });
+        sendApiError(res, 500, 'YouTube API key not configured', 'SERVER_CONFIG_ERROR');
         return;
     }
 
@@ -67,12 +78,12 @@ export default async function handler(
         }, apiKeys);
 
         if (response.status === 403) {
-            res.status(429).json({ error: 'YouTube API quota exceeded. Try again later.' });
+            sendApiError(res, 429, 'YouTube API quota exceeded. Try again later.', 'QUOTA_EXCEEDED');
             return;
         }
 
         if (!response.ok) {
-            res.status(response.status).json({ error: 'YouTube API error' });
+            sendApiError(res, response.status, 'YouTube API error', 'UPSTREAM_ERROR');
             return;
         }
 
@@ -80,10 +91,11 @@ export default async function handler(
         const item = data.items[0];
 
         if (!item) {
-            res.status(404).json({ error: 'Video not found' });
+            sendApiError(res, 404, 'Video not found', 'NOT_FOUND');
             return;
         }
 
+        setApiCacheHeaders(res, 'video');
         res.status(200).json({
             id: item.id,
             title: item.snippet.title,
@@ -93,6 +105,6 @@ export default async function handler(
             chapters: parseVideoChapters(item.snippet.description),
         });
     } catch {
-        res.status(500).json({ error: 'Failed to fetch video data' });
+        sendApiError(res, 500, 'Failed to fetch video data', 'INTERNAL_ERROR');
     }
 }

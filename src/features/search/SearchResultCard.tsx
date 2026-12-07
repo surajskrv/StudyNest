@@ -162,6 +162,7 @@ export function SearchResultCard({
                             _hover={{ bg: 'var(--bg-hover)', borderColor: 'var(--border-hover)' }}
                             onClick={() => onAdd(result)}
                             disabled={!isOnline || isAdding}
+                            title={!isOnline ? 'Connect to the internet to add to library' : undefined}
                             loading={isAdding}
                             loadingText={isPlaylist ? 'Importing...' : 'Adding...'}
                             gap={1.5}

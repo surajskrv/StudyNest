@@ -50,6 +50,9 @@ import {
 import { clearChunkFailureAndRetry, useChunkFailure } from './services/chunkRecovery';
 import { useDbHealth } from './db/dbHealth';
 import { DbRecoveryScreen } from './db/DbRecoveryScreen';
+import { flushQueuedOfflineLinks } from './services/offlineAddQueue';
+import { notifyCrossTabDbChange } from './services/crossTab';
+import { showSuccessToast } from './utils/toast';
 
 function InstallBanner() {
     const { canPrompt, promptInstall, dismiss } = useInstallPrompt();
@@ -252,8 +255,26 @@ function AppContent() {
         const handlePageHide = () => {
             void flushPendingDeletes();
         };
+        const handleOnline = () => {
+            void flushQueuedOfflineLinks().then(({ added }) => {
+                if (added > 0) {
+                    notifyCrossTabDbChange('library');
+                    showSuccessToast(
+                        added === 1 ? 'Added 1 queued item' : `Added ${added} queued items`,
+                        'Synced links you saved while offline.',
+                    );
+                }
+            });
+        };
+        if (typeof navigator !== 'undefined' && navigator.onLine !== false) {
+            handleOnline();
+        }
         window.addEventListener('pagehide', handlePageHide);
-        return () => window.removeEventListener('pagehide', handlePageHide);
+        window.addEventListener('online', handleOnline);
+        return () => {
+            window.removeEventListener('pagehide', handlePageHide);
+            window.removeEventListener('online', handleOnline);
+        };
     }, []);
 
     const routeResetKey = `${location.pathname}${location.search}`;

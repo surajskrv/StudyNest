@@ -1,5 +1,15 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { fetchYouTubeWithFallback, getYouTubeApiKeys } from './_keys.js';
+import {
+  ALLOWED_DURATIONS,
+  ALLOWED_SEARCH_TYPES,
+  consumeRateLimitToken,
+  getClientIp,
+  MAX_SEARCH_QUERY_LENGTH,
+  normalizeSearchQueryText,
+  sendApiError,
+  setApiCacheHeaders,
+} from './_shared.js';
 
 interface SearchItem {
   id: { videoId?: string; playlistId?: string };
@@ -25,23 +35,50 @@ export default async function handler(
   res: VercelResponse,
 ): Promise<void> {
   if (req.method !== 'GET') {
-    res.status(405).json({ error: 'Method not allowed' });
+    sendApiError(res, 405, 'Method not allowed', 'METHOD_NOT_ALLOWED');
     return;
   }
 
-  const q = req.query['q'];
-  const pageToken = req.query['pageToken'];
-  const duration = (req.query['duration'] as string) || 'medium'; // short | medium | long | any
-  const searchType = req.query['type'] === 'playlist' ? 'playlist' : 'video';
+  if (!consumeRateLimitToken(`search:${getClientIp(req)}`)) {
+    sendApiError(res, 429, 'Too many search requests. Please wait a moment.', 'RATE_LIMITED');
+    return;
+  }
 
-  if (typeof q !== 'string' || q.trim().length < 2) {
-    res.status(400).json({ error: 'Search query must be at least 2 characters' });
+  const rawQ = req.query['q'];
+  const pageToken = req.query['pageToken'];
+  const rawDuration = req.query['duration'];
+  const rawType = req.query['type'];
+
+  const searchType = typeof rawType === 'string' ? rawType : 'video';
+  if (!ALLOWED_SEARCH_TYPES.has(searchType)) {
+    sendApiError(res, 400, 'Invalid search type', 'INVALID_PARAM');
+    return;
+  }
+
+  const duration = typeof rawDuration === 'string' && rawDuration.length > 0 ? rawDuration : 'medium';
+  if (!ALLOWED_DURATIONS.has(duration)) {
+    sendApiError(res, 400, 'Invalid duration filter', 'INVALID_PARAM');
+    return;
+  }
+
+  if (typeof rawQ !== 'string') {
+    sendApiError(res, 400, 'Search query must be a string', 'INVALID_PARAM');
+    return;
+  }
+  const normalizedQ = normalizeSearchQueryText(rawQ);
+  if (normalizedQ.length < 2 || normalizedQ.length > MAX_SEARCH_QUERY_LENGTH) {
+    sendApiError(
+      res,
+      400,
+      `Search query must be between 2 and ${MAX_SEARCH_QUERY_LENGTH} characters`,
+      'INVALID_PARAM',
+    );
     return;
   }
 
   const apiKeys = getYouTubeApiKeys();
   if (apiKeys.length === 0) {
-    res.status(500).json({ error: 'YouTube API key not configured' });
+    sendApiError(res, 500, 'YouTube API key not configured', 'SERVER_CONFIG_ERROR');
     return;
   }
 
@@ -50,7 +87,7 @@ export default async function handler(
       const url = new URL('https://www.googleapis.com/youtube/v3/search');
       url.searchParams.set('part', 'snippet');
       url.searchParams.set('type', searchType);
-      url.searchParams.set('q', q.trim());
+      url.searchParams.set('q', normalizedQ);
       url.searchParams.set('maxResults', '24');
       url.searchParams.set('order', 'relevance');
       url.searchParams.set('safeSearch', 'moderate');
@@ -76,12 +113,12 @@ export default async function handler(
     }, apiKeys);
 
     if (response.status === 403) {
-      res.status(429).json({ error: 'YouTube API quota exceeded. Try again later.' });
+      sendApiError(res, 429, 'YouTube API quota exceeded. Try again later.', 'QUOTA_EXCEEDED');
       return;
     }
 
     if (!response.ok) {
-      res.status(response.status).json({ error: 'YouTube API error' });
+      sendApiError(res, response.status, 'YouTube API error', 'UPSTREAM_ERROR');
       return;
     }
 
@@ -106,12 +143,13 @@ export default async function handler(
       })
       .filter((item): item is NonNullable<typeof item> => item !== null);
 
+    setApiCacheHeaders(res, 'search');
     res.status(200).json({
       results,
       nextPageToken: data.nextPageToken || null,
     });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: 'Failed to search YouTube' });
+    sendApiError(res, 500, 'Failed to search YouTube', 'INTERNAL_ERROR');
   }
 }

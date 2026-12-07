@@ -237,6 +237,7 @@ export function SyncStatusPanel({
                             color="var(--bg-primary)"
                             _hover={{ bg: 'var(--accent-hover)' }}
                             disabled={!isOnline}
+                            title={!isOnline ? 'Connect to the internet to sync' : undefined}
                             loading={isSyncing}
                             loadingText="Syncing"
                             onClick={onSyncNow}
@@ -254,6 +255,7 @@ export function SyncStatusPanel({
                                 color="var(--bg-primary)"
                                 _hover={{ bg: 'var(--accent-hover)' }}
                                 disabled={!isOnline}
+                                title={!isOnline ? 'Connect to the internet to sign in' : undefined}
                                 onClick={onSignIn}
                             >
                                 Sign in

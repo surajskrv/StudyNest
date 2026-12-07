@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { Suspense, lazy, useState, useLayoutEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Box, Button, Flex, Heading, Text, useBreakpointValue } from '@chakra-ui/react';
 import { Maximize2, Plus, VideoOff } from 'lucide-react';
@@ -22,8 +22,7 @@ const ShortcutsHelpDialog = lazy(() =>
         default: m.ShortcutsHelpDialog,
     })),
 );
-import { FocusTimerWidget } from '../features/study/FocusTimerWidget';
-import { useFocusTimer } from '../features/study/useFocusTimer';
+import { PlayerFocusTimerIsland } from '../features/study/PlayerFocusTimerIsland';
 import { MobileBottomSheet } from '../components/ui/MobileBottomSheet';
 import { useSessionTracker } from '../hooks/useSessionTracker';
 import { useTheaterAndFocus } from '../hooks/useTheaterAndFocus';
@@ -40,7 +39,7 @@ export function PlayerPage() {
     const { videoId } = useParams<{ videoId: string }>();
     const navigate = useNavigate();
 
-    const [displaySeconds, setDisplaySeconds] = useState(0);
+    const [summarySeconds, setSummarySeconds] = useState(0);
     const [videoNotes, setVideoNotes] = useState<VideoNote[]>([]);
     const [sidePanelOpen, setSidePanelOpen] = useState(true);
     const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
@@ -67,17 +66,13 @@ export function PlayerPage() {
     const { focusMode, toggleFocusMode, exitFocusMode } = useFocusMode();
     const { dailyGoalMinutes } = useStudySummary();
 
-    const focusTimer = useFocusTimer({
-        onTimerComplete: (pauseVideo) => {
-            if (pauseVideo) {
-                try {
-                    playerRef.current?.pauseVideo?.();
-                } catch {
-                    // Ignore if player isn't ready
-                }
-            }
-        },
-    });
+    const handlePausePlayback = useCallback(() => {
+        try {
+            playerRef.current?.pauseVideo?.();
+        } catch {
+            // Ignore if player isn't ready
+        }
+    }, []);
 
     const handleVideoLoaded = useCallback((loaded: Video | null, metadataDuration?: number) => {
         onVideoLoadedRef.current?.(loaded, metadataDuration);
@@ -129,13 +124,6 @@ export function PlayerPage() {
         onVideoLoadedRef.current = player.applyLoadedVideoState;
     }, [player.applyLoadedVideoState]);
 
-    useEffect(() => {
-        const interval = window.setInterval(() => {
-            setDisplaySeconds(Math.round(getFocusedSeconds()));
-        }, 1000);
-        return () => window.clearInterval(interval);
-    }, [getFocusedSeconds]);
-
     const navigateToSibling = useCallback(
         (targetId: string) => {
             void saveCurrentPosition(playerRef.current);
@@ -148,13 +136,15 @@ export function PlayerPage() {
     const backLabel = video?.playlistId ? 'Back to Playlist' : 'Back to Library';
 
     const handleBackRequest = useCallback(() => {
-        if (displaySeconds >= 30) {
+        const secs = Math.round(getFocusedSeconds());
+        if (secs >= 30) {
+            setSummarySeconds(secs);
             setSummaryOpen(true);
             return;
         }
         void saveCurrentPosition(playerRef.current);
         navigate(backDestination);
-    }, [displaySeconds, saveCurrentPosition, navigate, backDestination]);
+    }, [getFocusedSeconds, saveCurrentPosition, navigate, backDestination]);
 
     const handleConfirmLeave = useCallback(() => {
         setSummaryOpen(false);
@@ -289,23 +279,10 @@ export function PlayerPage() {
     const hasSideContent =
         chapters.length > 0 || (Boolean(video?.playlistId) && siblingVideos.length > 1);
     const showDesktopSidePanel = !focusMode && isDesktop && hasSideContent && sidePanelOpen;
-    const liveTodaySeconds = todayBaselineSeconds + displaySeconds;
     const isFloatingMini = miniPlayer && !focusMode && !player.isFullscreen;
 
     const timerNode = (
-        <FocusTimerWidget
-            durationMinutes={focusTimer.durationMinutes}
-            secondsLeft={focusTimer.secondsLeft}
-            isRunning={focusTimer.isRunning}
-            isCompleted={focusTimer.isCompleted}
-            pauseVideoOnEnd={focusTimer.pauseVideoOnEnd}
-            progressPercent={focusTimer.progressPercent}
-            onStart={focusTimer.start}
-            onPause={focusTimer.pause}
-            onReset={focusTimer.reset}
-            onSelectMinutes={focusTimer.selectMinutes}
-            onTogglePauseVideoOnEnd={focusTimer.togglePauseVideoOnEnd}
-        />
+        <PlayerFocusTimerIsland onPausePlayback={handlePausePlayback} />
     );
 
     return (
@@ -321,9 +298,11 @@ export function PlayerPage() {
         >
             {focusMode && !player.isFullscreen && (
                 <FocusModeBar
+                    videoId={videoId}
                     videoTitle={video?.title ?? 'Studying'}
-                    todayFocusedSeconds={liveTodaySeconds}
+                    todayBaselineSeconds={todayBaselineSeconds}
                     dailyGoalMinutes={dailyGoalMinutes}
+                    getFocusedSeconds={getFocusedSeconds}
                     isTrackingActive={isActive()}
                     strictFocus={strictFocus}
                     siblingCount={siblingVideos.length}
@@ -449,8 +428,8 @@ export function PlayerPage() {
                                 hasNext={Boolean(nextVideo)}
                                 hudMessage={player.hudMessage}
                                 hudControlsVisible={player.hudControlsVisible}
-                                sessionSeconds={displaySeconds}
-                                todayFocusedSeconds={liveTodaySeconds}
+                                sessionSeconds={Math.round(getFocusedSeconds())}
+                                todayFocusedSeconds={todayBaselineSeconds + Math.round(getFocusedSeconds())}
                                 onBumpHud={player.bumpFullscreenHud}
                                 onHideHud={() => player.setHudControlsVisible(false)}
                                 onPlayerReady={player.handlePlayerReady}
@@ -498,9 +477,9 @@ export function PlayerPage() {
                                     loadError={loadError}
                                     activeTag={activeTag}
                                     isTrackingActive={isActive()}
-                                    displaySeconds={displaySeconds}
-                                    todayFocusedSeconds={liveTodaySeconds}
+                                    todayBaselineSeconds={todayBaselineSeconds}
                                     dailyGoalMinutes={dailyGoalMinutes}
+                                    getFocusedSeconds={getFocusedSeconds}
                                     loopA={player.loopA}
                                     loopB={player.loopB}
                                     chapters={chapters}
@@ -586,8 +565,8 @@ export function PlayerPage() {
                     <SessionSummaryDialog
                         open={summaryOpen}
                         videoTitle={video?.title ?? 'Study Session'}
-                        sessionSeconds={displaySeconds}
-                        todayFocusedSeconds={liveTodaySeconds}
+                        sessionSeconds={summarySeconds}
+                        todayFocusedSeconds={todayBaselineSeconds + summarySeconds}
                         dailyGoalMinutes={dailyGoalMinutes}
                         notesCount={videoNotes.length}
                         hasNext={Boolean(nextVideo)}

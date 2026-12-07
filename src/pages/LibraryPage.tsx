@@ -48,7 +48,8 @@ import {
 } from '../features/library/onboardingState';
 import { TAG_OPTIONS } from '../features/player/playerConstants';
 import { useClipboardYouTubeDetection } from '../hooks/useClipboardYouTubeDetection';
-import { useLibraryData } from '../hooks/useLibraryData';
+import { KNOWN_LIBRARY_ITEMS_KEY, useLibraryData } from '../hooks/useLibraryData';
+import { safeGetStorage } from '../utils/storage';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { addVideoByUrl, importPlaylist } from '../services/youtube';
@@ -242,7 +243,9 @@ export function LibraryPage() {
         [videos, playlists],
     );
 
-    const showOnboarding = !isLoading && !hasAnyLibraryItems && !onboardingDismissed;
+    const showOnboarding = isLoading
+        ? !onboardingDismissed && safeGetStorage(KNOWN_LIBRARY_ITEMS_KEY) !== '1'
+        : !hasAnyLibraryItems && !onboardingDismissed;
 
     useEffect(() => {
         setOnboardingVisibleOnScreen(showOnboarding);

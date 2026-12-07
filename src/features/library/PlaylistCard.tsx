@@ -10,6 +10,7 @@ import {
     togglePlaylistWatched,
 } from '../../db/db';
 import { formatDurationHuman } from '../../utils/duration';
+import { toGridThumbnailUrl } from '../../utils/thumbnail';
 import { isVideoNewFromSync } from '../../services/playlistAutoSyncLogic';
 import { PlaylistDeleteDialog } from './PlaylistDeleteDialog';
 import { showErrorToast, showSuccessToast } from '../../utils/toast';
@@ -138,7 +139,7 @@ export const PlaylistCard = memo(function PlaylistCard({
                 borderRadius="lg"
                 overflow="hidden"
                 opacity={playlist.watched ? 0.75 : 1}
-                transition="all 0.2s"
+                transition="transform 0.2s, border-color 0.2s, opacity 0.2s, box-shadow 0.2s"
                 cursor="pointer"
                 display="flex"
                 flexDirection="column"
@@ -172,8 +173,10 @@ export const PlaylistCard = memo(function PlaylistCard({
                         </Flex>
                     ) : (
                         <Image
-                            src={playlist.thumbnailUrl}
+                            src={toGridThumbnailUrl(playlist.thumbnailUrl)}
                             alt={playlist.title}
+                            width={320}
+                            height={180}
                             loading="lazy"
                             decoding="async"
                             onError={() => setFailedThumbnailUrl(playlist.thumbnailUrl)}

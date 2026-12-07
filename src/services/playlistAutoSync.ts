@@ -8,6 +8,7 @@ import {
 } from '../db/db';
 import { safeGetStorage, safeSetStorage } from '../utils/storage';
 import { showActionToast, showErrorToast, showSuccessToast } from '../utils/toast';
+import { isPlaybackActive } from './appActivity';
 import { notifyCrossTabDbChange } from './crossTab';
 import { withTabLock } from './tabLock';
 import {
@@ -273,13 +274,26 @@ export function initializePlaylistAutoSync(navigate?: (path: string) => void): (
     document.addEventListener('visibilitychange', triggerIfVisible);
     window.addEventListener('online', onOnline);
 
-    // Run initial due check shortly after mount
-    const startupTimer = window.setTimeout(() => {
+    // Run initial due check after first paint on idle; skip during active player startup
+    const runStartupSync = () => {
+        if (isPlaybackActive() || window.location.pathname.startsWith('/watch/')) return;
         void runDuePlaylistSyncs();
-    }, 1500);
+    };
+    let startupIdleId: number | null = null;
+    let startupTimer: number | null = null;
+    if (typeof window.requestIdleCallback === 'function') {
+        startupIdleId = window.requestIdleCallback(runStartupSync, { timeout: 4000 });
+    } else {
+        startupTimer = window.setTimeout(runStartupSync, 2500);
+    }
 
     return () => {
-        window.clearTimeout(startupTimer);
+        if (startupIdleId !== null && typeof window.cancelIdleCallback === 'function') {
+            window.cancelIdleCallback(startupIdleId);
+        }
+        if (startupTimer !== null) {
+            window.clearTimeout(startupTimer);
+        }
         document.removeEventListener('visibilitychange', triggerIfVisible);
         window.removeEventListener('online', onOnline);
         isInitialized = false;

@@ -33,6 +33,8 @@ import {
 import { isAbortError } from '../services/fetchJson';
 import { db } from '../db/db';
 import { FilterPills } from '../components/ui/FilterPills';
+import { VirtualizedGrid } from '../components/ui/VirtualizedGrid';
+import { CompactErrorFallback, ErrorBoundary } from '../components/ErrorBoundary';
 import { SkeletonCard } from '../features/library/SkeletonCard';
 import { SearchResultCard } from '../features/search/SearchResultCard';
 
@@ -781,26 +783,38 @@ export function SearchPage() {
                     </SimpleGrid>
                 ) : results.length > 0 ? (
                     <>
-                        <SimpleGrid columns={{ base: 1, sm: 2, md: 3, lg: 4 }} gap={4}>
-                            {results.map((r) => (
-                                <SearchResultCard
-                                    key={r.id}
-                                    result={r}
-                                    isAdded={addedIds.has(r.id)}
-                                    isAdding={addingId === r.id}
-                                    isOnline={isOnline}
-                                    onAdd={(item) => void addItemToLibrary(item, false)}
-                                    onPreview={(item) => setPreviewResult(item)}
-                                    onOpen={(item) =>
-                                        navigate(
-                                            item.type === 'playlist'
-                                                ? `/playlist/${item.id}`
-                                                : `/watch/${item.id}`,
-                                        )
-                                    }
-                                />
-                            ))}
-                        </SimpleGrid>
+                        <VirtualizedGrid
+                            items={results}
+                            getItemKey={(r) => r.id}
+                            ariaLabel="Search results"
+                            renderItem={(r) => (
+                                <ErrorBoundary
+                                    resetKeys={[r.id]}
+                                    fallback={({ reset }) => (
+                                        <CompactErrorFallback
+                                            label="This result couldn't be displayed"
+                                            onRetry={reset}
+                                        />
+                                    )}
+                                >
+                                    <SearchResultCard
+                                        result={r}
+                                        isAdded={addedIds.has(r.id)}
+                                        isAdding={addingId === r.id}
+                                        isOnline={isOnline}
+                                        onAdd={(item) => void addItemToLibrary(item, false)}
+                                        onPreview={(item) => setPreviewResult(item)}
+                                        onOpen={(item) =>
+                                            navigate(
+                                                item.type === 'playlist'
+                                                    ? `/playlist/${item.id}`
+                                                    : `/watch/${item.id}`,
+                                            )
+                                        }
+                                    />
+                                </ErrorBoundary>
+                            )}
+                        />
 
                         {nextPageToken && (
                             <Flex justify="center" mt={4}>

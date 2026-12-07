@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Box, Flex, Text, Image, Button } from '@chakra-ui/react';
 import { Plus, Check, ExternalLink, Eye, ListVideo, Video as VideoIcon } from 'lucide-react';
 import type { SearchResult } from '../../services/youtube';
+import { toGridThumbnailUrl } from '../../utils/thumbnail';
 
 interface SearchResultCardProps {
     result: SearchResult;
@@ -13,7 +14,7 @@ interface SearchResultCardProps {
     onOpen: (result: SearchResult) => void;
 }
 
-export function SearchResultCard({
+export const SearchResultCard = memo(function SearchResultCard({
     result,
     isAdded,
     isAdding,
@@ -48,8 +49,10 @@ export function SearchResultCard({
                     </Flex>
                 ) : (
                     <Image
-                        src={result.thumbnailUrl}
+                        src={toGridThumbnailUrl(result.thumbnailUrl)}
                         alt={result.title}
+                        width={320}
+                        height={180}
                         loading="lazy"
                         decoding="async"
                         onError={() => setImgFailed(true)}
@@ -175,4 +178,4 @@ export function SearchResultCard({
             </Flex>
         </Box>
     );
-}
+});

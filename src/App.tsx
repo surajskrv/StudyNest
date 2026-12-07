@@ -1,16 +1,39 @@
-import { useEffect, useRef } from 'react';
+import { Suspense, lazy, useEffect, useRef } from 'react';
 import { BrowserRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
-import { ChakraProvider, defaultSystem, Box, Flex, Heading, Text, Button } from '@chakra-ui/react';
+import { ChakraProvider, defaultSystem, Box, Flex, Heading, SimpleGrid, Text, Button } from '@chakra-ui/react';
 import { Download, RefreshCw, WifiOff, X, AlertTriangle } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { NavBar } from './components/NavBar';
 import { LibraryPage } from './pages/LibraryPage';
-import { PlayerPage } from './pages/PlayerPage';
-import { AnalyticsPage } from './pages/AnalyticsPage';
-import { PlaylistPage } from './pages/PlaylistPage';
-import { SearchPage } from './pages/SearchPage';
-import { NotFoundPage } from './pages/NotFoundPage';
+import {
+    loadAnalyticsPage,
+    loadNotFoundPage,
+    loadPlayerPage,
+    loadPlaylistPage,
+    loadSearchPage,
+    scheduleIdleRoutePrefetch,
+} from './routes/prefetch';
+import { SkeletonCard } from './features/library/SkeletonCard';
+
+const PlayerPage = lazy(loadPlayerPage);
+const AnalyticsPage = lazy(loadAnalyticsPage);
+const PlaylistPage = lazy(loadPlaylistPage);
+const SearchPage = lazy(loadSearchPage);
+const NotFoundPage = lazy(loadNotFoundPage);
+
+function RouteLoadingFallback() {
+    return (
+        <Box maxW="1280px" mx="auto" py={{ base: 5, md: 7 }} px={{ base: 3, md: 6 }}>
+            <Box h="28px" w="200px" bg="var(--bg-secondary)" borderRadius="md" mb={5} />
+            <SimpleGrid columns={{ base: 1, sm: 2, md: 3, lg: 4 }} gap={{ base: 3, md: 4 }}>
+                {Array.from({ length: 4 }).map((_, i) => (
+                    <SkeletonCard key={i} />
+                ))}
+            </SimpleGrid>
+        </Box>
+    );
+}
 import { useInstallPrompt } from './hooks/useInstallPrompt';
 import { useIsOnboardingVisible } from './features/library/onboardingState';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
@@ -214,6 +237,7 @@ function AppContent() {
 
     useEffect(() => initializeVideoLogSync(), []);
     useEffect(() => initializePlaylistAutoSync((path) => navigate(path)), [navigate]);
+    useEffect(() => scheduleIdleRoutePrefetch(), []);
 
     useEffect(() => {
         if (prevPathRef.current !== location.pathname) {
@@ -233,9 +257,13 @@ function AppContent() {
     }, []);
 
     const routeResetKey = `${location.pathname}${location.search}`;
-    const wrapRoute = (element: React.ReactNode) => (
+    const wrapRoute = (element: React.ReactNode, needsSuspense = true) => (
         <ErrorBoundary resetKeys={[routeResetKey]} onNavigateHome={() => navigate('/')}>
-            {element}
+            {needsSuspense ? (
+                <Suspense fallback={<RouteLoadingFallback />}>{element}</Suspense>
+            ) : (
+                element
+            )}
         </ErrorBoundary>
     );
 
@@ -247,7 +275,7 @@ function AppContent() {
             <InstallBanner />
             <Box flex={1}>
                 <Routes>
-                    <Route path="/" element={wrapRoute(<LibraryPage />)} />
+                    <Route path="/" element={wrapRoute(<LibraryPage />, false)} />
                     <Route path="/playlist/:playlistId" element={wrapRoute(<PlaylistPage />)} />
                     <Route path="/watch/:videoId" element={wrapRoute(<PlayerPage />)} />
                     <Route path="/search" element={wrapRoute(<SearchPage />)} />

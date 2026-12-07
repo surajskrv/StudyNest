@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "analyze": "ANALYZE=true vite build",
     "lint": "eslint .",
     "test": "vitest run",
     "preview": "vite preview",
@@ -46,6 +47,7 @@
     "fake-indexeddb": "^6.2.9",
     "globals": "^17.4.0",
     "playwright": "^1.65.2",
+    "rollup-plugin-visualizer": "^7.3.0",
     "sharp": "^0.35.6",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.57.1",

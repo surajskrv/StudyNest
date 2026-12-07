@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { Suspense, lazy, useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Box, Button, Flex, Heading, Text, useBreakpointValue } from '@chakra-ui/react';
 import { Maximize2, Plus, VideoOff } from 'lucide-react';
@@ -10,8 +10,17 @@ import { PlayerMain } from '../features/player/PlayerMain';
 import { PlayerDetails } from '../features/player/PlayerDetails';
 import { InThisVideoPanel } from '../features/player/InThisVideoPanel';
 import { VideoNotesPanel } from '../features/player/VideoNotesPanel';
-import { SessionSummaryDialog } from '../features/player/SessionSummaryDialog';
-import { ShortcutsHelpDialog } from '../features/player/ShortcutsHelpDialog';
+
+const SessionSummaryDialog = lazy(() =>
+    import('../features/player/SessionSummaryDialog').then((m) => ({
+        default: m.SessionSummaryDialog,
+    })),
+);
+const ShortcutsHelpDialog = lazy(() =>
+    import('../features/player/ShortcutsHelpDialog').then((m) => ({
+        default: m.ShortcutsHelpDialog,
+    })),
+);
 import { FocusTimerWidget } from '../features/study/FocusTimerWidget';
 import { useFocusTimer } from '../features/study/useFocusTimer';
 import { MobileBottomSheet } from '../components/ui/MobileBottomSheet';
@@ -554,28 +563,36 @@ export function PlayerPage() {
                 </Flex>
             </Box>
 
-            <SessionSummaryDialog
-                open={summaryOpen}
-                videoTitle={video?.title ?? 'Study Session'}
-                sessionSeconds={displaySeconds}
-                todayFocusedSeconds={liveTodaySeconds}
-                dailyGoalMinutes={dailyGoalMinutes}
-                notesCount={videoNotes.length}
-                hasNext={Boolean(nextVideo)}
-                backLabel={backLabel}
-                onStay={() => setSummaryOpen(false)}
-                onLeave={handleConfirmLeave}
-                onNextVideo={
-                    nextVideo
-                        ? () => {
-                              setSummaryOpen(false);
-                              navigateToSibling(nextVideo.id);
-                          }
-                        : undefined
-                }
-            />
+            {summaryOpen && (
+                <Suspense fallback={null}>
+                    <SessionSummaryDialog
+                        open={summaryOpen}
+                        videoTitle={video?.title ?? 'Study Session'}
+                        sessionSeconds={displaySeconds}
+                        todayFocusedSeconds={liveTodaySeconds}
+                        dailyGoalMinutes={dailyGoalMinutes}
+                        notesCount={videoNotes.length}
+                        hasNext={Boolean(nextVideo)}
+                        backLabel={backLabel}
+                        onStay={() => setSummaryOpen(false)}
+                        onLeave={handleConfirmLeave}
+                        onNextVideo={
+                            nextVideo
+                                ? () => {
+                                      setSummaryOpen(false);
+                                      navigateToSibling(nextVideo.id);
+                                  }
+                                : undefined
+                        }
+                    />
+                </Suspense>
+            )}
 
-            <ShortcutsHelpDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+            {shortcutsOpen && (
+                <Suspense fallback={null}>
+                    <ShortcutsHelpDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+                </Suspense>
+            )}
         </Box>
     );
 }

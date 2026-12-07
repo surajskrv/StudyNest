@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { Suspense, lazy, useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
     Box,
@@ -21,8 +21,11 @@ import {
 } from '../components/ui/dialog';
 import { MobileBottomSheet } from '../components/ui/MobileBottomSheet';
 import { LibraryGrid } from '../features/library/LibraryGrid';
-import { AddVideoForm } from '../features/library/AddVideoForm';
 import { ClipboardAddDialog } from '../features/library/ClipboardAddDialog';
+
+const AddVideoForm = lazy(() =>
+    import('../features/library/AddVideoForm').then((m) => ({ default: m.AddVideoForm })),
+);
 import { ContinueWatchingSection } from '../features/library/ContinueWatchingSection';
 import { computeContinueWatchingItems } from '../features/library/continueWatching';
 import {
@@ -905,15 +908,19 @@ export function LibraryPage() {
                             <Text fontSize="xs" color="var(--text-secondary)" mb={3}>
                                 Paste a YouTube video URL, playlist URL, or 11-character video ID.
                             </Text>
-                            <AddVideoForm
-                                autoFocus={isAddOpen}
-                                onAdded={() => {
-                                    markOnboardingDone();
-                                    setOnboardingDismissed(true);
-                                    setIsAddOpen(false);
-                                    void loadData();
-                                }}
-                            />
+                            {isAddOpen && (
+                                <Suspense fallback={<Box h="72px" bg="var(--bg-tertiary)" borderRadius="md" />}>
+                                    <AddVideoForm
+                                        autoFocus={isAddOpen}
+                                        onAdded={() => {
+                                            markOnboardingDone();
+                                            setOnboardingDismissed(true);
+                                            setIsAddOpen(false);
+                                            void loadData();
+                                        }}
+                                    />
+                                </Suspense>
+                            )}
                         </DialogBody>
                     </DialogContent>
                 </DialogRoot>
@@ -926,15 +933,19 @@ export function LibraryPage() {
                     <Text fontSize="xs" color="var(--text-secondary)" mb={3}>
                         Paste a YouTube video URL, playlist URL, or video ID.
                     </Text>
-                    <AddVideoForm
-                        autoFocus={isAddOpen}
-                        onAdded={() => {
-                            markOnboardingDone();
-                            setOnboardingDismissed(true);
-                            setIsAddOpen(false);
-                            void loadData();
-                        }}
-                    />
+                    {isAddOpen && (
+                        <Suspense fallback={<Box h="72px" bg="var(--bg-tertiary)" borderRadius="md" />}>
+                            <AddVideoForm
+                                autoFocus={isAddOpen}
+                                onAdded={() => {
+                                    markOnboardingDone();
+                                    setOnboardingDismissed(true);
+                                    setIsAddOpen(false);
+                                    void loadData();
+                                }}
+                            />
+                        </Suspense>
+                    )}
                 </MobileBottomSheet>
             )}
 

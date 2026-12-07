@@ -254,7 +254,7 @@ export async function flushVideoLogsNow(): Promise<FlushResult> {
         return { ok: false, reason: 'error' };
     }
 
-    const supabase = getSupabaseClient();
+    const supabase = await getSupabaseClient();
     if (!supabase) {
         return { ok: false, reason: 'not_configured' };
     }
@@ -288,7 +288,11 @@ export async function flushVideoLogsNow(): Promise<FlushResult> {
 
     try {
         const lockOutcome = await withTabLock<FlushResult>('video-log-sync', async () => {
-            const { error } = await supabase.rpc('merge_video_logs', {
+            const client = await getSupabaseClient();
+            if (!client) {
+                return { ok: false, reason: 'not_configured' };
+            }
+            const { error } = await client.rpc('merge_video_logs', {
                 new_logs: pendingEntries,
             });
 

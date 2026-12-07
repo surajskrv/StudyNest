@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { Suspense, lazy, useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
 import {
     Box,
@@ -34,7 +34,12 @@ import { db } from '../db/db';
 import { FilterPills } from '../components/ui/FilterPills';
 import { SkeletonCard } from '../features/library/SkeletonCard';
 import { SearchResultCard } from '../features/search/SearchResultCard';
-import { SearchPreviewModal } from '../features/search/SearchPreviewModal';
+
+const SearchPreviewModal = lazy(() =>
+    import('../features/search/SearchPreviewModal').then((m) => ({
+        default: m.SearchPreviewModal,
+    })),
+);
 import {
     addRecentSearch,
     loadRecentSearches,
@@ -902,22 +907,26 @@ export function SearchPage() {
                 )}
             </VStack>
 
-            <SearchPreviewModal
-                result={previewResult}
-                isAdded={previewResult ? addedIds.has(previewResult.id) : false}
-                isAdding={previewResult ? addingId === previewResult.id : false}
-                isOnline={isOnline}
-                onClose={() => setPreviewResult(null)}
-                onAdd={(item) => void addItemToLibrary(item, false)}
-                onAddAndWatch={(item) => void addItemToLibrary(item, true)}
-                onOpen={(item) =>
-                    navigate(
-                        item.type === 'playlist'
-                            ? `/playlist/${item.id}`
-                            : `/watch/${item.id}`,
-                    )
-                }
-            />
+            {previewResult && (
+                <Suspense fallback={null}>
+                    <SearchPreviewModal
+                        result={previewResult}
+                        isAdded={addedIds.has(previewResult.id)}
+                        isAdding={addingId === previewResult.id}
+                        isOnline={isOnline}
+                        onClose={() => setPreviewResult(null)}
+                        onAdd={(item) => void addItemToLibrary(item, false)}
+                        onAddAndWatch={(item) => void addItemToLibrary(item, true)}
+                        onOpen={(item) =>
+                            navigate(
+                                item.type === 'playlist'
+                                    ? `/playlist/${item.id}`
+                                    : `/watch/${item.id}`,
+                            )
+                        }
+                    />
+                </Suspense>
+            )}
         </Box>
     );
 }

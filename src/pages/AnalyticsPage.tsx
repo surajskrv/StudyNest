@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { Suspense, lazy, useState, useEffect, useMemo, useCallback } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { Box, Heading, Flex, Text, Button, SimpleGrid } from '@chakra-ui/react';
 import {
@@ -29,12 +29,7 @@ import {
     type StudySession,
     type Video,
 } from '../db/db';
-import { StudyHeatmap } from '../features/analytics/StudyHeatmap';
 import { StatCard } from '../features/analytics/StatCard';
-import { SubjectBreakdownCard } from '../features/analytics/SubjectBreakdownCard';
-import { BestStudyHoursCard } from '../features/analytics/BestStudyHoursCard';
-import { DailyGoalHistoryCard } from '../features/analytics/DailyGoalHistoryCard';
-import { PlaylistCompletionCard } from '../features/analytics/PlaylistCompletionCard';
 import {
     loadAnalyticsRange,
     saveAnalyticsRange,
@@ -42,7 +37,30 @@ import {
     type AnalyticsRange,
     type DeltaSummary,
 } from '../features/analytics/analyticsSelectors';
-import { exportSessionsToCSV } from '../utils/exportCsv';
+
+const StudyHeatmap = lazy(() =>
+    import('../features/analytics/StudyHeatmap').then((m) => ({ default: m.StudyHeatmap })),
+);
+const SubjectBreakdownCard = lazy(() =>
+    import('../features/analytics/SubjectBreakdownCard').then((m) => ({
+        default: m.SubjectBreakdownCard,
+    })),
+);
+const BestStudyHoursCard = lazy(() =>
+    import('../features/analytics/BestStudyHoursCard').then((m) => ({
+        default: m.BestStudyHoursCard,
+    })),
+);
+const DailyGoalHistoryCard = lazy(() =>
+    import('../features/analytics/DailyGoalHistoryCard').then((m) => ({
+        default: m.DailyGoalHistoryCard,
+    })),
+);
+const PlaylistCompletionCard = lazy(() =>
+    import('../features/analytics/PlaylistCompletionCard').then((m) => ({
+        default: m.PlaylistCompletionCard,
+    })),
+);
 import { useAuthSession } from '../hooks/useAuthSession';
 import { useStudySummary } from '../hooks/useStudySummary';
 import { useVideoLogSyncStatus } from '../hooks/useVideoLogSyncStatus';
@@ -163,6 +181,7 @@ export function AnalyticsPage() {
     const handleExport = useCallback(async () => {
         setExporting(true);
         try {
+            const { exportSessionsToCSV } = await import('../utils/exportCsv');
             await exportSessionsToCSV();
         } finally {
             setExporting(false);
@@ -461,31 +480,39 @@ export function AnalyticsPage() {
                                     />
                                 </Box>
 
-                                <DailyGoalHistoryCard
-                                    daysMet={snapshot.dailyGoalHistory.daysMet}
-                                    totalDays={snapshot.dailyGoalHistory.totalDays}
-                                    goalMinutes={snapshot.dailyGoalHistory.goalMinutes}
-                                    days={snapshot.dailyGoalHistory.days}
-                                />
+                                <Suspense fallback={<Box h="84px" mt={3} bg="var(--bg-tertiary)" borderRadius="md" />}>
+                                    <DailyGoalHistoryCard
+                                        daysMet={snapshot.dailyGoalHistory.daysMet}
+                                        totalDays={snapshot.dailyGoalHistory.totalDays}
+                                        goalMinutes={snapshot.dailyGoalHistory.goalMinutes}
+                                        days={snapshot.dailyGoalHistory.days}
+                                    />
+                                </Suspense>
                             </Box>
                         )}
                     </Box>
                     </ErrorBoundary>
 
                     <ErrorBoundary resetKeys={[range]} fallback={({ reset }) => <Box mb={6}><CompactErrorFallback label="Best study hours card couldn't be displayed" onRetry={reset} /></Box>}>
-                        <BestStudyHoursCard
-                            hourlySeconds={snapshot.hourlySeconds}
-                            insightLabel={snapshot.bestStudyWindowLabel}
-                            totalSessions={sessions.length}
-                        />
+                        <Suspense fallback={<Box h="160px" mb={6} bg="var(--bg-secondary)" borderRadius="xl" />}>
+                            <BestStudyHoursCard
+                                hourlySeconds={snapshot.hourlySeconds}
+                                insightLabel={snapshot.bestStudyWindowLabel}
+                                totalSessions={sessions.length}
+                            />
+                        </Suspense>
                     </ErrorBoundary>
 
                     <ErrorBoundary resetKeys={[range]} fallback={({ reset }) => <Box mb={6}><CompactErrorFallback label="Playlist completion card couldn't be displayed" onRetry={reset} /></Box>}>
-                        <PlaylistCompletionCard items={snapshot.playlistCompletions} />
+                        <Suspense fallback={<Box h="160px" mb={6} bg="var(--bg-secondary)" borderRadius="xl" />}>
+                            <PlaylistCompletionCard items={snapshot.playlistCompletions} />
+                        </Suspense>
                     </ErrorBoundary>
 
                     <ErrorBoundary resetKeys={[range]} fallback={({ reset }) => <Box mb={6}><CompactErrorFallback label="Subject breakdown card couldn't be displayed" onRetry={reset} /></Box>}>
-                        <SubjectBreakdownCard items={snapshot.subjectBreakdown} />
+                        <Suspense fallback={<Box h="140px" mb={6} bg="var(--bg-secondary)" borderRadius="xl" />}>
+                            <SubjectBreakdownCard items={snapshot.subjectBreakdown} />
+                        </Suspense>
                     </ErrorBoundary>
 
                     <ErrorBoundary resetKeys={[range]} fallback={({ reset }) => <Box mb={6}><CompactErrorFallback label="Study heatmap couldn't be displayed" onRetry={reset} /></Box>}>
@@ -499,7 +526,9 @@ export function AnalyticsPage() {
                     >
                         <Heading size="sm" mb={4} color="var(--text-primary)">Study Activity</Heading>
                         <Box overflowX="auto" pb={2}>
-                            <StudyHeatmap data={snapshot.heatmapDays} />
+                            <Suspense fallback={<Box h="120px" bg="var(--bg-tertiary)" borderRadius="md" />}>
+                                <StudyHeatmap data={snapshot.heatmapDays} />
+                            </Suspense>
                         </Box>
                     </Box>
                     </ErrorBoundary>

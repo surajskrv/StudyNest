@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { Box, Flex, Text, Button, IconButton } from '@chakra-ui/react';
 import { Library, Play, BarChart3, AlertCircle, Settings, Search, Flame, Clock } from 'lucide-react';
@@ -10,7 +10,13 @@ import {
     DialogFooter,
     DialogTitle,
 } from './ui/dialog';
-import { SettingsDialog } from './SettingsDialog';
+import {
+    loadSettingsDialog,
+    prefetchRoute,
+    prefetchSettingsDialog,
+} from '../routes/prefetch';
+
+const SettingsDialog = lazy(loadSettingsDialog);
 import { useAuthSession } from '../hooks/useAuthSession';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useVideoLogSyncStatus } from '../hooks/useVideoLogSyncStatus';
@@ -212,7 +218,12 @@ export function NavBar() {
                     {NAV_ITEMS.map(({ to, label, icon: Icon }) => {
                         const isActive = location.pathname === to;
                         return (
-                            <RouterLink key={to} to={to}>
+                            <RouterLink
+                                key={to}
+                                to={to}
+                                onMouseEnter={() => prefetchRoute(to)}
+                                onFocus={() => prefetchRoute(to)}
+                            >
                                 <Flex
                                     align="center"
                                     gap={1.5}
@@ -251,6 +262,8 @@ export function NavBar() {
                         borderColor="var(--border-color)"
                         color="var(--text-secondary)"
                         _hover={{ bg: 'var(--bg-hover)', color: 'var(--text-primary)' }}
+                        onMouseEnter={prefetchSettingsDialog}
+                        onFocus={prefetchSettingsDialog}
                         onClick={() => setIsSettingsOpen(true)}
                         aria-label="Open settings"
                         title={syncDotColor === '#ef4444' ? 'Settings · Cloud Sync Error' : 'Settings'}
@@ -272,19 +285,23 @@ export function NavBar() {
                 </Flex>
             </Flex>
 
-            <SettingsDialog
-                open={isSettingsOpen}
-                onClose={() => setIsSettingsOpen(false)}
-                user={user}
-                isConfigured={isConfigured}
-                isOnline={isOnline}
-                isAuthLoading={isAuthLoading}
-                isSyncing={isSyncing}
-                onSyncNow={() => void handleSyncNow()}
-                syncStatus={syncStatus}
-                isDebugVisible={isDebugVisible}
-                onToggleDebug={toggleDebugPanel}
-            />
+            {isSettingsOpen && (
+                <Suspense fallback={null}>
+                    <SettingsDialog
+                        open={isSettingsOpen}
+                        onClose={() => setIsSettingsOpen(false)}
+                        user={user}
+                        isConfigured={isConfigured}
+                        isOnline={isOnline}
+                        isAuthLoading={isAuthLoading}
+                        isSyncing={isSyncing}
+                        onSyncNow={() => void handleSyncNow()}
+                        syncStatus={syncStatus}
+                        isDebugVisible={isDebugVisible}
+                        onToggleDebug={toggleDebugPanel}
+                    />
+                </Suspense>
+            )}
 
             <DialogRoot open={isErrorDialogOpen} onOpenChange={(e) => setIsErrorDialogOpen(e.open)} placement="center">
                 <DialogContent

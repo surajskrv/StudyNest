@@ -1,5 +1,6 @@
 import type { Playlist, Video, VideoTag } from '../../db/db';
 import type { LibraryGridItem } from './LibraryGrid';
+import { getKnownTagValues } from '../../utils/subjectTags';
 
 export type LibraryStatusFilter =
     | 'all'
@@ -35,14 +36,6 @@ const VALID_STATUSES: ReadonlySet<string> = new Set<LibraryStatusFilter>([
     'playlists',
 ]);
 
-const VALID_TAGS: ReadonlySet<string> = new Set<TagFilter>([
-    'all',
-    'physics',
-    'chemistry',
-    'maths',
-    'custom',
-]);
-
 const VALID_SORTS: ReadonlySet<string> = new Set<LibrarySort>([
     'recent',
     'recently_watched',
@@ -51,7 +44,10 @@ const VALID_SORTS: ReadonlySet<string> = new Set<LibrarySort>([
     'duration',
 ]);
 
-export function parseLibrarySearchParams(params: URLSearchParams): LibraryFilterState {
+export function parseLibrarySearchParams(
+    params: URLSearchParams,
+    extraTagValues: (string | null | undefined)[] = [],
+): LibraryFilterState {
     const rawQ = params.get('q') ?? '';
     const rawStatus = params.get('status') ?? 'all';
     const rawTag = params.get('tag') ?? 'all';
@@ -59,13 +55,14 @@ export function parseLibrarySearchParams(params: URLSearchParams): LibraryFilter
 
     const normalizedStatus =
         rawStatus === 'continue_watching' ? 'in_progress' : rawStatus;
+    const validTags = getKnownTagValues(extraTagValues);
 
     return {
         q: rawQ,
         status: VALID_STATUSES.has(normalizedStatus)
             ? (normalizedStatus as LibraryStatusFilter)
             : 'all',
-        tag: VALID_TAGS.has(rawTag) ? (rawTag as TagFilter) : 'all',
+        tag: validTags.has(rawTag) ? (rawTag as TagFilter) : 'all',
         sort: VALID_SORTS.has(rawSort) ? (rawSort as LibrarySort) : 'recent',
     };
 }

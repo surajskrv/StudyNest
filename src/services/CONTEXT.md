@@ -2,7 +2,7 @@
 
 ## Purpose
 - External integration and API-facing logic.
-- Generated on: 2026-12-07T07:45:27.080Z
+- Generated on: 2026-12-08T07:48:59.695Z
 
 ## File Summaries
 - **appActivity.ts** (Logic module): setPlaybackActive, isPlaybackActive, syncNoteDraft, releaseActiveNoteDraft, clearNoteDraft.
@@ -119,7 +119,7 @@
 - videoLogMerge.ts imports local modules: ./videoLogTypes.
 - videoLogSync.test.ts imports local modules: ../utils/date, ./videoLogSync, ./videoLogTypes.
 - videoLogSync.ts imports local modules: ../db/db, ../utils/date, ../utils/storage, ../utils/studyStats, ./auth, ./supabaseClient, ./syncErrors, ./tabLock, ./videoLogMerge, ./videoLogTypes.
-- videoLogTypes.ts imports local modules: ../utils/date.
+- videoLogTypes.ts imports local modules: ../utils/date, ../utils/subjectTags.
 - youtube.ts imports local modules: ../db/db, ./crossTab, ./fetchJson.
 
 ## Risks / Follow-ups

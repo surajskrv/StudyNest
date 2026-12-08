@@ -1,5 +1,5 @@
 import { memo, useState } from 'react';
-import { Box, Text, Image, IconButton, Flex } from '@chakra-ui/react';
+import { Box, Text, Image, IconButton, Flex, Input, Button } from '@chakra-ui/react';
 import { Trash2, Play, Star, CheckCircle, Video as VideoIcon, Tag } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { Video, VideoTag } from '../../db/db';
@@ -11,7 +11,11 @@ import {
 } from '../../db/db';
 import { formatDuration } from '../../utils/duration';
 import { toGridThumbnailUrl } from '../../utils/thumbnail';
-import { TAG_COLORS, TAG_OPTIONS } from '../player/playerConstants';
+import {
+    createCustomSubjectTag,
+    getSubjectTagMeta,
+    useSubjectTags,
+} from '../../utils/subjectTags';
 import { isVideoNewFromSync } from '../../services/playlistAutoSyncLogic';
 import { schedulePendingDelete, undoPendingDelete } from '../../services/pendingDeletes';
 import { showErrorToast, showUndoToast } from '../../utils/toast';
@@ -35,7 +39,10 @@ export const VideoCard = memo(function VideoCard({
 }: VideoCardProps) {
     const navigate = useNavigate();
     const [tagPickerOpen, setTagPickerOpen] = useState(false);
+    const [newTagName, setNewTagName] = useState('');
     const [failedThumbnailUrl, setFailedThumbnailUrl] = useState<string | null>(null);
+    const subjectTags = useSubjectTags([video.tag]);
+    const activeTagMeta = video.tag ? getSubjectTagMeta(video.tag) : null;
     const showFallbackThumbnail =
         !video.thumbnailUrl || failedThumbnailUrl === video.thumbnailUrl;
 
@@ -319,7 +326,7 @@ export const VideoCard = memo(function VideoCard({
                             {video.channelName}
                         </Text>
                         <Flex align="center" gap={2} mt={1} wrap="wrap">
-                            {video.tag && (
+                            {activeTagMeta && (
                                 <Flex
                                     as="button"
                                     align="center"
@@ -327,10 +334,10 @@ export const VideoCard = memo(function VideoCard({
                                     px={2}
                                     py={0.5}
                                     borderRadius="full"
-                                    bg={`${TAG_COLORS[video.tag] ?? '#64748b'}22`}
+                                    bg={`${activeTagMeta.color}22`}
                                     borderWidth="1px"
-                                    borderColor={`${TAG_COLORS[video.tag] ?? '#64748b'}55`}
-                                    color={TAG_COLORS[video.tag] ?? 'var(--text-secondary)'}
+                                    borderColor={`${activeTagMeta.color}55`}
+                                    color={activeTagMeta.color}
                                     fontSize="2xs"
                                     fontWeight="600"
                                     cursor="pointer"
@@ -344,15 +351,15 @@ export const VideoCard = memo(function VideoCard({
                                         w="6px"
                                         h="6px"
                                         borderRadius="full"
-                                        bg={TAG_COLORS[video.tag] ?? 'var(--text-secondary)'}
+                                        bg={activeTagMeta.color}
                                     />
-                                    {TAG_OPTIONS.find((t) => t.value === video.tag)?.label ?? video.tag}
+                                    {activeTagMeta.label}
                                 </Flex>
                             )}
                             {hasProgress && (
                                 <Text
                                     fontSize="xs"
-                                    color="var(--text-muted)"
+                                    color="var(--text-secondary)"
                                     fontVariantNumeric="tabular-nums"
                                 >
                                     Resume at {formatDuration(lastPosition)}
@@ -361,40 +368,86 @@ export const VideoCard = memo(function VideoCard({
                         </Flex>
                         {tagPickerOpen && (
                             <Flex
+                                direction="column"
+                                gap={1.5}
                                 mt={2}
                                 p={1.5}
-                                gap={1}
-                                wrap="wrap"
                                 bg="var(--bg-tertiary)"
                                 borderWidth="1px"
                                 borderColor="var(--border-color)"
                                 borderRadius="md"
                                 onClick={(e) => e.stopPropagation()}
                             >
-                                {TAG_OPTIONS.map(({ value, label }) => {
-                                    const active = video.tag === value;
-                                    const color = TAG_COLORS[value];
-                                    return (
-                                        <Box
-                                            key={value}
-                                            as="button"
-                                            px={2}
-                                            py={0.5}
-                                            borderRadius="full"
-                                            fontSize="2xs"
-                                            fontWeight="600"
-                                            cursor="pointer"
-                                            bg={active ? color : 'transparent'}
-                                            color={active ? 'white' : 'var(--text-secondary)'}
-                                            borderWidth="1px"
-                                            borderColor={active ? color : 'var(--border-color)'}
-                                            _hover={{ borderColor: color, color: active ? 'white' : color }}
-                                            onClick={(e) => void handleSelectTag(e, value)}
-                                        >
-                                            {label}
-                                        </Box>
-                                    );
-                                })}
+                                <Flex gap={1} wrap="wrap">
+                                    {subjectTags.map(({ value, label, color }) => {
+                                        const active = video.tag === value;
+                                        return (
+                                            <Box
+                                                key={value}
+                                                asChild
+                                                px={2}
+                                                py={0.5}
+                                                borderRadius="full"
+                                                fontSize="2xs"
+                                                fontWeight="600"
+                                                cursor="pointer"
+                                                bg={active ? color : 'transparent'}
+                                                color={active ? 'white' : 'var(--text-secondary)'}
+                                                borderWidth="1px"
+                                                borderColor={active ? color : 'var(--border-color)'}
+                                                _hover={{ borderColor: color, color: active ? 'white' : color }}
+                                            >
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => void handleSelectTag(e, value)}
+                                                >
+                                                    {label}
+                                                </button>
+                                            </Box>
+                                        );
+                                    })}
+                                </Flex>
+                                <Flex
+                                    as="form"
+                                    gap={1}
+                                    align="center"
+                                    onSubmit={async (e: React.FormEvent) => {
+                                        e.preventDefault();
+                                        const created = createCustomSubjectTag(newTagName);
+                                        if (!created) return;
+                                        setNewTagName('');
+                                        setTagPickerOpen(false);
+                                        if (onUpdateTag) {
+                                            await onUpdateTag(video.id, created.value);
+                                        } else {
+                                            await updateVideoTag(video.id, created.value);
+                                            onUpdate();
+                                        }
+                                    }}
+                                >
+                                    <Input
+                                        size="2xs"
+                                        flex={1}
+                                        bg="var(--bg-primary)"
+                                        borderColor="var(--border-color)"
+                                        color="var(--text-primary)"
+                                        placeholder="New tag..."
+                                        value={newTagName}
+                                        onChange={(e) => setNewTagName(e.target.value)}
+                                        maxLength={28}
+                                    />
+                                    <Button
+                                        type="submit"
+                                        size="2xs"
+                                        bg="var(--accent)"
+                                        color="var(--bg-primary)"
+                                        _hover={{ bg: 'var(--accent-hover)' }}
+                                        disabled={!newTagName.trim()}
+                                        px={2}
+                                    >
+                                        Add
+                                    </Button>
+                                </Flex>
                             </Flex>
                         )}
                     </Box>
@@ -408,9 +461,9 @@ export const VideoCard = memo(function VideoCard({
                             minH={{ base: '36px', sm: '32px' }}
                             variant="ghost"
                             color={
-                                video.tag
-                                    ? TAG_COLORS[video.tag] ?? 'var(--text-secondary)'
-                                    : 'var(--text-muted)'
+                                activeTagMeta
+                                    ? activeTagMeta.color
+                                    : 'var(--text-secondary)'
                             }
                             _hover={{ bg: 'var(--bg-hover)', color: 'var(--text-primary)' }}
                             onClick={(e) => {

@@ -51,12 +51,16 @@ test('StudyNest core user journeys work end-to-end without console errors', asyn
     const videoCard = page.getByRole('article').filter({ hasText: 'Classical Mechanics Lecture 1' });
     await expect(videoCard).toBeVisible();
 
-    // 3. Open video & verify PlayerPage loads cleanly and navigates back cleanly
+    // 3. Open video, create a custom subject tag, & navigate back cleanly
     await videoCard.click();
     await expect(page).toHaveURL(new RegExp(`/watch/${SAMPLE_VIDEO_ID}`));
     await expect(page.getByRole('heading', { name: 'Classical Mechanics Lecture 1' })).toBeVisible();
+    await page.getByRole('button', { name: 'New tag' }).click();
+    await page.getByPlaceholder('Tag name...').fill('Quantum Mechanics');
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
     await page.getByText('Back to Library').click();
     await expect(page).toHaveURL('/');
+    await expect(videoCard.getByText('Quantum Mechanics')).toBeVisible();
 
     // 4. Delete and Undo restores the video in Library
     await page.getByRole('button', { name: 'Delete video' }).click();

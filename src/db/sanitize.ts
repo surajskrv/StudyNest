@@ -1,9 +1,9 @@
 import type { Playlist, SessionEvent, StudySession, Video, VideoChapter, VideoNote, VideoTag } from './db';
+import { sanitizeStoredVideoTag } from '../utils/subjectTags';
 
 export const MAX_SANITIZED_SESSION_SECONDS = 24 * 60 * 60; // 24h upper bound for legacy/corrupt rows
 export const MAX_VIDEO_DURATION_SECONDS = 7 * 24 * 60 * 60;
 
-const VALID_TAGS = new Set<VideoTag>(['physics', 'chemistry', 'maths', 'custom', null]);
 const VALID_EVENT_TYPES = new Set(['play', 'pause', 'focus_lost', 'focus_gained', 'rate_change']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -50,8 +50,7 @@ export function sanitizeVideo(raw: unknown): Video | null {
     const lastPositionSeconds =
         rawPos === undefined ? undefined : safeNonNegativeInt(rawPos, 0, maxPosition);
 
-    const tagCandidate = raw.tag as VideoTag;
-    const tag: VideoTag = VALID_TAGS.has(tagCandidate) ? tagCandidate : null;
+    const tag: VideoTag = sanitizeStoredVideoTag(raw.tag);
 
     const rawRate = raw.playbackRate;
     const playbackRate =

@@ -18,7 +18,7 @@ export type { DailyStat } from './dailyStats';
 
 // ─── Type Definitions ────────────────────────────────────────────────
 
-export type VideoTag = 'physics' | 'chemistry' | 'maths' | 'custom' | null;
+export type VideoTag = string | null;
 
 export interface VideoChapter {
     title: string;

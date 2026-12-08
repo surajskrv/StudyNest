@@ -26,6 +26,12 @@ describe('database row sanitizers', () => {
         expect(repaired?.playbackRate).toBeUndefined();
     });
 
+    it('preserves valid custom subject tags and strips reserved/empty tags', () => {
+        expect(sanitizeVideo({ id: 'v1', tag: 'operating-systems' })?.tag).toBe('operating-systems');
+        expect(sanitizeVideo({ id: 'v2', tag: '   ' })?.tag).toBeNull();
+        expect(sanitizeVideo({ id: 'v3', tag: '__proto__' })?.tag).toBeNull();
+    });
+
     it('drops unrecoverable rows without valid IDs', () => {
         expect(sanitizeVideo({ title: 'no id' })).toBeNull();
         expect(sanitizePlaylist(null)).toBeNull();

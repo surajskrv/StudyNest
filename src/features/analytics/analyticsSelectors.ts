@@ -80,13 +80,7 @@ export interface AnalyticsSnapshot {
     heatmapDays: { date: string; totalMinutes: number }[];
 }
 
-const SUBJECT_META: Record<string, { label: string; color: string }> = {
-    physics: { label: 'Physics', color: '#6366f1' },
-    chemistry: { label: 'Chemistry', color: '#10b981' },
-    maths: { label: 'Mathematics', color: '#f59e0b' },
-    custom: { label: 'Custom', color: '#f65ca4' },
-    untagged: { label: 'Untagged', color: '#64748b' },
-};
+import { getSubjectTagMeta } from '../../utils/subjectTags';
 
 function makeLocalNoon(d: Date): Date {
     return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0, 0);
@@ -223,13 +217,16 @@ function finalizeAnalyticsSnapshot(params: {
         .sort((a, b) => a.date.localeCompare(b.date));
 
     const subjectBreakdown: SubjectBreakdownItem[] = Object.entries(subjectTotals)
-        .map(([key, seconds]) => ({
-            key,
-            label: SUBJECT_META[key]?.label ?? key,
-            color: SUBJECT_META[key]?.color ?? '#64748b',
-            seconds,
-            percent: rangeTotalSeconds > 0 ? Math.round((seconds / rangeTotalSeconds) * 100) : 0,
-        }))
+        .map(([key, seconds]) => {
+            const meta = getSubjectTagMeta(key);
+            return {
+                key,
+                label: meta.label,
+                color: meta.color,
+                seconds,
+                percent: rangeTotalSeconds > 0 ? Math.round((seconds / rangeTotalSeconds) * 100) : 0,
+            };
+        })
         .sort((a, b) => b.seconds - a.seconds);
 
     const goalThresholdSec = Math.max(0, dailyGoalMinutes) * 60;

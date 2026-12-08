@@ -1,6 +1,7 @@
 import { toDateString } from '../utils/date';
+import { sanitizeStoredVideoTag } from '../utils/subjectTags';
 
-type SubjectTag = 'physics' | 'chemistry' | 'maths';
+type SubjectTag = string;
 
 export interface VideoWatchEntry {
     video_id: string;
@@ -13,7 +14,7 @@ export interface VideoWatchEntry {
 const MAX_DAILY_SECONDS = 24 * 60 * 60;
 
 export function isSubjectTag(value: string | null | undefined): value is SubjectTag {
-    return value === 'physics' || value === 'chemistry' || value === 'maths';
+    return sanitizeStoredVideoTag(value) !== null;
 }
 
 export function clampVideoWatchEntry(

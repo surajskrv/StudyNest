@@ -46,7 +46,7 @@ import {
     SAMPLE_PLAYLIST_URL,
     setOnboardingVisibleOnScreen,
 } from '../features/library/onboardingState';
-import { TAG_OPTIONS } from '../features/player/playerConstants';
+import { getSubjectTagMeta, useSubjectTags } from '../utils/subjectTags';
 import { useClipboardYouTubeDetection } from '../hooks/useClipboardYouTubeDetection';
 import { KNOWN_LIBRARY_ITEMS_KEY, useLibraryData } from '../hooks/useLibraryData';
 import { safeGetStorage } from '../utils/storage';
@@ -83,12 +83,13 @@ function getStatusLabel(status: LibraryStatusFilter): string {
 
 function getTagLabel(tag: TagFilter): string {
     if (tag === 'all') return 'All Subjects';
-    return TAG_OPTIONS.find((t) => t.value === tag)?.label ?? tag;
+    return getSubjectTagMeta(tag).label;
 }
 
 export function LibraryPage() {
     const { videos, playlists, latestActivityByVideo, isLoading, loadData, actions } =
         useLibraryData();
+    const subjectTags = useSubjectTags(videos.map((v) => v.tag));
     const isOnline = useOnlineStatus();
     const [searchParams, setSearchParams] = useSearchParams();
     const isDesktop = useBreakpointValue({ base: false, md: true }) ?? true;
@@ -399,7 +400,7 @@ export function LibraryPage() {
                     >
                         All Subjects
                     </Button>
-                    {TAG_OPTIONS.map((t) => {
+                    {subjectTags.map((t) => {
                         const active = tagVal === t.value;
                         return (
                             <Button

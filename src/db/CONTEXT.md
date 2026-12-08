@@ -2,7 +2,7 @@
 
 ## Purpose
 - Persistence models and client-side database access.
-- Generated on: 2026-12-07T07:45:27.053Z
+- Generated on: 2026-12-08T07:48:59.685Z
 
 ## File Summaries
 - **backup.test.ts** (Logic module): No obvious exported symbols.
@@ -63,7 +63,7 @@
 - dbHealth.ts imports local modules: ../utils/storage, ./db, ./sanitize.
 - DbRecoveryScreen.tsx imports local modules: ./dbHealth.
 - sanitize.test.ts imports local modules: ./sanitize.
-- sanitize.ts imports local modules: ./db.
+- sanitize.ts imports local modules: ../utils/subjectTags, ./db.
 
 ## Risks / Follow-ups
 - Files with side effects or environment coupling: DbRecoveryScreen.tsx, backup.test.ts, backup.ts, db.integration.test.ts, db.ts, db.upgrade.test.ts, dbHealth.ts.

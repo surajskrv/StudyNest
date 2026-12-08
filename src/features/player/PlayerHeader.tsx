@@ -176,7 +176,8 @@ export function PlayerHeader({
                             aria-label="Previous video"
                             size="xs"
                             variant="ghost"
-                            color={prevVideo ? 'var(--text-secondary)' : 'var(--text-muted)'}
+                            color="var(--text-secondary)"
+                            opacity={prevVideo ? 1 : 0.4}
                             _hover={
                                 prevVideo
                                     ? { bg: 'var(--bg-hover)', color: 'var(--text-primary)' }
@@ -200,7 +201,8 @@ export function PlayerHeader({
                             aria-label="Next video"
                             size="xs"
                             variant="ghost"
-                            color={nextVideo ? 'var(--text-secondary)' : 'var(--text-muted)'}
+                            color="var(--text-secondary)"
+                            opacity={nextVideo ? 1 : 0.4}
                             _hover={
                                 nextVideo
                                     ? { bg: 'var(--bg-hover)', color: 'var(--text-primary)' }

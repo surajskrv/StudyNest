@@ -22,7 +22,9 @@ const SHORTCUTS = [
     { keys: '↑ / ↓', action: 'Increase or decrease volume' },
     { keys: 'M', action: 'Mute or unmute audio' },
     { keys: '[ / ] or , / .', action: 'Decrease or increase playback speed' },
+    { keys: '1 / 0', action: 'Reset speed to 1x / Jump to 0:00' },
     { keys: 'A / B', action: 'Set A–B loop start / end' },
+    { keys: 'R', action: 'Jump to loop start (A)' },
     { keys: 'Shift + A', action: 'Clear active A–B loop' },
     { keys: 'P / N', action: 'Previous or next chapter' },
     { keys: 'F', action: 'Toggle fullscreen' },
@@ -63,7 +65,7 @@ export function ShortcutsHelpDialog({ open, onClose }: ShortcutsHelpDialogProps)
                 <DialogCloseTrigger
                     top={4}
                     right={4}
-                    color="var(--text-muted)"
+                    color="var(--text-secondary)"
                     _hover={{ color: 'var(--text-primary)', bg: 'var(--bg-hover)' }}
                 />
 

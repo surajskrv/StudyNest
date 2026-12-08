@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Box } from '@chakra-ui/react';
 import type { VideoChapter, VideoNote } from '../../db/db';
 import { PlayerEmbed, type YouTubePlayer } from './PlayerEmbed';
@@ -119,6 +119,10 @@ export function PlayerMain({
     onRemoveVideo,
 }: PlayerMainProps) {
     const clickTimeoutRef = useRef<number | null>(null);
+    const lastTouchTimeRef = useRef(0);
+    const lastTapRef = useRef<{ time: number; xRatio: number } | null>(null);
+    const [errorVideoId, setErrorVideoId] = useState<string | null>(null);
+    const hasEmbedError = errorVideoId === videoId;
 
     useEffect(() => {
         return () => {
@@ -155,6 +159,7 @@ export function PlayerMain({
                 )}
             >
                 <PlayerEmbed
+                    key={videoId}
                     videoId={videoId}
                     isFullscreen={isFullscreen}
                     hasNext={hasNext}
@@ -162,85 +167,135 @@ export function PlayerMain({
                     onPlayerDestroy={onPlayerDestroy}
                     onStateChange={onStateChange}
                     onPlaybackRateChange={onPlaybackRateChange}
+                    onError={(err) => setErrorVideoId(err ? videoId : null)}
                     onRemoveVideo={onRemoveVideo}
                     onNextVideo={onNextVideo}
                 />
             </ErrorBoundary>
 
-            {/* Interactive video canvas: keeps focus in StudyNest for arrow/F keys & double-click fullscreen */}
-            <Box
-                position="absolute"
-                inset={0}
-                zIndex={4}
-                cursor="pointer"
-                onClick={() => {
-                    playerWrapperRef.current?.focus({ preventScroll: true });
-                    if (clickTimeoutRef.current !== null) {
-                        window.clearTimeout(clickTimeoutRef.current);
-                    }
-                    clickTimeoutRef.current = window.setTimeout(() => {
-                        clickTimeoutRef.current = null;
-                        onTogglePlayPause();
-                    }, 200);
-                }}
-                onDoubleClick={(e) => {
-                    e.preventDefault();
-                    if (clickTimeoutRef.current !== null) {
-                        window.clearTimeout(clickTimeoutRef.current);
-                        clickTimeoutRef.current = null;
-                    }
-                    playerWrapperRef.current?.focus({ preventScroll: true });
-                    onToggleFullscreen();
-                }}
-                onWheel={(e) => {
-                    if (!isFullscreen && !e.shiftKey) return;
-                    onStepVolume(e.deltaY < 0 ? VOLUME_STEP : -VOLUME_STEP);
-                }}
-            />
+            {/* Interactive video canvas: hidden on embed error so recovery buttons remain clickable */}
+            {!hasEmbedError && (
+                <Box
+                    position="absolute"
+                    inset={0}
+                    zIndex={4}
+                    cursor="pointer"
+                    onPointerDown={(e) => {
+                        if (e.pointerType === 'touch') {
+                            lastTouchTimeRef.current = Date.now();
+                        }
+                    }}
+                    onClick={(e) => {
+                        playerWrapperRef.current?.focus({ preventScroll: true });
+                        const now = Date.now();
+                        const isTouch = now - lastTouchTimeRef.current < 500;
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const xRatio = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
 
-            {hudMessage && <PlayerHudToast message={hudMessage} />}
+                        if (isTouch && lastTapRef.current && now - lastTapRef.current.time < 280) {
+                            const prevRatio = lastTapRef.current.xRatio;
+                            if (xRatio < 0.35 && prevRatio < 0.35) {
+                                if (clickTimeoutRef.current !== null) {
+                                    window.clearTimeout(clickTimeoutRef.current);
+                                    clickTimeoutRef.current = null;
+                                }
+                                lastTapRef.current = { time: now, xRatio };
+                                onBumpHud();
+                                onSeekRelative(-10);
+                                return;
+                            }
+                            if (xRatio > 0.65 && prevRatio > 0.65) {
+                                if (clickTimeoutRef.current !== null) {
+                                    window.clearTimeout(clickTimeoutRef.current);
+                                    clickTimeoutRef.current = null;
+                                }
+                                lastTapRef.current = { time: now, xRatio };
+                                onBumpHud();
+                                onSeekRelative(10);
+                                return;
+                            }
+                        }
 
-            <PlayerYouTubeBar
-                visible={!isPlaying || hudControlsVisible}
-                isPlaying={isPlaying}
-                isFullscreen={isFullscreen}
-                theaterMode={theaterMode}
-                focusMode={focusMode}
-                miniPlayer={miniPlayer}
-                captionsEnabled={captionsEnabled}
-                currentTime={currentTime}
-                duration={duration}
-                chapters={chapters}
-                notes={notes}
-                volume={volume}
-                isMuted={isMuted}
-                playbackRate={playbackRate}
-                loopA={loopA}
-                loopB={loopB}
-                hasPrev={hasPrev}
-                hasNext={hasNext}
-                onTogglePlayPause={onTogglePlayPause}
-                onPrevVideo={onPrevVideo}
-                onNextVideo={onNextVideo}
-                onSeekRelative={onSeekRelative}
-                onSeekTo={onSeekTo}
-                onToggleMute={onToggleMute}
-                onVolumeChange={onVolumeChange}
-                onSetSpeed={onSetSpeed}
-                onSetLoopA={onSetLoopA}
-                onSetLoopB={onSetLoopB}
-                onClearLoop={onClearLoop}
-                onPrevChapter={onPrevChapter}
-                onNextChapter={onNextChapter}
-                onToggleCaptions={onToggleCaptions}
-                onOpenChapters={onOpenChapters}
-                onToggleTheater={onToggleTheater}
-                onToggleMiniPlayer={onToggleMiniPlayer}
-                onToggleFullscreen={onToggleFullscreen}
-            />
+                        if (isTouch) {
+                            lastTapRef.current = { time: now, xRatio };
+                            onBumpHud();
+                        }
+
+                        if (clickTimeoutRef.current !== null) {
+                            window.clearTimeout(clickTimeoutRef.current);
+                        }
+                        clickTimeoutRef.current = window.setTimeout(() => {
+                            clickTimeoutRef.current = null;
+                            onTogglePlayPause();
+                        }, 210);
+                    }}
+                    onDoubleClick={(e) => {
+                        e.preventDefault();
+                        if (Date.now() - lastTouchTimeRef.current < 500) {
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            const xRatio = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
+                            if (xRatio < 0.35 || xRatio > 0.65) return;
+                        }
+                        if (clickTimeoutRef.current !== null) {
+                            window.clearTimeout(clickTimeoutRef.current);
+                            clickTimeoutRef.current = null;
+                        }
+                        playerWrapperRef.current?.focus({ preventScroll: true });
+                        onToggleFullscreen();
+                    }}
+                    onWheel={(e) => {
+                        if (!isFullscreen && !e.shiftKey) return;
+                        onStepVolume(e.deltaY < 0 ? VOLUME_STEP : -VOLUME_STEP);
+                    }}
+                />
+            )}
+
+            {hudMessage && !hasEmbedError && <PlayerHudToast message={hudMessage} />}
+
+            {!hasEmbedError && (
+                <PlayerYouTubeBar
+                    visible={!isPlaying || hudControlsVisible}
+                    isPlaying={isPlaying}
+                    isFullscreen={isFullscreen}
+                    theaterMode={theaterMode}
+                    focusMode={focusMode}
+                    miniPlayer={miniPlayer}
+                    captionsEnabled={captionsEnabled}
+                    currentTime={currentTime}
+                    duration={duration}
+                    chapters={chapters}
+                    notes={notes}
+                    volume={volume}
+                    isMuted={isMuted}
+                    playbackRate={playbackRate}
+                    loopA={loopA}
+                    loopB={loopB}
+                    hasPrev={hasPrev}
+                    hasNext={hasNext}
+                    onTogglePlayPause={onTogglePlayPause}
+                    onPrevVideo={onPrevVideo}
+                    onNextVideo={onNextVideo}
+                    onSeekRelative={onSeekRelative}
+                    onSeekTo={onSeekTo}
+                    onToggleMute={onToggleMute}
+                    onVolumeChange={onVolumeChange}
+                    onSetSpeed={onSetSpeed}
+                    onSetLoopA={onSetLoopA}
+                    onSetLoopB={onSetLoopB}
+                    onClearLoop={onClearLoop}
+                    onPrevChapter={onPrevChapter}
+                    onNextChapter={onNextChapter}
+                    onToggleCaptions={onToggleCaptions}
+                    onOpenChapters={onOpenChapters}
+                    onToggleTheater={onToggleTheater}
+                    onToggleMiniPlayer={onToggleMiniPlayer}
+                    onToggleFullscreen={onToggleFullscreen}
+                />
+            )}
 
             {isEnded && (
                 <LectureCompleteOverlay
+                    key={videoId}
                     title={videoTitle}
                     isFullscreen={isFullscreen}
                     hasNext={hasNext}

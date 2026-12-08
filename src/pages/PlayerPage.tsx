@@ -1,7 +1,7 @@
-import { Suspense, lazy, useState, useLayoutEffect, useRef, useCallback } from 'react';
+import { Suspense, lazy, useEffect, useState, useLayoutEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Box, Button, Flex, Heading, Text, useBreakpointValue } from '@chakra-ui/react';
-import { Maximize2, Plus, VideoOff } from 'lucide-react';
+import { Box, Button, Flex, Heading, IconButton, Text, useBreakpointValue } from '@chakra-ui/react';
+import { Maximize2, Plus, VideoOff, X } from 'lucide-react';
 import { deleteVideo, type Video, type VideoNote } from '../db/db';
 import { notifyCrossTabDbChange } from '../services/crossTab';
 import type { YouTubePlayer } from '../features/player/PlayerEmbed';
@@ -44,6 +44,8 @@ export function PlayerPage() {
     const [sidePanelOpen, setSidePanelOpen] = useState(true);
     const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
     const [miniPlayer, setMiniPlayer] = useState(false);
+    const [scrolledPastPlayer, setScrolledPastPlayer] = useState(false);
+    const [autoMiniDismissed, setAutoMiniDismissed] = useState(false);
     const [summaryOpen, setSummaryOpen] = useState(false);
     const [shortcutsOpen, setShortcutsOpen] = useState(false);
     const [addingMissingVideo, setAddingMissingVideo] = useState(false);
@@ -52,6 +54,7 @@ export function PlayerPage() {
 
     const playerRef = useRef<YouTubePlayer | null>(null);
     const playerWrapperRef = useRef<HTMLDivElement | null>(null);
+    const playerSlotRef = useRef<HTMLDivElement | null>(null);
     const onVideoLoadedRef = useRef<
         ((loaded: Video | null, metadataDuration?: number) => void) | null
     >(null);
@@ -168,10 +171,41 @@ export function PlayerPage() {
         }
     }, [videoId, nextVideo, navigate, backDestination]);
 
+    useEffect(() => {
+        const slot = playerSlotRef.current;
+        if (!slot || typeof IntersectionObserver === 'undefined') return;
+        const observer = new IntersectionObserver(
+            ([entry]) => {
+                if (!entry) return;
+                const passed = !entry.isIntersecting && entry.boundingClientRect.top < 0;
+                setScrolledPastPlayer(passed);
+                if (entry.isIntersecting) {
+                    setAutoMiniDismissed(false);
+                }
+            },
+            { threshold: 0.15 },
+        );
+        observer.observe(slot);
+        return () => observer.disconnect();
+    }, [videoId, loading, video?.id]);
+
+    const handleDismissMiniPlayer = useCallback(() => {
+        setMiniPlayer(false);
+        if (scrolledPastPlayer) {
+            setAutoMiniDismissed(true);
+        }
+    }, [scrolledPastPlayer]);
+
+    const handleRestoreFromMini = useCallback(() => {
+        setMiniPlayer(false);
+        setAutoMiniDismissed(true);
+        playerSlotRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, []);
+
     if (!videoId) {
         return (
             <Box maxW="960px" mx="auto" py={{ base: 5, md: 8 }} px={{ base: 3, md: 4 }}>
-                <Text color="var(--text-muted)">No video selected.</Text>
+                <Text color="var(--text-secondary)">No video selected.</Text>
             </Box>
         );
     }
@@ -279,7 +313,8 @@ export function PlayerPage() {
     const hasSideContent =
         chapters.length > 0 || (Boolean(video?.playlistId) && siblingVideos.length > 1);
     const showDesktopSidePanel = !focusMode && isDesktop && hasSideContent && sidePanelOpen;
-    const isFloatingMini = miniPlayer && !focusMode && !player.isFullscreen;
+    const isAutoMini = scrolledPastPlayer && player.isPlaying && !autoMiniDismissed;
+    const isFloatingMini = (miniPlayer || isAutoMini) && !focusMode && !player.isFullscreen;
 
     const timerNode = (
         <PlayerFocusTimerIsland onPausePlayback={handlePausePlayback} />
@@ -365,45 +400,84 @@ export function PlayerPage() {
                     align="flex-start"
                 >
                     <Box flex={1} w="100%" minW={0}>
-                        {isFloatingMini && (
-                            <Flex
-                                align="center"
-                                justify="space-between"
-                                p={4}
-                                bg="var(--bg-secondary)"
-                                borderWidth="1px"
-                                borderColor="var(--border-color)"
-                                borderRadius="xl"
-                                mb={2}
-                            >
-                                <Text fontSize="sm" color="var(--text-secondary)">
-                                    Playing in Mini Player
-                                </Text>
-                                <Button
-                                    size="xs"
-                                    bg="var(--accent)"
-                                    color="var(--bg-primary)"
-                                    _hover={{ bg: 'var(--accent-hover)' }}
-                                    onClick={() => setMiniPlayer(false)}
-                                    gap={1.5}
-                                    px={3}
-                                >
-                                    <Maximize2 size={13} />
-                                    Restore
-                                </Button>
-                            </Flex>
-                        )}
-
                         <Box
-                            position={isFloatingMini ? 'fixed' : 'relative'}
-                            bottom={isFloatingMini ? 4 : undefined}
-                            right={isFloatingMini ? 4 : undefined}
-                            w={isFloatingMini ? { base: '270px', sm: '360px' } : '100%'}
-                            zIndex={isFloatingMini ? 35 : undefined}
-                            boxShadow={isFloatingMini ? '0 16px 40px rgba(0,0,0,0.65)' : undefined}
-                            borderRadius={isFloatingMini ? 'xl' : undefined}
+                            ref={playerSlotRef}
+                            w="100%"
+                            position="relative"
+                            css={isFloatingMini ? { aspectRatio: '16 / 9' } : undefined}
                         >
-                            <PlayerMain
+                            {isFloatingMini && (
+                                <Flex
+                                    position="absolute"
+                                    inset={0}
+                                    align="center"
+                                    justify="center"
+                                    direction="column"
+                                    gap={3}
+                                    p={4}
+                                    bg="var(--bg-secondary)"
+                                    borderWidth="1px"
+                                    borderColor="var(--border-color)"
+                                    borderRadius="xl"
+                                >
+                                    <Text fontSize="sm" color="var(--text-secondary)">
+                                        Playing in Mini Player
+                                    </Text>
+                                    <Button
+                                        size="xs"
+                                        bg="var(--accent)"
+                                        color="var(--bg-primary)"
+                                        _hover={{ bg: 'var(--accent-hover)' }}
+                                        onClick={handleRestoreFromMini}
+                                        gap={1.5}
+                                        px={3}
+                                    >
+                                        <Maximize2 size={13} />
+                                        Restore player
+                                    </Button>
+                                </Flex>
+                            )}
+
+                            <Box
+                                position={isFloatingMini ? 'fixed' : 'relative'}
+                                bottom={isFloatingMini ? 4 : undefined}
+                                right={isFloatingMini ? 4 : undefined}
+                                w={isFloatingMini ? { base: '270px', sm: '360px' } : '100%'}
+                                zIndex={isFloatingMini ? 35 : undefined}
+                                boxShadow={isFloatingMini ? '0 16px 40px rgba(0,0,0,0.65)' : undefined}
+                                borderRadius={isFloatingMini ? 'xl' : undefined}
+                            >
+                                {isFloatingMini && (
+                                    <IconButton
+                                        aria-label="Close mini player"
+                                        size="2xs"
+                                        position="absolute"
+                                        top={2}
+                                        right={2}
+                                        zIndex={15}
+                                        borderRadius="full"
+                                        bg="rgba(15, 15, 18, 0.85)"
+                                        color="white"
+                                        borderWidth="1px"
+                                        borderColor="rgba(255,255,255,0.2)"
+                                        _hover={{ bg: 'rgba(15, 15, 18, 0.98)' }}
+                                        onClick={handleDismissMiniPlayer}
+                                        title="Close mini player"
+                                    >
+                                        <X size={12} />
+                                    </IconButton>
+                                )}
+                            {loading && !video ? (
+                                <Box
+                                    w="100%"
+                                    css={{ aspectRatio: '16 / 9' }}
+                                    bg="var(--bg-secondary)"
+                                    borderRadius="xl"
+                                    borderWidth="1px"
+                                    borderColor="var(--border-color)"
+                                />
+                            ) : (
+                                <PlayerMain
                                 videoId={videoId}
                                 videoTitle={video?.title ?? 'Video finished'}
                                 nextTitle={nextVideo?.title}
@@ -467,6 +541,8 @@ export function PlayerPage() {
                                 onBackToLibrary={handleConfirmLeave}
                                 onRemoveVideo={() => void handleRemoveCurrentVideo()}
                             />
+                            )}
+                            </Box>
                         </Box>
 
                         {!focusMode && (
@@ -489,6 +565,7 @@ export function PlayerPage() {
                                     onSetLoopA={player.handleSetLoopA}
                                     onSetLoopB={player.handleSetLoopB}
                                     onClearLoop={player.handleClearLoop}
+                                    onSeekToLoopA={player.handleSeekToLoopA}
                                     onPrevChapter={player.handlePrevChapter}
                                     onNextChapter={player.handleNextChapter}
                                 />

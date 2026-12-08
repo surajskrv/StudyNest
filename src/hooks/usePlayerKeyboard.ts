@@ -21,6 +21,8 @@ interface UsePlayerKeyboardOptions {
     onSetLoopA?: () => void;
     onSetLoopB?: () => void;
     onClearLoop?: () => void;
+    onSeekToLoopA?: () => void;
+    onSeekToStart?: () => void;
     onPrevChapter?: () => void;
     onNextChapter?: () => void;
 }
@@ -86,6 +88,8 @@ export function usePlayerKeyboard({
     onSetLoopA,
     onSetLoopB,
     onClearLoop,
+    onSeekToLoopA,
+    onSeekToStart,
     onPrevChapter,
     onNextChapter,
 }: UsePlayerKeyboardOptions) {
@@ -136,6 +140,17 @@ export function usePlayerKeyboard({
             } else if (lower === 'b' && !e.shiftKey) {
                 e.preventDefault();
                 onSetLoopB?.();
+            } else if (lower === 'r' && !e.shiftKey) {
+                if (hasActiveLoop) {
+                    e.preventDefault();
+                    onSeekToLoopA?.();
+                }
+            } else if (e.key === '0' && !e.shiftKey) {
+                e.preventDefault();
+                onSeekToStart?.();
+            } else if (e.key === '1' && !e.shiftKey) {
+                e.preventDefault();
+                onSetSpeed(1);
             } else if (lower === 'n' && !e.shiftKey) {
                 e.preventDefault();
                 onNextChapter?.();
@@ -187,6 +202,8 @@ export function usePlayerKeyboard({
         onSetLoopA,
         onSetLoopB,
         onClearLoop,
+        onSeekToLoopA,
+        onSeekToStart,
         onPrevChapter,
         onNextChapter,
     ]);

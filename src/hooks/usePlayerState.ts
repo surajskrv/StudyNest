@@ -433,6 +433,17 @@ export function usePlayerState({
         showHudMessage('Loop cleared');
     }, [showHudMessage]);
 
+    const handleSeekToLoopA = useCallback(() => {
+        if (loopA === null) return;
+        handleSeekTo(loopA);
+        showHudMessage(`Loop A: ${formatDuration(loopA)}`);
+    }, [loopA, handleSeekTo, showHudMessage]);
+
+    const handleSeekToStart = useCallback(() => {
+        handleSeekTo(0);
+        showHudMessage('0:00');
+    }, [handleSeekTo, showHudMessage]);
+
     const handlePrevChapter = useCallback(() => {
         if (chapters.length === 0) return;
         const current = playerRef.current?.getCurrentTime?.() ?? currentTime;
@@ -568,6 +579,8 @@ export function usePlayerState({
         onSetLoopA: handleSetLoopA,
         onSetLoopB: handleSetLoopB,
         onClearLoop: handleClearLoop,
+        onSeekToLoopA: handleSeekToLoopA,
+        onSeekToStart: handleSeekToStart,
         onPrevChapter: handlePrevChapter,
         onNextChapter: handleNextChapter,
     });
@@ -604,6 +617,8 @@ export function usePlayerState({
         handleSetLoopA,
         handleSetLoopB,
         handleClearLoop,
+        handleSeekToLoopA,
+        handleSeekToStart,
         handlePrevChapter,
         handleNextChapter,
         handleToggleCaptions,

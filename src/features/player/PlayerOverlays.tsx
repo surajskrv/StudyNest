@@ -1,6 +1,9 @@
+import { useEffect, useRef, useState } from 'react';
 import { Flex, Button, Text } from '@chakra-ui/react';
-import { RotateCcw, ChevronRight, CheckCircle2, ArrowLeft } from 'lucide-react';
+import { RotateCcw, ChevronRight, CheckCircle2, ArrowLeft, Play } from 'lucide-react';
 import { formatDuration, formatDurationHuman } from '../../utils/duration';
+import { safeGetStorage, safeSetStorage } from '../../utils/storage';
+import { AUTO_NEXT_STORAGE_KEY } from './playerConstants';
 
 export function PlayerHudToast({ message }: { message: string }) {
     return (
@@ -59,6 +62,36 @@ export function LectureCompleteOverlay({
         todayFocusedSeconds < 60
             ? `${todayFocusedSeconds}s`
             : formatDurationHuman(todayFocusedSeconds);
+
+    const [autoNextEnabled, setAutoNextEnabled] = useState<boolean>(
+        () => safeGetStorage(AUTO_NEXT_STORAGE_KEY) === '1',
+    );
+    const [countdown, setCountdown] = useState<number | null>(() =>
+        hasNext && safeGetStorage(AUTO_NEXT_STORAGE_KEY) === '1' ? 5 : null,
+    );
+    const onNextRef = useRef(onNext);
+    useEffect(() => {
+        onNextRef.current = onNext;
+    });
+
+    useEffect(() => {
+        if (!hasNext || !autoNextEnabled || countdown === null) return;
+        if (countdown <= 0) {
+            onNextRef.current();
+            return;
+        }
+        const timer = window.setTimeout(() => {
+            setCountdown((prev) => (prev === null ? null : Math.max(0, prev - 1)));
+        }, 1000);
+        return () => window.clearTimeout(timer);
+    }, [hasNext, autoNextEnabled, countdown]);
+
+    const handleToggleAutoNext = () => {
+        const next = !autoNextEnabled;
+        setAutoNextEnabled(next);
+        safeSetStorage(AUTO_NEXT_STORAGE_KEY, next ? '1' : '0');
+        setCountdown(next && hasNext ? 5 : null);
+    };
 
     return (
         <Flex
@@ -145,22 +178,57 @@ export function LectureCompleteOverlay({
                     </Button>
                 )}
                 {hasNext && (
-                    <Button
-                        size="md"
-                        bg="var(--accent)"
-                        color="var(--bg-primary)"
-                        _hover={{ bg: 'var(--accent-hover)' }}
-                        onClick={onNext}
-                        px={5}
-                        gap={1.5}
-                        fontWeight="600"
-                        maxW="320px"
-                    >
-                        <Text truncate>
-                            {nextTitle ? `Next: ${nextTitle}` : 'Next Lecture'}
-                        </Text>
-                        <ChevronRight size={15} style={{ flexShrink: 0 }} />
-                    </Button>
+                    <Flex direction="column" align="center" gap={2}>
+                        <Flex gap={2} wrap="wrap" justify="center">
+                            <Button
+                                size="md"
+                                bg="var(--accent)"
+                                color="var(--bg-primary)"
+                                _hover={{ bg: 'var(--accent-hover)' }}
+                                onClick={() => {
+                                    setCountdown(null);
+                                    onNext();
+                                }}
+                                px={5}
+                                gap={1.5}
+                                fontWeight="600"
+                                maxW="320px"
+                            >
+                                <Text truncate>
+                                    {countdown !== null
+                                        ? `Next in ${countdown}s: ${nextTitle ?? 'Next Lecture'}`
+                                        : nextTitle
+                                          ? `Next: ${nextTitle}`
+                                          : 'Next Lecture'}
+                                </Text>
+                                <ChevronRight size={15} style={{ flexShrink: 0 }} />
+                            </Button>
+                            {countdown !== null && (
+                                <Button
+                                    size="md"
+                                    variant="outline"
+                                    borderColor="var(--border-color)"
+                                    color="var(--text-primary)"
+                                    _hover={{ bg: 'var(--bg-hover)' }}
+                                    onClick={() => setCountdown(null)}
+                                    px={3.5}
+                                >
+                                    Cancel
+                                </Button>
+                            )}
+                        </Flex>
+                        <Button
+                            size="xs"
+                            variant="ghost"
+                            color={autoNextEnabled ? '#7dd3fc' : 'var(--text-secondary)'}
+                            _hover={{ bg: 'rgba(255,255,255,0.08)', color: 'white' }}
+                            onClick={handleToggleAutoNext}
+                            gap={1.5}
+                        >
+                            <Play size={11} />
+                            Auto-play next lecture: {autoNextEnabled ? 'On' : 'Off'}
+                        </Button>
+                    </Flex>
                 )}
             </Flex>
         </Flex>

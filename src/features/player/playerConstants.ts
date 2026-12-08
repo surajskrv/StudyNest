@@ -1,11 +1,10 @@
-import { Atom, FlaskConical, Pi, Tag } from 'lucide-react';
+import { Atom, FlaskConical, Pi } from 'lucide-react';
 import type { VideoTag } from '../../db/db';
 
 export const TAG_OPTIONS: { value: NonNullable<VideoTag>; label: string; icon: typeof Atom }[] = [
     { value: 'physics', label: 'Physics', icon: Atom },
     { value: 'chemistry', label: 'Chemistry', icon: FlaskConical },
     { value: 'maths', label: 'Mathematics', icon: Pi },
-    { value: 'custom', label: 'Custom', icon: Tag },
 ];
 
 export const TAG_COLORS: Record<string, string> = {
@@ -28,3 +27,4 @@ export const FOCUS_MODE_STORAGE_KEY = 'studynest_focus_mode';
 export const PLAYBACK_RATE_STORAGE_KEY = 'studynest_playback_rate';
 export const VOLUME_STORAGE_KEY = 'studynest_volume';
 export const MUTED_STORAGE_KEY = 'studynest_muted';
+export const AUTO_NEXT_STORAGE_KEY = 'studynest_auto_next';

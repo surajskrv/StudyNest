@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Flex, IconButton, Button, Text } from '@chakra-ui/react';
 import {
     Play,
@@ -107,6 +107,33 @@ export function PlayerYouTubeBar({
     const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
     const [moreMenuOpen, setMoreMenuOpen] = useState(false);
     const [volumeHovered, setVolumeHovered] = useState(false);
+    const menusContainerRef = useRef<HTMLDivElement | null>(null);
+
+    useEffect(() => {
+        if (!speedMenuOpen && !moreMenuOpen) return;
+
+        const handlePointerDown = (e: PointerEvent) => {
+            if (menusContainerRef.current && !menusContainerRef.current.contains(e.target as Node)) {
+                setSpeedMenuOpen(false);
+                setMoreMenuOpen(false);
+            }
+        };
+
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                e.stopPropagation();
+                setSpeedMenuOpen(false);
+                setMoreMenuOpen(false);
+            }
+        };
+
+        document.addEventListener('pointerdown', handlePointerDown);
+        window.addEventListener('keydown', handleKeyDown, true);
+        return () => {
+            document.removeEventListener('pointerdown', handlePointerDown);
+            window.removeEventListener('keydown', handleKeyDown, true);
+        };
+    }, [speedMenuOpen, moreMenuOpen]);
 
     const VolumeIcon = isMuted || volume === 0 ? VolumeX : volume < 50 ? Volume1 : Volume2;
 
@@ -323,7 +350,13 @@ export function PlayerYouTubeBar({
                 </Flex>
 
                 {/* Right controls */}
-                <Flex align="center" gap={{ base: 0.5, md: 1 }} position="relative" flexShrink={0}>
+                <Flex
+                    ref={menusContainerRef}
+                    align="center"
+                    gap={{ base: 0.5, md: 1 }}
+                    position="relative"
+                    flexShrink={0}
+                >
                     {!focusMode && (
                         <IconButton
                             aria-label="Toggle captions"

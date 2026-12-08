@@ -207,6 +207,7 @@ export function PlayerEmbed({
         ytApiLoadPromise = null;
         ytApiLoaded = false;
         setRetryKey((k) => k + 1);
+        onErrorRef.current?.(null);
     };
 
     useEffect(() => {
@@ -260,6 +261,7 @@ export function PlayerEmbed({
                                 playerRef.current = event.target;
                                 setReadyIframeId(iframeId);
                                 setError(null);
+                                onErrorRef.current?.(null);
                                 onPlayerReadyRef.current?.(event.target);
                             },
                             onStateChange: (event) => {
@@ -413,8 +415,7 @@ export function PlayerEmbed({
                 id={iframeId}
                 src={embedSrc}
                 title="YouTube video player"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-                allowFullScreen
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                 onLoad={() => setLoadedIframeId(iframeId)}
                 style={{
                     width: '100%',
@@ -452,7 +453,7 @@ export function PlayerEmbed({
                             },
                         }}
                     />
-                    <Text color="var(--text-muted)" fontSize="xs">Loading player...</Text>
+                    <Text color="var(--text-secondary)" fontSize="xs">Loading player...</Text>
                 </Flex>
             )}
         </Box>

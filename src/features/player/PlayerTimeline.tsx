@@ -30,10 +30,12 @@ export function PlayerTimeline({
 }: PlayerTimelineProps) {
     const barRef = useRef<HTMLDivElement | null>(null);
     const [hoverState, setHoverState] = useState<{ percent: number; seconds: number } | null>(null);
+    const [dragSeconds, setDragSeconds] = useState<number | null>(null);
 
     const safeDuration = Math.max(0, duration);
     const safeCurrent = Math.max(0, Math.min(safeDuration || currentTime, currentTime));
-    const progressPercent = safeDuration > 0 ? Math.min(100, (safeCurrent / safeDuration) * 100) : 0;
+    const activeTime = dragSeconds !== null ? dragSeconds : safeCurrent;
+    const progressPercent = safeDuration > 0 ? Math.min(100, (activeTime / safeDuration) * 100) : 0;
 
     const segments = useMemo<TimelineSegment[]>(() => {
         if (safeDuration <= 0) return [];
@@ -87,12 +89,59 @@ export function PlayerTimeline({
     const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
         e.stopPropagation();
         const info = getTimeFromClientX(e.clientX);
-        if (info) onSeek(info.seconds);
+        if (!info) return;
+        try {
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+        } catch {
+            // Ignore pointer capture errors on synthetic events
+        }
+        setDragSeconds(info.seconds);
+        setHoverState(info);
     };
 
     const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
         const info = getTimeFromClientX(e.clientX);
-        if (info) setHoverState(info);
+        if (!info) return;
+        setHoverState(info);
+        if (dragSeconds !== null) {
+            setDragSeconds(info.seconds);
+        }
+    };
+
+    const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+        if (dragSeconds === null) return;
+        e.stopPropagation();
+        const info = getTimeFromClientX(e.clientX);
+        const target = info ? info.seconds : dragSeconds;
+        setDragSeconds(null);
+        try {
+            if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+            }
+        } catch {
+            // Ignore release errors
+        }
+        onSeek(target);
+    };
+
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+        if (safeDuration <= 0) return;
+        const step = e.shiftKey ? 15 : 5;
+        let nextTarget: number | null = null;
+        if (e.key === 'ArrowLeft') {
+            nextTarget = Math.max(0, Math.floor(safeCurrent - step));
+        } else if (e.key === 'ArrowRight') {
+            nextTarget = Math.min(Math.floor(safeDuration), Math.floor(safeCurrent + step));
+        } else if (e.key === 'Home') {
+            nextTarget = 0;
+        } else if (e.key === 'End') {
+            nextTarget = Math.floor(safeDuration);
+        }
+        if (nextTarget !== null) {
+            e.preventDefault();
+            e.stopPropagation();
+            onSeek(nextTarget);
+        }
     };
 
     if (safeDuration <= 0) return null;
@@ -100,20 +149,27 @@ export function PlayerTimeline({
     return (
         <Box
             ref={barRef}
+            tabIndex={0}
             position="relative"
             w="100%"
             h="16px"
             display="flex"
             alignItems="center"
             cursor="pointer"
+            outline="none"
+            _focusVisible={{ outline: '2px solid #ffffff', outlineOffset: '2px', borderRadius: 'sm' }}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={() => setDragSeconds(null)}
             onPointerLeave={() => setHoverState(null)}
+            onKeyDown={handleKeyDown}
             role="slider"
             aria-label="Video timeline"
             aria-valuemin={0}
             aria-valuemax={Math.floor(safeDuration)}
-            aria-valuenow={Math.floor(safeCurrent)}
+            aria-valuenow={Math.floor(activeTime)}
+            aria-valuetext={`${formatDuration(Math.floor(activeTime))} of ${formatDuration(Math.floor(safeDuration))}`}
             css={{
                 '&:hover .yt-track': { height: '5px' },
                 '&:hover .yt-thumb': { transform: 'translate(-50%, -50%) scale(1.15)' },
@@ -158,11 +214,11 @@ export function PlayerTimeline({
                 {segments.map((seg) => {
                     const segWidthPct = ((seg.end - seg.start) / safeDuration) * 100;
                     const segPlayedPct =
-                        safeCurrent <= seg.start
+                        activeTime <= seg.start
                             ? 0
-                            : safeCurrent >= seg.end
+                            : activeTime >= seg.end
                               ? 100
-                              : ((safeCurrent - seg.start) / (seg.end - seg.start)) * 100;
+                              : ((activeTime - seg.start) / (seg.end - seg.start)) * 100;
                     const hoverSec = hoverState?.seconds ?? -1;
                     const segHoverPct =
                         hoverSec <= seg.start

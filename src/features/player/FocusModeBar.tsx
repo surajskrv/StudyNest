@@ -50,7 +50,7 @@ export function FocusModeBar({
                     <Text
                         fontSize="xs"
                         fontFamily="mono"
-                        color="var(--text-muted)"
+                        color="var(--text-secondary)"
                         bg="var(--bg-secondary)"
                         borderWidth="1px"
                         borderColor="var(--border-color)"

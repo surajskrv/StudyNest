@@ -1,5 +1,5 @@
 import { Box, Flex, Button, Text } from '@chakra-ui/react';
-import { ChevronLeft, ChevronRight, Repeat } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Repeat, RotateCcw } from 'lucide-react';
 import type { VideoChapter } from '../../db/db';
 import { formatDuration } from '../../utils/duration';
 import { findCurrentChapterIndex } from './playbackControlsLogic';
@@ -12,6 +12,7 @@ interface PlayerStudyToolsProps {
     onSetLoopA: () => void;
     onSetLoopB: () => void;
     onClearLoop: () => void;
+    onSeekToLoopA?: () => void;
     onPrevChapter?: () => void;
     onNextChapter?: () => void;
 }
@@ -24,6 +25,7 @@ export function PlayerStudyTools({
     onSetLoopA,
     onSetLoopB,
     onClearLoop,
+    onSeekToLoopA,
     onPrevChapter,
     onNextChapter,
 }: PlayerStudyToolsProps) {
@@ -94,6 +96,22 @@ export function PlayerStudyTools({
                     >
                         {formatDuration(loopA)} – {formatDuration(loopB)}
                     </Text>
+                )}
+                {loopA !== null && onSeekToLoopA && (
+                    <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost"
+                        color="var(--text-secondary)"
+                        _hover={{ color: 'var(--text-primary)', bg: 'var(--bg-hover)' }}
+                        onClick={onSeekToLoopA}
+                        px={2}
+                        gap={1}
+                        title="Jump to loop start (R)"
+                    >
+                        <RotateCcw size={12} />
+                        Jump to A
+                    </Button>
                 )}
                 {(loopA !== null || loopB !== null) && (
                     <Button
